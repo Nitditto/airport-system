@@ -1,0 +1,109 @@
+# Notification service — email qua Kafka
+
+**Code:** `services/notification-service` (`event/BookingReservationConsumer`, `service/impl/NotificationServiceImpl`,
+`service/impl/NotificationRecordServiceImpl`, `templates/mail/booking.html`); phía phát ở `booking-service`
+(`event/BookingEventPublisher`, `config/KafkaProducerConfig`). Event: `common-lib/payload/event/BookingReservationEvent`.
+
+## 5W1H
+
+| | |
+|---|---|
+| **What** | Gửi email HTML cho khách khi booking được **xác nhận**, bị **huỷ**, hoặc **hết hạn** thanh toán. |
+| **Why** | Khách cần biên nhận và thông báo đổi trạng thái mà không phải mở web. Tách thành service riêng để SMTP chậm/lỗi không ảnh hưởng luồng đặt vé. |
+| **Who** | booking-service phát event; notification-service nhận và gửi. Người nhận là `Booking.contactInfo.email`. |
+| **When** | Sau khi trạng thái booking đã **commit** (`@TransactionalEventListener(AFTER_COMMIT)`). |
+| **Where** | Topic `booking.reservation.{confirmed,cancelled,expired}`; lịch sử gửi ở DB `airline_notification`, bảng `notifications`. |
+| **How** | Kafka → consumer → ghi bản ghi (chống trùng theo `eventId`) → Thymeleaf → `JavaMailSender` → đánh dấu `SENT`/`FAILED`. |
+
+## Luồng
+
+```
+booking-service                                            notification-service
+───────────────                                            ────────────────────
+confirmPayment / expireIfStale / markCancelled
+  └─ publishEvent(BookingStatusChangedEvent)   (domain event nội bộ)
+       └─ AFTER_COMMIT: BookingEventPublisher
+            ├─ đọc booking + hành khách (DB)
+            ├─ 1 Feign flight-ops (số hiệu, chặng, giờ bay)
+            ├─ 1 Feign payment (tổng tiền)
+            └─ Kafka send(topic, key = bookingId) ────────▶ BookingReservationConsumer
+                                                              └─ NotificationServiceImpl.notifyBooking
+                                                                   ├─ begin(): tx ngắn, tìm/ghi theo eventId
+                                                                   ├─ render mail/booking.html
+                                                                   ├─ SMTP (ngoài transaction)
+                                                                   └─ markSent / markFailed
+```
+
+- Không phát event khi `abandonPending` (không khởi tạo được thanh toán): khách vẫn đang ở màn hình đặt vé.
+- Booking không có email liên hệ thì bỏ qua (log `warn`).
+- Flight-ops/payment lỗi khi làm giàu dữ liệu: vẫn phát event, các field đó `null`, email ẩn phần tương ứng.
+- Kafka lỗi khi phát: chỉ log `error` kèm `eventId`, không làm hỏng luồng xác nhận/huỷ.
+
+## Event `BookingReservationEvent`
+
+| Field | Ghi chú |
+|---|---|
+| `eventId`, `occurredAt` | UUIDv7 (`EventIds`), khoá chống trùng ở consumer |
+| `bookingId`, `bookingReference`, `status` | `status` = `CONFIRMED` / `CANCELLED` / `EXPIRED` |
+| `contactEmail` | người nhận |
+| `flightNumber`, `originCode`, `destinationCode`, `departureTime` | có thể `null` (flight-ops lỗi) |
+| `totalAmount` | số tiền thanh toán (VND), `null` nếu chưa thanh toán (vd. hết hạn) |
+| `passengerNames` | "Họ Tên" từng hành khách |
+
+Một record dùng chung cho 3 topic. Đổi schema: chỉ **thêm** field (rule `kafka-events.md`).
+
+## Chống gửi trùng và thử lại
+
+Kafka giao *ít nhất một lần*, còn gửi email thì không tự idempotent. `notifications.event_id` là unique:
+
+| Trạng thái bản ghi khi event tới | Hành vi |
+|---|---|
+| chưa có | tạo `PENDING`, `attempts = 1`, gửi |
+| `SENT` | bỏ qua (event giao lại) |
+| `PENDING` / `FAILED` | `attempts + 1`, gửi lại |
+
+SMTP lỗi → `FAILED` + `lastError`, ném `NotificationDeliveryException` → `DefaultErrorHandler(FixedBackOff(2000, 3))` thử lại
+3 lần. Hết lượt thì message bị bỏ qua, bản ghi `FAILED` còn trong DB để tra:
+
+```sql
+USE airline_notification;
+SELECT BIN_TO_UUID(event_id), type, recipient, status, attempts, last_error, created_at
+FROM notifications WHERE status <> 'SENT' ORDER BY created_at DESC;
+```
+
+Cùng `bookingId` luôn vào cùng partition nên một event không bị hai consumer xử lý song song.
+
+## Chạy
+
+- **IDE:** `docker compose -f docker-compose.dev.yml up -d` (MySQL, Kafka, Mailpit), chạy booking, payment, notification.
+  Email xem ở **http://localhost:8025** (Mailpit, không gửi ra ngoài).
+- **Compose đầy đủ:** service `mailpit` (UI `127.0.0.1:8025`) và `notification-service` (`SPRING_MAIL_HOST=mailpit`).
+  Build image: `mvn package jib:dockerBuild -DskipTests`.
+- **SMTP thật:** `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` qua `.env`
+  (không commit), thêm `SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH=true`, `..._STARTTLS_ENABLE=true` tuỳ nhà cung cấp.
+  Địa chỉ gửi: `app.mail.from`.
+- Service **không có API vào**: không route ở gateway, không đăng ký Eureka. Port 5011 chỉ để khởi động.
+
+## Test
+
+- `NotificationServiceApplicationTests` (`mvn -pl services/notification-service -am test`, cần MySQL local như các E2E khác):
+  Kafka nhúng → consumer → MySQL test DB → Thymeleaf thật, chỉ mock `JavaMailSender`. Kiểm: email HTML đúng tiêu đề/
+  người nhận/nội dung và bản ghi `SENT`; cùng event hai lần chỉ gửi một email; SMTP lỗi → `FAILED` rồi thử lại thành công.
+- `BookingEventPublisherTest` (booking): đúng topic theo trạng thái, key = `bookingId`, có `contactEmail`; thiếu email thì
+  không phát; flight-ops lỗi vẫn phát.
+
+## Lưu ý
+
+- `JsonSerializer`/`JsonDeserializer` của Spring Kafka dùng **Jackson 2**: notification-service khai
+  `jackson-datatype-jsr310` trực tiếp (service khác có nhờ eureka-client kéo theo). Thiếu nó thì `Instant` trong event
+  không (de)serialize được.
+- Phát sau commit, không có outbox: booking-service chết giữa lúc commit và lúc gửi Kafka thì mất email đó.
+- Chưa có DLT và chưa có API gửi lại email `FAILED`.
+- Email huỷ chưa ghi số tiền hoàn (refund chạy ở luồng riêng).
+
+## Thêm một loại email mới
+
+1. Producer phát integration event (record trong `common-lib/payload/event/`, có `eventId`) sau commit, kèm email người nhận.
+2. Thêm topic vào `config-repo/notification-service.yaml` và `application.yaml` của notification.
+3. Thêm giá trị `NotificationType` + nội dung (`COPY`) hoặc template mới; listener mỏng gọi service.
+4. Thêm ca test (Kafka nhúng + mock `JavaMailSender`).

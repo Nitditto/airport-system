@@ -3,6 +3,7 @@ package com.nitditto.service.impl;
 import com.nitditto.client.PaymentClient;
 import com.nitditto.enums.BookingStatus;
 import com.nitditto.enums.PaymentStatus;
+import com.nitditto.event.BookingStatusChangedEvent;
 import com.nitditto.exception.BusinessException;
 import com.nitditto.exception.PaidBookingNotConfirmableException;
 import com.nitditto.exception.ResourceNotFoundException;
@@ -18,6 +19,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,17 +38,19 @@ public class BookingConfirmationServiceImpl implements BookingConfirmationServic
   private final SeatReservationService seatReservationService;
   private final Clock clock;
   private final PaymentWindow paymentWindow;
+  private final ApplicationEventPublisher eventPublisher;
 
   public BookingConfirmationServiceImpl(final BookingRepository bookingRepository,
       final TicketService ticketService, final PaymentClient paymentClient,
       final SeatReservationService seatReservationService, final Clock clock,
-      final PaymentWindow paymentWindow) {
+      final PaymentWindow paymentWindow, final ApplicationEventPublisher eventPublisher) {
     this.bookingRepository = bookingRepository;
     this.ticketService = ticketService;
     this.paymentClient = paymentClient;
     this.seatReservationService = seatReservationService;
     this.clock = clock;
     this.paymentWindow = paymentWindow;
+    this.eventPublisher = eventPublisher;
   }
 
   @Override
@@ -92,6 +96,7 @@ public class BookingConfirmationServiceImpl implements BookingConfirmationServic
     booking.setTicketIssued(true);
     this.bookingRepository.save(booking);
     this.ticketService.issueTicketsForBooking(bookingId);
+    this.eventPublisher.publishEvent(new BookingStatusChangedEvent(bookingId, BookingStatus.CONFIRMED));
     log.info("Booking {} confirmed after successful payment {}", booking.getBookingReference(), payment.getId());
     return BookingStatus.CONFIRMED;
   }
@@ -116,6 +121,7 @@ public class BookingConfirmationServiceImpl implements BookingConfirmationServic
     booking.setBookingStatus(BookingStatus.EXPIRED);
     this.bookingRepository.save(booking);
     this.ticketService.expireTicketsForBooking(bookingId);
+    this.eventPublisher.publishEvent(new BookingStatusChangedEvent(bookingId, BookingStatus.EXPIRED));
     if (booking.getSeatInstanceIds() != null && !booking.getSeatInstanceIds().isEmpty()) {
       this.seatReservationService.releaseQuietly(booking.getUserId(), booking.getSeatInstanceIds());
     }

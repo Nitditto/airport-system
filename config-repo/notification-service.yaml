@@ -1,0 +1,6 @@
+# Tên topic Kafka (CLAUDE.md §9: <domain>.<entity>.<action>).
+kafka:
+  topics:
+    booking-reservation-confirmed: booking.reservation.confirmed
+    booking-reservation-cancelled: booking.reservation.cancelled
+    booking-reservation-expired: booking.reservation.expired

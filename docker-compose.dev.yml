@@ -3,6 +3,7 @@
 # Dùng khi chạy các service từ IDE (application.yaml trỏ jdbc:mysql://localhost:3306,
 # user root / password 123456, Eureka chạy từ IDE ở localhost:8761).
 # Service chạy từ IDE kết nối Kafka qua spring.kafka.bootstrap-servers=localhost:9092.
+# Mailpit (SMTP localhost:1025, UI http://localhost:8025) nhận email của notification-service.
 # Redis (localhost:6379) chỉ location-service dùng làm cache; BE không dùng Config Server nên không có container cho nó.
 #
 # Usage:
@@ -73,6 +74,15 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+
+  # SMTP giả cho môi trường dev: notification-service gửi vào đây, xem email ở http://localhost:8025 (không gửi ra ngoài).
+  mailpit:
+    image: axllent/mailpit:v1.27
+    container_name: airline-mailpit-dev
+    ports:
+      - "127.0.0.1:1025:1025"   # SMTP
+      - "127.0.0.1:8025:8025"   # UI
+    restart: unless-stopped
 
 volumes:
   mysql-dev-data:

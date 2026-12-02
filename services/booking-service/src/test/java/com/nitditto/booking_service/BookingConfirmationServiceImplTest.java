@@ -57,7 +57,7 @@ class BookingConfirmationServiceImplTest {
   void setUp() {
     this.service = new BookingConfirmationServiceImpl(this.bookingRepository, this.ticketService,
         this.paymentClient, this.seatReservationService, Clock.fixed(NOW, ZoneOffset.UTC),
-        new com.nitditto.service.PaymentWindow(15));
+        new com.nitditto.service.PaymentWindow(15), event -> { });
   }
 
   @Test
