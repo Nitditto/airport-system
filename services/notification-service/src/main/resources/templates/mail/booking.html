@@ -3,69 +3,148 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Khoá giao diện sáng: client tự đảo màu (dark mode) sẽ làm khối vé navy/trắng lệch tông. -->
+  <meta name="color-scheme" content="light">
+  <meta name="supported-color-schemes" content="light">
   <title th:text="${headline}">SkyLine</title>
+  <style>
+    @media (max-width: 520px) {
+      .px { padding-left: 20px !important; padding-right: 20px !important; }
+      .code { font-size: 34px !important; }
+    }
+  </style>
 </head>
-<!-- Email client không hỗ trợ CSS ngoài/biến: style inline, bảng để căn bố cục, nền phẳng, một màu nhấn navy. -->
-<body style="margin:0;padding:0;background:#faf9f6;font-family:Arial,Helvetica,sans-serif;color:#3f4248;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#faf9f6;padding:24px 0;">
-  <tr>
-    <td align="center">
-      <table role="presentation" width="600" cellpadding="0" cellspacing="0"
-             style="max-width:600px;width:100%;background:#ffffff;border:1px solid #e5e3dc;border-radius:10px;">
-        <tr>
-          <td style="background:#0f2942;padding:20px 28px;border-radius:10px 10px 0 0;color:#ffffff;
-                     font-size:18px;font-weight:bold;">SkyLine</td>
-        </tr>
-        <tr>
-          <td style="padding:28px;">
-            <p style="margin:0 0 4px;font-size:12px;font-weight:bold;letter-spacing:1px;color:#686b72;
-                      text-transform:uppercase;">
-              Mã đặt chỗ <strong style="color:#0f2942;" th:text="${bookingReference}">BK000000</strong>
-            </p>
-            <h1 style="margin:0 0 12px;font-size:24px;color:#111214;" th:text="${headline}">Đặt vé thành công</h1>
-            <p style="margin:0 0 24px;font-size:15px;line-height:1.6;" th:text="${message}">Nội dung</p>
-            <p th:if="${refundNote != null}"
-               style="margin:-12px 0 24px;padding:12px 16px;background:#f3f1ea;border-radius:6px;font-size:15px;
-                      line-height:1.6;color:#111214;"
-               th:text="${refundNote}">Thông tin hoàn tiền</p>
+<!--
+  Email client: chỉ style inline + bảng, không web font (Outlook/Gmail bỏ), không CSS biến.
+  Điểm nhấn duy nhất là cặp mã sân bay nối bằng đường bay nét đứt; còn lại giữ yên.
+-->
+<body style="margin:0;padding:0;background:#EEF1F5;-webkit-text-size-adjust:100%;">
+<!-- Dòng xem trước trong hộp thư, ẩn khi mở email. -->
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#EEF1F5;" th:text="${message}">Nội dung</div>
 
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
-                   style="border:1px solid #e5e3dc;border-radius:8px;"
-                   th:if="${originCode != null or flightNumber != null}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#EEF1F5;">
+  <tr>
+    <td align="center" style="padding:32px 12px;">
+      <table role="presentation" width="560" cellpadding="0" cellspacing="0"
+             style="width:100%;max-width:560px;font-family:'Segoe UI',Helvetica,Arial,sans-serif;color:#16202B;">
+
+        <!-- Wordmark + mã đặt chỗ: mã là thứ khách cần tìm lại email này. -->
+        <tr>
+          <td class="px" style="padding:0 4px 16px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
               <tr>
-                <td style="padding:16px 20px;">
-                  <p style="margin:0;font-size:28px;font-weight:bold;letter-spacing:1px;color:#0f2942;"
-                     th:if="${originCode != null}">
-                    <span th:text="${originCode}">HAN</span> → <span th:text="${destinationCode}">SGN</span>
-                  </p>
-                  <p style="margin:6px 0 0;font-size:14px;color:#686b72;">
-                    <span th:if="${flightNumber != null}">Chuyến bay
-                      <strong style="color:#111214;"
-                              th:text="${flightNumber}">VN123</strong></span>
-                    <span th:if="${departure != null}"> · Khởi hành <strong style="color:#111214;"
-                                                                          th:text="${departure}">06:15, 01/12/2026</strong></span>
-                  </p>
+                <td style="font-size:20px;font-weight:700;color:#0F2942;letter-spacing:-0.2px;">SkyLine</td>
+                <td align="right" style="font-size:13px;color:#5B6675;">
+                  Mã đặt chỗ
+                  <strong style="font-size:15px;color:#0F2942;letter-spacing:0.5px;"
+                          th:text="${bookingReference}">BK000000</strong>
                 </td>
               </tr>
             </table>
-
-            <div th:if="${!passengers.isEmpty()}" style="margin-top:20px;">
-              <p style="margin:0 0 6px;font-size:12px;font-weight:bold;letter-spacing:1px;color:#686b72;
-                        text-transform:uppercase;">Hành khách</p>
-              <p style="margin:0;font-size:15px;line-height:1.7;" th:each="name : ${passengers}" th:text="${name}">
-                Nguyen Van A</p>
-            </div>
-
-            <p th:if="${total != null}" style="margin:20px 0 0;font-size:15px;">
-              Đã thanh toán:
-              <strong style="font-size:18px;color:#0f2942;white-space:nowrap;"
-                      th:text="${total}">1.500.000 ₫</strong>
-            </p>
           </td>
         </tr>
+
+        <!-- Tấm vé -->
         <tr>
-          <td style="padding:16px 28px;border-top:1px solid #e5e3dc;font-size:12px;color:#686b72;line-height:1.6;">
-            Email tự động, vui lòng không trả lời. Cần hỗ trợ: support@skyline.example · Hotline 1900 1234.
+          <td style="background:#FFFFFF;border-radius:14px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+
+              <tr>
+                <td class="px" style="padding:32px 36px 0;">
+                  <h1 style="margin:0 0 10px;font-size:26px;line-height:1.25;font-weight:700;color:#16202B;"
+                      th:text="${headline}">Vé của bạn đã được xuất</h1>
+                  <p style="margin:0;font-size:15px;line-height:1.6;color:#3D4855;" th:text="${message}">Nội dung</p>
+                  <p th:if="${refundNote != null}" style="margin:10px 0 0;font-size:15px;line-height:1.6;color:#16202B;"
+                     th:text="${refundNote}">Thông tin hoàn tiền</p>
+                </td>
+              </tr>
+
+              <!-- Chặng bay: mã sân bay lớn, đường bay nét đứt ở giữa. -->
+              <tr th:if="${originCode != null}">
+                <td class="px" style="padding:28px 36px 0;">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td class="code" width="1" style="font-size:42px;font-weight:700;color:#0F2942;letter-spacing:-0.5px;
+                                                        white-space:nowrap;line-height:1;" th:text="${originCode}">HAN</td>
+                      <td style="padding:0 14px;">
+                        <div style="border-top:2px dashed #B8C2CF;height:0;line-height:0;font-size:0;">&nbsp;</div>
+                      </td>
+                      <td class="code" width="1" align="right" style="font-size:42px;font-weight:700;color:#0F2942;
+                                                        letter-spacing:-0.5px;white-space:nowrap;line-height:1;"
+                          th:text="${destinationCode}">SGN</td>
+                    </tr>
+                    <tr th:if="${departTime != null}">
+                      <td colspan="3" style="padding-top:10px;font-size:14px;color:#5B6675;">
+                        Khởi hành <strong style="color:#16202B;" th:text="${departTime}">09:30</strong>,
+                        <span th:text="${departDate}">Thứ Ba 08/12/2026</span>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+
+              <!-- Đường xé vé: viền nét đứt nối hai khuyết tròn ở mép. -->
+              <tr>
+                <td style="padding:28px 0 0;">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td width="12" style="background:#EEF1F5;border-radius:0 12px 12px 0;height:24px;font-size:0;">&nbsp;</td>
+                      <td style="padding:0 12px;">
+                        <div style="border-top:1px dashed #C9D1DB;height:0;line-height:0;font-size:0;">&nbsp;</div>
+                      </td>
+                      <td width="12" style="background:#EEF1F5;border-radius:12px 0 0 12px;height:24px;font-size:0;">&nbsp;</td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+
+              <!-- Cuống vé: thông tin tra cứu, nhãn trái - giá trị phải. -->
+              <tr>
+                <td class="px" style="padding:20px 36px 8px;">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:15px;">
+                    <tr th:if="${flightNumber != null}">
+                      <td style="padding:8px 0;color:#5B6675;vertical-align:top;">Chuyến bay</td>
+                      <td align="right" style="padding:8px 0;font-weight:600;" th:text="${flightNumber}">VJ124</td>
+                    </tr>
+                    <tr th:if="${!passengers.isEmpty()}">
+                      <td style="padding:8px 0;color:#5B6675;vertical-align:top;"
+                          th:text="${passengers.size() > 1 ? 'Hành khách (' + passengers.size() + ')' : 'Hành khách'}">Hành khách</td>
+                      <td align="right" style="padding:8px 0;font-weight:600;line-height:1.6;">
+                        <th:block th:each="name, it : ${passengers}"><span th:text="${name}">Nguyễn An</span><br th:unless="${it.last}"></th:block>
+                      </td>
+                    </tr>
+                    <tr th:if="${total != null}">
+                      <td style="padding:12px 0 8px;color:#5B6675;border-top:1px solid #E4E8EE;">Đã thanh toán</td>
+                      <td align="right" style="padding:12px 0 8px;font-size:18px;font-weight:700;color:#0F2942;
+                                               white-space:nowrap;border-top:1px solid #E4E8EE;"
+                          th:text="${total}">3.420.000 ₫</td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+
+              <tr>
+                <td class="px" style="padding:20px 36px 32px;">
+                  <table role="presentation" cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td style="background:#0F2942;border-radius:8px;">
+                        <a th:href="${ctaUrl}" href="#"
+                           style="display:inline-block;padding:13px 22px;font-size:15px;font-weight:600;color:#FFFFFF;
+                                  text-decoration:none;border-radius:8px;"
+                           th:text="${ctaLabel}">Xem vé điện tử</a>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <tr>
+          <td class="px" style="padding:20px 4px 0;font-size:13px;line-height:1.6;color:#5B6675;">
+            Bạn nhận được email này vì đã đặt chỗ trên SkyLine. Đây là email tự động, phản hồi sẽ không có người đọc.
+            Cần hỗ trợ, gọi 1900 1234 hoặc viết cho support@skyline.example và ghi kèm mã đặt chỗ.
           </td>
         </tr>
       </table>

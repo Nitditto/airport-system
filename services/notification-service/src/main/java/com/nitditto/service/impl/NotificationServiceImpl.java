@@ -37,30 +37,39 @@ import org.thymeleaf.context.Context;
 public class NotificationServiceImpl implements NotificationService {
 
   private static final Locale VI = Locale.forLanguageTag("vi-VN");
-  private static final DateTimeFormatter DEPARTURE_FORMAT = DateTimeFormatter.ofPattern("HH:mm, dd/MM/yyyy");
+  private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
+  private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("EEEE dd/MM/yyyy", VI);
 
-  private record Copy(String subject, String headline, String message) {
+  /** Nội dung theo loại email; {@code ctaPath} nối sau app.mail.frontend-url. */
+  private record Copy(String subject, String headline, String message, String ctaLabel, String ctaPath) {
   }
 
   private static final Map<NotificationType, Copy> COPY = Map.of(
-      NotificationType.BOOKING_CONFIRMED, new Copy("Xác nhận đặt vé %s", "Đặt vé thành công",
-          "Thanh toán đã hoàn tất và vé của bạn đã được xuất."),
-      NotificationType.BOOKING_CANCELLED, new Copy("Đặt chỗ %s đã được huỷ", "Đặt chỗ đã được huỷ",
-          "Đặt chỗ của bạn đã được huỷ và vé không còn giá trị sử dụng."),
-      NotificationType.BOOKING_EXPIRED, new Copy("Đặt chỗ %s đã hết hạn thanh toán", "Đặt chỗ đã hết hạn",
-          "Đặt chỗ chưa được thanh toán trong thời gian giữ chỗ nên ghế đã được trả lại."));
+      NotificationType.BOOKING_CONFIRMED, new Copy("Xác nhận đặt vé %s", "Vé của bạn đã được xuất",
+          "Thanh toán đã hoàn tất. Khi làm thủ tục, đưa mã đặt chỗ cùng giấy tờ tùy thân của từng hành khách.",
+          "Xem vé điện tử", "/bookings"),
+      NotificationType.BOOKING_CANCELLED, new Copy("Đặt chỗ %s đã được huỷ",
+          "Đặt chỗ đã được huỷ", "Vé trong đặt chỗ này không còn dùng để làm thủ tục được nữa.",
+          "Xem chi tiết đặt chỗ", "/bookings"),
+      NotificationType.BOOKING_EXPIRED, new Copy("Đặt chỗ %s đã hết hạn thanh toán",
+          "Đặt chỗ đã hết hạn thanh toán",
+          "Chúng tôi chưa nhận được thanh toán trong thời gian giữ chỗ nên ghế đã được trả lại. Bạn chưa bị trừ tiền.",
+          "Tìm chuyến bay khác", "/"));
 
   private final NotificationRecordService recordService;
   private final JavaMailSender mailSender;
   private final TemplateEngine templateEngine;
   private final String from;
+  private final String frontendUrl;
 
   public NotificationServiceImpl(final NotificationRecordService recordService, final JavaMailSender mailSender,
-      final TemplateEngine templateEngine, @Value("${app.mail.from}") final String from) {
+      final TemplateEngine templateEngine, @Value("${app.mail.from}") final String from,
+      @Value("${app.mail.frontend-url:http://localhost:5173}") final String frontendUrl) {
     this.recordService = recordService;
     this.mailSender = mailSender;
     this.templateEngine = templateEngine;
     this.from = from;
+    this.frontendUrl = frontendUrl.endsWith("/") ? frontendUrl.substring(0, frontendUrl.length() - 1) : frontendUrl;
   }
 
   @Override
@@ -89,12 +98,16 @@ public class NotificationServiceImpl implements NotificationService {
     final Context context = new Context(VI);
     context.setVariable("headline", copy.headline());
     context.setVariable("message", copy.message());
+    context.setVariable("ctaLabel", copy.ctaLabel());
+    context.setVariable("ctaUrl", this.frontendUrl + copy.ctaPath());
     context.setVariable("bookingReference", event.bookingReference());
     context.setVariable("flightNumber", event.flightNumber());
     context.setVariable("originCode", event.originCode());
     context.setVariable("destinationCode", event.destinationCode());
-    context.setVariable("departure",
-        event.departureTime() == null ? null : event.departureTime().format(DEPARTURE_FORMAT));
+    context.setVariable("departTime",
+        event.departureTime() == null ? null : event.departureTime().format(TIME_FORMAT));
+    context.setVariable("departDate",
+        event.departureTime() == null ? null : capitalize(event.departureTime().format(DATE_FORMAT)));
     final boolean cancelled = type == NotificationType.BOOKING_CANCELLED;
     // Chỉ hiện số đã trả khi thật sự đã thanh toán: đơn hết hạn hoặc huỷ trước khi trả thì không có khoản nào.
     final boolean paid = type == NotificationType.BOOKING_CONFIRMED || cancelled && event.refundAmount() != null;
@@ -120,6 +133,11 @@ public class NotificationServiceImpl implements NotificationService {
       return "Khoản hoàn " + money(amount) + " chưa xử lý tự động được. Bộ phận hỗ trợ sẽ hoàn thủ công cho bạn.";
     }
     return "Yêu cầu hoàn " + money(amount) + " đang được xử lý, tiền sẽ về phương thức thanh toán ban đầu.";
+  }
+
+  // Phòng khi JDK trả tên thứ viết thường ("thứ ba 08/12/2026").
+  private static String capitalize(final String text) {
+    return text.isEmpty() ? text : Character.toUpperCase(text.charAt(0)) + text.substring(1);
   }
 
   private static String money(final Double amount) {

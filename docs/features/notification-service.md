@@ -82,7 +82,8 @@ Cùng `bookingId` luôn vào cùng partition nên một event không bị hai co
   Build image: `mvn package jib:dockerBuild -DskipTests`.
 - **SMTP thật:** `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` qua `.env`
   (không commit), thêm `SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH=true`, `..._STARTTLS_ENABLE=true` tuỳ nhà cung cấp.
-  Địa chỉ gửi: `app.mail.from`.
+  Địa chỉ gửi: `app.mail.from`. Nút trong email dẫn về `app.mail.frontend-url` (`APP_FRONTEND_URL`, mặc định
+  `http://localhost:5173`): "Vé của tôi" cho xác nhận/huỷ, trang tìm chuyến cho hết hạn.
 - Service **không có API vào**: không route ở gateway, không đăng ký Eureka. Port 5011 chỉ để khởi động.
 
 ## Test
