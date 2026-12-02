@@ -105,15 +105,28 @@ public class BookingConfirmationServiceImpl implements BookingConfirmationServic
   @Transactional(propagation = Propagation.REQUIRES_NEW)
   public BookingStatus expireIfStale(final UUID bookingId) {
     final Booking booking = this.lock(bookingId);
-    if (booking.getBookingStatus() != BookingStatus.PENDING) {
+    // Kiểm hạn trước: booking còn hạn không cần hỏi payment-service (lời gọi HTTP trong lúc giữ khoá hàng).
+    if (!this.isDue(booking)) {
       return booking.getBookingStatus();
     }
+    return this.expireUnlessPaid(booking, this.findPayment(bookingId));
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  public BookingStatus expireIfStale(final UUID bookingId, final PaymentDTO payment) {
+    final Booking booking = this.lock(bookingId);
+    return this.isDue(booking) ? this.expireUnlessPaid(booking, payment) : booking.getBookingStatus();
+  }
+
+  private boolean isDue(final Booking booking) {
     final Instant deadline = this.paymentWindow.expiresAt(booking);
-    // Kiểm hạn trước: booking còn hạn không cần hỏi payment-service (lời gọi HTTP trong lúc giữ khoá hàng).
-    if (this.clock.instant().isBefore(deadline)) {
-      return BookingStatus.PENDING;
-    }
-    final PaymentDTO payment = this.findPayment(bookingId);
+    return booking.getBookingStatus() == BookingStatus.PENDING
+        && (deadline == null || !this.clock.instant().isBefore(deadline));
+  }
+
+  private BookingStatus expireUnlessPaid(final Booking booking, final PaymentDTO payment) {
+    final UUID bookingId = booking.getId();
     if (payment != null && payment.getPaymentStatus() == PaymentStatus.SUCCESS) {
       return BookingStatus.PENDING;
     }

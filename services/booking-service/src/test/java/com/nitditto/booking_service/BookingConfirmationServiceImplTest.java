@@ -185,6 +185,18 @@ class BookingConfirmationServiceImplTest {
     verify(this.seatReservationService, never()).releaseQuietly(any(), any());
   }
 
+  @Test
+  void expireIfStale_withPrefetchedPayment_usesItInsteadOfAskingPaymentService() {
+    final Booking unpaid = pendingBooking(NOW.minusSeconds(16 * 60));
+    final PaymentDTO success = PaymentDTO.builder().paymentStatus(PaymentStatus.SUCCESS).build();
+
+    assertThat(this.service.expireIfStale(this.bookingId, success)).isEqualTo(BookingStatus.PENDING);
+    assertThat(this.service.expireIfStale(this.bookingId, null)).isEqualTo(BookingStatus.EXPIRED);
+
+    assertThat(unpaid.getBookingStatus()).isEqualTo(BookingStatus.EXPIRED);
+    verify(this.paymentClient, never()).getPaymentsByBookingIds(any());
+  }
+
   private Booking pendingBooking(final Instant createdAt) {
     final Booking booking = Booking.builder().userId(this.userId).bookingReference("BK12345678")
         .seatInstanceIds(this.seats).bookingStatus(BookingStatus.PENDING).build();
