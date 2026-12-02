@@ -332,6 +332,8 @@ Giá vé và `payments.amount` luôn là **VND**, nhưng Razorpay thu **INR**. T
 
 **Hạn link = hạn booking.** `booking.payment-window-minutes` (mặc định 15) được định nghĩa ở MỘT nơi (`PaymentWindow` trong booking-service) và dùng cho cả hạn booking lẫn hạn link, nên hai thứ không lệch nhau. booking-service gửi `PaymentInitiateRequest.expiresAt = booking.createdAt + window`; `VNPayService` đặt `vnp_ExpireDate` đúng thời điểm đó (giây). Khách không trả được sau khi booking đã hết hạn.
 
+**Booking quá hạn được dọn tự động.** `ExpiredBookingSweeper` (booking-service) chạy mỗi `booking.expiry-sweep.interval-ms` (60s), lấy tối đa `batch-size` (50) booking `PENDING` có `createdAt` quá hạn, lấy payment của cả lô bằng một lời gọi batch rồi gọi `expireIfStale(bookingId, payment)` cho từng booking (khoá hàng, bỏ qua booking đã có payment SUCCESS, nhả ghế, phát `booking.reservation.expired`). Tắt bằng `BOOKING_EXPIRY_SWEEP_ENABLED=false`. Đọc booking vẫn tự hết hạn như trước, job chỉ để email hết hạn và việc nhả ghế không phải chờ ai mở lại booking.
+
 - Booking sắp hết hạn (< 1 phút) hoặc đã hết hạn: **không tạo link chết**, `initiate` trả 400 ("payment window ... closed"). Hạn quá xa bị chặn ở 24 giờ. Không gửi `expiresAt` thì dùng 15 phút.
 - `PaymentInitiateResponse.expiresAt` trả hạn của link để frontend đếm ngược (kèm trong response tạo booking). Payment lưu `link_expires_at`.
 - **Tái dùng link** (`initiate` gọi lặp) theo hạn thật của link: còn dùng được nếu còn ≥ 1 phút trước hạn (payment cũ chưa lưu hạn: 10 phút từ lúc tạo như trước).

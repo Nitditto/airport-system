@@ -45,6 +45,12 @@ spring:
 # này (hiện 17) để ghế còn được giữ tới hết hạn thanh toán; đổi một bên thì đổi cả bên kia.
 booking:
   payment-window-minutes: ${BOOKING_PAYMENT_WINDOW_MINUTES:15}
+  # Job chuyển booking PENDING quá hạn sang EXPIRED (ExpiredBookingSweeper): email hết hạn và nhả ghế không phải chờ
+  # ai đó mở lại booking.
+  expiry-sweep:
+    enabled: ${BOOKING_EXPIRY_SWEEP_ENABLED:true}
+    interval-ms: 60000
+    batch-size: 50
 
 eureka:
   client:

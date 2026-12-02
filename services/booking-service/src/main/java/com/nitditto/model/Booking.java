@@ -34,7 +34,8 @@ import lombok.Setter;
         @Index(name = "idx_booking_flight_instance_id", columnList = "flight_instance_id"),
         @Index(name = "idx_booking_airline_id", columnList = "airline_id"),
         @Index(name = "idx_booking_fare_id", columnList = "fare_id"),
-        @Index(name = "idx_booking_status", columnList = "booking_status")
+        @Index(name = "idx_booking_status", columnList = "booking_status"),
+        @Index(name = "idx_booking_status_created_at", columnList = "booking_status, created_at")
 })
 @NoArgsConstructor
 @AllArgsConstructor
