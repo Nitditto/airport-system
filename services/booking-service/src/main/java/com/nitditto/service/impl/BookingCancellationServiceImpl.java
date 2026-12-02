@@ -6,6 +6,7 @@ import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.model.Booking;
 import com.nitditto.repository.BookingRepository;
 import com.nitditto.service.BookingCancellationService;
+import com.nitditto.service.BookingRefundService;
 import com.nitditto.service.TicketService;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -24,13 +25,14 @@ public class BookingCancellationServiceImpl implements BookingCancellationServic
 
   @Override
   @Transactional(propagation = Propagation.REQUIRES_NEW)
-  public Booking markCancelled(final UUID bookingId) {
+  public Booking markCancelled(final UUID bookingId, final BookingRefundService.Outcome refund) {
     final Booking booking = this.bookingRepository.findById(bookingId)
         .orElseThrow(() -> new ResourceNotFoundException("Booking", "id", bookingId));
     booking.setBookingStatus(BookingStatus.CANCELLED);
     final Booking saved = this.bookingRepository.save(booking);
     this.ticketService.cancelTicketsForBooking(bookingId);
-    this.eventPublisher.publishEvent(new BookingStatusChangedEvent(bookingId, BookingStatus.CANCELLED));
+    this.eventPublisher.publishEvent(new BookingStatusChangedEvent(bookingId, BookingStatus.CANCELLED,
+        refund.amount(), refund.status()));
     return saved;
   }
 }

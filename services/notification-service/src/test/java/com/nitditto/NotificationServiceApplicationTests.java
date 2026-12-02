@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.nitditto.enums.BookingStatus;
+import com.nitditto.enums.RefundStatus;
 import com.nitditto.exception.NotificationDeliveryException;
 import com.nitditto.model.Notification;
 import com.nitditto.model.NotificationStatus;
@@ -75,7 +76,7 @@ class NotificationServiceApplicationTests {
 
   private static BookingReservationEvent event() {
     return BookingReservationEvent.of(UUID.randomUUID(), "BKABC123", BookingStatus.CONFIRMED, "khach@example.com",
-        "VN123", "HAN", "SGN", LocalDateTime.of(2026, 12, 1, 6, 15), 1_500_000d, List.of("Nguyen An"));
+        "VN123", "HAN", "SGN", LocalDateTime.of(2026, 12, 1, 6, 15), 1_500_000d, List.of("Nguyen An"), null, null);
   }
 
   @Test
@@ -98,6 +99,25 @@ class NotificationServiceApplicationTests {
     await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
         assertThat(this.notificationRepository.findByEventId(event.eventId()))
             .get().extracting(Notification::getStatus).isEqualTo(NotificationStatus.SENT));
+  }
+
+  @Test
+  void cancelledEmail_explainsRefund() throws Exception {
+    final BookingReservationEvent paid = BookingReservationEvent.of(UUID.randomUUID(), "BKREF001",
+        BookingStatus.CANCELLED, "khach@example.com", "VN123", "HAN", "SGN", LocalDateTime.of(2026, 12, 1, 6, 15),
+        1_500_000d, List.of("Nguyen An"), 1_200_000d, RefundStatus.PENDING);
+    final BookingReservationEvent unpaid = BookingReservationEvent.of(UUID.randomUUID(), "BKREF002",
+        BookingStatus.CANCELLED, "khach@example.com", "VN123", "HAN", "SGN", null, 1_500_000d, List.of(), null, null);
+
+    this.notificationService.notifyBooking(paid, NotificationType.BOOKING_CANCELLED);
+    this.notificationService.notifyBooking(unpaid, NotificationType.BOOKING_CANCELLED);
+
+    final ArgumentCaptor<MimeMessage> sent = ArgumentCaptor.forClass(MimeMessage.class);
+    verify(this.mailSender, times(2)).send(sent.capture());
+    assertThat((String) sent.getAllValues().get(0).getContent())
+        .contains("Yêu cầu hoàn 1.200.000", "Đã thanh toán", "1.500.000");
+    assertThat((String) sent.getAllValues().get(1).getContent())
+        .contains("Đơn chưa thanh toán").doesNotContain("Đã thanh toán");
   }
 
   @Test

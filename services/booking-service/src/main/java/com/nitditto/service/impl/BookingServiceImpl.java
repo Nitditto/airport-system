@@ -254,7 +254,7 @@ public class BookingServiceImpl implements BookingService {
                 ? this.bookingRefundService.refundForCancellation(booking, requesterUserId)
                 : BookingRefundService.Outcome.notApplicable();
 
-        final Booking updated = this.bookingCancellationService.markCancelled(id);
+        final Booking updated = this.bookingCancellationService.markCancelled(id, refund);
         this.releaseSeatsOf(booking, previous);
 
         final BookingResponse response = convertToBookingResponses(List.of(updated)).get(0);

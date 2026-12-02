@@ -18,26 +18,29 @@
         </tr>
         <tr>
           <td style="padding:28px;">
-            <p style="margin:0 0 4px;font-family:'Courier New',monospace;font-size:12px;letter-spacing:2px;
-                      color:#686b72;text-transform:uppercase;">
+            <p style="margin:0 0 4px;font-size:12px;font-weight:bold;letter-spacing:1px;color:#686b72;
+                      text-transform:uppercase;">
               Mã đặt chỗ <strong style="color:#0f2942;" th:text="${bookingReference}">BK000000</strong>
             </p>
             <h1 style="margin:0 0 12px;font-size:24px;color:#111214;" th:text="${headline}">Đặt vé thành công</h1>
             <p style="margin:0 0 24px;font-size:15px;line-height:1.6;" th:text="${message}">Nội dung</p>
+            <p th:if="${refundNote != null}"
+               style="margin:-12px 0 24px;padding:12px 16px;background:#f3f1ea;border-radius:6px;font-size:15px;
+                      line-height:1.6;color:#111214;"
+               th:text="${refundNote}">Thông tin hoàn tiền</p>
 
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
                    style="border:1px solid #e5e3dc;border-radius:8px;"
                    th:if="${originCode != null or flightNumber != null}">
               <tr>
                 <td style="padding:16px 20px;">
-                  <p style="margin:0;font-family:'Courier New',monospace;font-size:28px;font-weight:bold;
-                            letter-spacing:2px;color:#0f2942;"
+                  <p style="margin:0;font-size:28px;font-weight:bold;letter-spacing:1px;color:#0f2942;"
                      th:if="${originCode != null}">
                     <span th:text="${originCode}">HAN</span> → <span th:text="${destinationCode}">SGN</span>
                   </p>
                   <p style="margin:6px 0 0;font-size:14px;color:#686b72;">
                     <span th:if="${flightNumber != null}">Chuyến bay
-                      <strong style="font-family:'Courier New',monospace;color:#111214;"
+                      <strong style="color:#111214;"
                               th:text="${flightNumber}">VN123</strong></span>
                     <span th:if="${departure != null}"> · Khởi hành <strong style="color:#111214;"
                                                                           th:text="${departure}">06:15, 01/12/2026</strong></span>
@@ -54,8 +57,8 @@
             </div>
 
             <p th:if="${total != null}" style="margin:20px 0 0;font-size:15px;">
-              Tổng thanh toán:
-              <strong style="font-family:'Courier New',monospace;font-size:18px;color:#0f2942;"
+              Đã thanh toán:
+              <strong style="font-size:18px;color:#0f2942;white-space:nowrap;"
                       th:text="${total}">1.500.000 ₫</strong>
             </p>
           </td>

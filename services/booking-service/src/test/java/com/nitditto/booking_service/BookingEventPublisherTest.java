@@ -13,6 +13,7 @@ import com.nitditto.client.FlightClient;
 import com.nitditto.client.PaymentClient;
 import com.nitditto.embeddable.ContactInfo;
 import com.nitditto.enums.BookingStatus;
+import com.nitditto.enums.RefundStatus;
 import com.nitditto.event.BookingEventPublisher;
 import com.nitditto.event.BookingStatusChangedEvent;
 import com.nitditto.model.Booking;
@@ -58,8 +59,8 @@ class BookingEventPublisherTest {
     when(this.booking.getContactInfo()).thenReturn(contact);
     when(this.bookingRepository.findById(this.bookingId)).thenReturn(Optional.of(this.booking));
     final Passenger passenger = mock(Passenger.class);
-    when(passenger.getFirstName()).thenReturn("Nguyen");
-    when(passenger.getLastName()).thenReturn("An");
+    when(passenger.getFirstName()).thenReturn("An");
+    when(passenger.getLastName()).thenReturn("Nguyen");
     when(this.passengerRepository.findByBookingIdIn(List.of(this.bookingId))).thenReturn(List.of(passenger));
     final PaymentDTO payment = mock(PaymentDTO.class);
     when(payment.getAmount()).thenReturn(1_500_000d);
@@ -90,6 +91,18 @@ class BookingEventPublisherTest {
 
     verify(this.kafkaTemplate).send(eq("booking.reservation.expired"), anyString(), any());
     verify(this.kafkaTemplate).send(eq("booking.reservation.cancelled"), anyString(), any());
+  }
+
+  @Test
+  void cancelledBooking_carriesRefundOutcome() {
+    this.publisher.onStatusChanged(
+        new BookingStatusChangedEvent(this.bookingId, BookingStatus.CANCELLED, 1_200_000d, RefundStatus.PENDING));
+
+    final ArgumentCaptor<Object> payload = ArgumentCaptor.forClass(Object.class);
+    verify(this.kafkaTemplate).send(eq("booking.reservation.cancelled"), anyString(), payload.capture());
+    final BookingReservationEvent event = (BookingReservationEvent) payload.getValue();
+    assertThat(event.refundAmount()).isEqualTo(1_200_000d);
+    assertThat(event.refundStatus()).isEqualTo(RefundStatus.PENDING);
   }
 
   @Test
