@@ -13,6 +13,8 @@ import com.nitditto.repository.PassengerRepository;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -63,7 +65,7 @@ public class BookingEventPublisher {
         log.warn("Skip booking event: no contact email (bookingId={}, status={})", change.bookingId(), change.status());
         return;
       }
-      final BookingReservationEvent event = this.toEvent(booking, change.status());
+      final BookingReservationEvent event = this.toEvent(booking, change);
       this.kafkaTemplate.send(topic, String.valueOf(booking.getId()), event).whenComplete((result, ex) -> {
         if (ex != null) {
           log.error("Failed to publish booking event eventId={} to {} (bookingId={})", event.eventId(), topic,
@@ -79,20 +81,20 @@ public class BookingEventPublisher {
     }
   }
 
-  private BookingReservationEvent toEvent(final Booking booking, final BookingStatus status) {
+  private BookingReservationEvent toEvent(final Booking booking, final BookingStatusChangedEvent change) {
     final FlightInstanceResponse flight = this.fetchFlight(booking.getFlightInstanceId());
     final PaymentDTO payment = this.fetchPayment(booking.getId());
     final List<String> passengerNames = this.passengerRepository.findByBookingIdIn(List.of(booking.getId())).stream()
         .map(BookingEventPublisher::fullName)
         .toList();
-    return BookingReservationEvent.of(booking.getId(), booking.getBookingReference(), status,
+    return BookingReservationEvent.of(booking.getId(), booking.getBookingReference(), change.status(),
         booking.getContactInfo().getEmail(),
         flight != null ? flight.getFlightNumber() : null,
         flight != null && flight.getDepartureAirport() != null ? flight.getDepartureAirport().getIataCode() : null,
         flight != null && flight.getArrivalAirport() != null ? flight.getArrivalAirport().getIataCode() : null,
         flight != null ? flight.getDepartureDateTime() : null,
         payment != null ? payment.getAmount() : null,
-        passengerNames);
+        passengerNames, change.refundAmount(), change.refundStatus());
   }
 
   // Làm giàu dữ liệu cho email: service khác lỗi thì email vẫn gửi, chỉ thiếu phần đó.
@@ -117,7 +119,10 @@ public class BookingEventPublisher {
     }
   }
 
+  // Họ trước tên như vé và UI ("Nguyễn An"); tên rỗng không để lại khoảng trắng hay "null".
   private static String fullName(final Passenger passenger) {
-    return (passenger.getFirstName() + " " + passenger.getLastName()).trim();
+    return Stream.of(passenger.getLastName(), passenger.getFirstName())
+        .filter(part -> part != null && !part.isBlank())
+        .collect(Collectors.joining(" "));
   }
 }

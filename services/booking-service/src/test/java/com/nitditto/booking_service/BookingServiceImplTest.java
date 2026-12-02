@@ -272,7 +272,7 @@ class BookingServiceImplTest {
     final InOrder order = inOrder(this.bookingRefundService, this.bookingCancellationService,
         this.seatReservationService);
     order.verify(this.bookingRefundService).refundForCancellation(booking, this.userId);
-    order.verify(this.bookingCancellationService).markCancelled(booking.getId());
+    order.verify(this.bookingCancellationService).markCancelled(eq(booking.getId()), any());
     order.verify(this.seatReservationService).freeQuietly(booking.getSeatInstanceIds());
     assertThat(response.getStatus()).isEqualTo(BookingStatus.CANCELLED);
     assertThat(response.getRefundAmount()).isEqualTo(1_050_000.0);
@@ -290,7 +290,7 @@ class BookingServiceImplTest {
     assertThatThrownBy(() -> this.service.cancelBooking(booking.getId(), this.userId))
         .isInstanceOf(IllegalStateException.class);
 
-    verify(this.bookingCancellationService, never()).markCancelled(any());
+    verify(this.bookingCancellationService, never()).markCancelled(any(), any());
     verify(this.seatReservationService, never()).freeQuietly(any());
   }
 
@@ -303,7 +303,7 @@ class BookingServiceImplTest {
     final BookingResponse response = this.service.cancelBooking(booking.getId(), this.userId);
 
     verify(this.bookingRefundService, never()).refundForCancellation(any(), any());
-    verify(this.bookingCancellationService).markCancelled(booking.getId());
+    verify(this.bookingCancellationService).markCancelled(eq(booking.getId()), any());
     verify(this.seatReservationService).releaseQuietly(this.userId, booking.getSeatInstanceIds());
     assertThat(response.getRefundAmount()).isNull();
     assertThat(response.getRefundStatus()).isNull();
@@ -318,7 +318,7 @@ class BookingServiceImplTest {
         .isInstanceOf(BusinessException.class).hasMessageContaining("not allowed");
 
     verify(this.bookingRefundService, never()).refundForCancellation(any(), any());
-    verify(this.bookingCancellationService, never()).markCancelled(any());
+    verify(this.bookingCancellationService, never()).markCancelled(any(), any());
   }
 
   @Test
@@ -330,7 +330,7 @@ class BookingServiceImplTest {
     this.service.cancelBooking(booking.getId(), this.userId);
 
     verify(this.bookingRefundService, never()).refundForCancellation(any(), any());
-    verify(this.bookingCancellationService, never()).markCancelled(any());
+    verify(this.bookingCancellationService, never()).markCancelled(any(), any());
     verify(this.seatReservationService, never()).freeQuietly(any());
   }
 
@@ -449,7 +449,7 @@ class BookingServiceImplTest {
   private void givenCancelledResponseCanBeBuilt(final Booking booking) {
     final Booking cancelled = this.bookingIn(BookingStatus.CANCELLED);
     cancelled.setId(booking.getId());
-    when(this.bookingCancellationService.markCancelled(booking.getId())).thenReturn(cancelled);
+    when(this.bookingCancellationService.markCancelled(eq(booking.getId()), any())).thenReturn(cancelled);
     this.givenResponseCanBeBuilt(cancelled);
   }
 

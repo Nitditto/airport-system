@@ -1,5 +1,6 @@
 package com.nitditto.service.impl;
 
+import com.nitditto.enums.RefundStatus;
 import com.nitditto.exception.NotificationDeliveryException;
 import com.nitditto.model.Notification;
 import com.nitditto.model.NotificationType;
@@ -45,7 +46,7 @@ public class NotificationServiceImpl implements NotificationService {
       NotificationType.BOOKING_CONFIRMED, new Copy("Xác nhận đặt vé %s", "Đặt vé thành công",
           "Thanh toán đã hoàn tất và vé của bạn đã được xuất."),
       NotificationType.BOOKING_CANCELLED, new Copy("Đặt chỗ %s đã được huỷ", "Đặt chỗ đã được huỷ",
-          "Đặt chỗ của bạn đã được huỷ. Tiền (nếu có) được hoàn theo điều kiện của hạng giá vé."),
+          "Đặt chỗ của bạn đã được huỷ và vé không còn giá trị sử dụng."),
       NotificationType.BOOKING_EXPIRED, new Copy("Đặt chỗ %s đã hết hạn thanh toán", "Đặt chỗ đã hết hạn",
           "Đặt chỗ chưa được thanh toán trong thời gian giữ chỗ nên ghế đã được trả lại."));
 
@@ -73,7 +74,7 @@ public class NotificationServiceImpl implements NotificationService {
     }
     final Notification notification = started.get();
     try {
-      this.send(event.contactEmail(), subject, this.render(event, copy));
+      this.send(event.contactEmail(), subject, this.render(event, type, copy));
       this.recordService.markSent(notification.getId());
       log.info("Sent notification eventId={} bookingId={} type={}", event.eventId(), event.bookingId(), type);
     } catch (final MailException | MessagingException ex) {
@@ -84,7 +85,7 @@ public class NotificationServiceImpl implements NotificationService {
     }
   }
 
-  private String render(final BookingReservationEvent event, final Copy copy) {
+  private String render(final BookingReservationEvent event, final NotificationType type, final Copy copy) {
     final Context context = new Context(VI);
     context.setVariable("headline", copy.headline());
     context.setVariable("message", copy.message());
@@ -94,10 +95,35 @@ public class NotificationServiceImpl implements NotificationService {
     context.setVariable("destinationCode", event.destinationCode());
     context.setVariable("departure",
         event.departureTime() == null ? null : event.departureTime().format(DEPARTURE_FORMAT));
-    context.setVariable("total",
-        event.totalAmount() == null ? null : NumberFormat.getCurrencyInstance(VI).format(event.totalAmount()));
+    final boolean cancelled = type == NotificationType.BOOKING_CANCELLED;
+    // Chỉ hiện số đã trả khi thật sự đã thanh toán: đơn hết hạn hoặc huỷ trước khi trả thì không có khoản nào.
+    final boolean paid = type == NotificationType.BOOKING_CONFIRMED || cancelled && event.refundAmount() != null;
+    context.setVariable("total", paid && event.totalAmount() != null ? money(event.totalAmount()) : null);
+    context.setVariable("refundNote", cancelled ? refundNote(event) : null);
     context.setVariable("passengers", event.passengerNames() == null ? List.of() : event.passengerNames());
     return this.templateEngine.process("mail/booking", context);
+  }
+
+  // Cùng thông điệp với RefundNotice ở frontend để email và trang "Vé của tôi" nói giống nhau.
+  private static String refundNote(final BookingReservationEvent event) {
+    final Double amount = event.refundAmount();
+    if (amount == null) {
+      return "Đơn chưa thanh toán nên không phát sinh hoàn tiền.";
+    }
+    if (amount <= 0) {
+      return "Vé này không đủ điều kiện hoàn tiền theo điều kiện giá vé đã mua.";
+    }
+    if (event.refundStatus() == RefundStatus.SUCCESS) {
+      return "Đã hoàn " + money(amount) + " về phương thức thanh toán ban đầu. Ngân hàng có thể mất vài ngày để ghi có.";
+    }
+    if (event.refundStatus() == RefundStatus.FAILED) {
+      return "Khoản hoàn " + money(amount) + " chưa xử lý tự động được. Bộ phận hỗ trợ sẽ hoàn thủ công cho bạn.";
+    }
+    return "Yêu cầu hoàn " + money(amount) + " đang được xử lý, tiền sẽ về phương thức thanh toán ban đầu.";
+  }
+
+  private static String money(final Double amount) {
+    return NumberFormat.getCurrencyInstance(VI).format(amount);
   }
 
   private void send(final String to, final String subject, final String html) throws MessagingException {

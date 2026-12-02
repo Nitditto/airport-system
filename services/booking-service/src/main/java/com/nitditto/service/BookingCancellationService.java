@@ -9,6 +9,9 @@ import java.util.UUID;
  */
 public interface BookingCancellationService {
 
-  /** Đặt booking CANCELLED và huỷ vé trong một transaction riêng; trả về booking đã commit. */
-  Booking markCancelled(UUID bookingId);
+  /**
+   * Đặt booking CANCELLED và huỷ vé trong một transaction riêng; trả về booking đã commit. {@code refund} chỉ để báo
+   * khách (email), không lưu vào booking.
+   */
+  Booking markCancelled(UUID bookingId, BookingRefundService.Outcome refund);
 }

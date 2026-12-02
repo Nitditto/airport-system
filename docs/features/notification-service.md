@@ -49,6 +49,7 @@ confirmPayment / expireIfStale / markCancelled
 | `flightNumber`, `originCode`, `destinationCode`, `departureTime` | có thể `null` (flight-ops lỗi) |
 | `totalAmount` | số tiền thanh toán (VND), `null` nếu chưa thanh toán (vd. hết hạn) |
 | `passengerNames` | "Họ Tên" từng hành khách |
+| `refundAmount`, `refundStatus` | chỉ khi huỷ: amount `null` = chưa thanh toán, `0` = vé không được hoàn; status `PENDING`/`SUCCESS`/`FAILED`, `null` = không có yêu cầu hoàn. Email huỷ hiện câu hoàn tiền giống `RefundNotice` ở frontend |
 
 Một record dùng chung cho 3 topic. Đổi schema: chỉ **thêm** field (rule `kafka-events.md`).
 
