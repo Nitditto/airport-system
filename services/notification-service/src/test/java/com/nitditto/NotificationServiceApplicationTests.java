@@ -1,0 +1,134 @@
+package com.nitditto;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.nitditto.enums.BookingStatus;
+import com.nitditto.exception.NotificationDeliveryException;
+import com.nitditto.model.Notification;
+import com.nitditto.model.NotificationStatus;
+import com.nitditto.model.NotificationType;
+import com.nitditto.payload.event.BookingReservationEvent;
+import com.nitditto.repository.NotificationRepository;
+import com.nitditto.service.NotificationService;
+import jakarta.mail.Session;
+import jakarta.mail.internet.MimeMessage;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.UUID;
+import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.common.serialization.StringSerializer;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.kafka.core.DefaultKafkaProducerFactory;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.support.serializer.JsonSerializer;
+import org.springframework.kafka.test.EmbeddedKafkaBroker;
+import org.springframework.kafka.test.context.EmbeddedKafka;
+import org.springframework.mail.MailSendException;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+/**
+ * Tích hợp thật: Kafka nhúng → JsonDeserializer → BookingReservationConsumer → NotificationService → MySQL test DB →
+ * Thymeleaf. Chỉ JavaMailSender được mock để quan sát email gửi đi.
+ */
+@SpringBootTest(properties = {
+    "spring.datasource.url=jdbc:mysql://localhost:3306/airline_notification_test?createDatabaseIfNotExist=true",
+    "spring.jpa.hibernate.ddl-auto=create-drop"
+})
+@EmbeddedKafka(partitions = 1, topics = {NotificationServiceApplicationTests.CONFIRMED},
+    bootstrapServersProperty = "spring.kafka.bootstrap-servers")
+class NotificationServiceApplicationTests {
+
+  static final String CONFIRMED = "booking.reservation.confirmed";
+
+  @Autowired
+  private EmbeddedKafkaBroker broker;
+  @Autowired
+  private NotificationService notificationService;
+  @Autowired
+  private NotificationRepository notificationRepository;
+  @MockitoBean
+  private JavaMailSender mailSender;
+
+  @BeforeEach
+  void setUp() {
+    this.notificationRepository.deleteAll();
+    reset(this.mailSender);
+    when(this.mailSender.createMimeMessage()).thenAnswer(inv -> new MimeMessage(Session.getInstance(new Properties())));
+  }
+
+  private static BookingReservationEvent event() {
+    return BookingReservationEvent.of(UUID.randomUUID(), "BKABC123", BookingStatus.CONFIRMED, "khach@example.com",
+        "VN123", "HAN", "SGN", LocalDateTime.of(2026, 12, 1, 6, 15), 1_500_000d, List.of("Nguyen An"));
+  }
+
+  @Test
+  void eventFromKafka_sendsHtmlEmail_andRecordsSent() throws Exception {
+    final Map<String, Object> props = new HashMap<>();
+    props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, this.broker.getBrokersAsString());
+    props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+    props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, JsonSerializer.class);
+    final KafkaTemplate<String, Object> producer = new KafkaTemplate<>(new DefaultKafkaProducerFactory<>(props));
+    final BookingReservationEvent event = event();
+
+    producer.send(CONFIRMED, event.bookingId().toString(), event).get();
+
+    final ArgumentCaptor<MimeMessage> sent = ArgumentCaptor.forClass(MimeMessage.class);
+    await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> verify(this.mailSender).send(sent.capture()));
+    final MimeMessage message = sent.getValue();
+    assertThat(message.getSubject()).isEqualTo("Xác nhận đặt vé BKABC123");
+    assertThat(message.getAllRecipients()[0].toString()).isEqualTo("khach@example.com");
+    assertThat((String) message.getContent()).contains("BKABC123", "HAN", "SGN", "Nguyen An", "06:15, 01/12/2026");
+    await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+        assertThat(this.notificationRepository.findByEventId(event.eventId()))
+            .get().extracting(Notification::getStatus).isEqualTo(NotificationStatus.SENT));
+  }
+
+  @Test
+  void sameEventTwice_sendsOnlyOneEmail() {
+    final BookingReservationEvent event = event();
+
+    this.notificationService.notifyBooking(event, NotificationType.BOOKING_CONFIRMED);
+    this.notificationService.notifyBooking(event, NotificationType.BOOKING_CONFIRMED);
+
+    verify(this.mailSender, times(1)).send(any(MimeMessage.class));
+    assertThat(this.notificationRepository.count()).isEqualTo(1);
+  }
+
+  @Test
+  void smtpFailure_recordsFailed_andRethrows_thenRetrySucceeds() {
+    final BookingReservationEvent event = event();
+    doThrow(new MailSendException("smtp down")).when(this.mailSender).send(any(MimeMessage.class));
+
+    org.junit.jupiter.api.Assertions.assertThrows(NotificationDeliveryException.class,
+        () -> this.notificationService.notifyBooking(event, NotificationType.BOOKING_CONFIRMED));
+    final Notification failed = this.notificationRepository.findByEventId(event.eventId()).orElseThrow();
+    assertThat(failed.getStatus()).isEqualTo(NotificationStatus.FAILED);
+    assertThat(failed.getLastError()).contains("smtp down");
+
+    reset(this.mailSender);
+    when(this.mailSender.createMimeMessage()).thenAnswer(inv -> new MimeMessage(Session.getInstance(new Properties())));
+    this.notificationService.notifyBooking(event, NotificationType.BOOKING_CONFIRMED);
+
+    verify(this.mailSender, atLeast(1)).send(any(MimeMessage.class));
+    final Notification sent = this.notificationRepository.findByEventId(event.eventId()).orElseThrow();
+    assertThat(sent.getStatus()).isEqualTo(NotificationStatus.SENT);
+    assertThat(sent.getAttempts()).isEqualTo(2);
+  }
+}

@@ -7,3 +7,4 @@ CREATE DATABASE IF NOT EXISTS airline_seat;
 CREATE DATABASE IF NOT EXISTS airline_ancillary;
 CREATE DATABASE IF NOT EXISTS airline_booking;
 CREATE DATABASE IF NOT EXISTS airline_payment;
+CREATE DATABASE IF NOT EXISTS airline_notification;

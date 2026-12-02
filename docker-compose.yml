@@ -113,6 +113,15 @@ services:
     restart: unless-stopped
     networks: [airline]
 
+  # SMTP giả cho môi trường dev: notification-service gửi vào đây, xem email ở http://localhost:8025 (không gửi ra ngoài).
+  mailpit:
+    image: axllent/mailpit:v1.27
+    container_name: airline-mailpit
+    ports:
+      - "127.0.0.1:8025:8025"   # chỉ UI; SMTP 1025 dùng trong mạng compose
+    restart: unless-stopped
+    networks: [airline]
+
   service-registry:
     image: ${DOCKER_IMAGE_PREFIX:-nitditto}/service-registry:${IMAGE_TAG:-0.0.1-SNAPSHOT}
     container_name: airline-service-registry
@@ -245,6 +254,24 @@ services:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/airline_booking
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
     depends_on: *depends
+
+  # Không có API vào nên không có route ở gateway; chỉ consume Kafka và gửi email.
+  notification-service:
+    <<: *business-service
+    image: ${DOCKER_IMAGE_PREFIX:-nitditto}/notification-service:${IMAGE_TAG:-0.0.1-SNAPSHOT}
+    container_name: airline-notification-service
+    environment:
+      <<: [*config, *kafka]
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/airline_notification
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
+      SPRING_MAIL_HOST: mailpit
+      SPRING_MAIL_PORT: 1025
+    depends_on:
+      <<: *depends
+      kafka:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
 
   payment-service:
     <<: *business-service

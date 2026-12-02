@@ -1,0 +1,51 @@
+server:
+  port: 5011
+
+spring:
+  config:
+    import: "${CONFIG_IMPORT_MODE:optional:}configserver:${CONFIG_SERVER_URL:http://localhost:8888}"
+  application:
+    name: notification-service
+
+  datasource:
+    url: jdbc:mysql://localhost:3306/airline_notification
+    username: root
+    password: 123456
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}}
+    consumer:
+      group-id: ${spring.application.name}
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
+        spring.json.trusted.packages: "com.nitditto.payload.event"
+    listener:
+      concurrency: 3
+
+  # Dev: Mailpit (docker-compose.dev.yml), không xác thực. Production: SPRING_MAIL_HOST/PORT/USERNAME/PASSWORD
+  # qua biến môi trường (.env), không đặt mật khẩu ở đây.
+  mail:
+    host: localhost
+    port: 1025
+    properties:
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+
+app:
+  mail:
+    from: "SkyLine <no-reply@skyline.example>"
+
+# Tên topic (CLAUDE.md §9: <domain>.<entity>.<action>, khai ở yaml).
+kafka:
+  topics:
+    booking-reservation-confirmed: booking.reservation.confirmed
+    booking-reservation-cancelled: booking.reservation.cancelled
+    booking-reservation-expired: booking.reservation.expired
