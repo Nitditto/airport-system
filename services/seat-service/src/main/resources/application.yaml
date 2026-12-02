@@ -49,8 +49,8 @@ seat:
     ttl-minutes: ${SEAT_HOLD_TTL_MINUTES:17}
   # Phụ thu chọn chỗ mặc định (seat fee, KHÔNG phải giá vé). Ghế mẫu có premiumSuperCharge riêng sẽ dùng giá riêng.
   pricing:
-    default-window-surcharge: ${SEAT_DEFAULT_WINDOW_SURCHARGE:1000.0}
-    default-aisle-surcharge: ${SEAT_DEFAULT_AISLE_SURCHARGE:500.0}
+    default-window-surcharge: ${SEAT_DEFAULT_WINDOW_SURCHARGE:60000.0}
+    default-aisle-surcharge: ${SEAT_DEFAULT_AISLE_SURCHARGE:40000.0}
 
 eureka:
   client:
