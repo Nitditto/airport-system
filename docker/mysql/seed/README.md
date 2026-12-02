@@ -35,10 +35,10 @@ Mật khẩu root theo `MYSQL_ROOT_PASSWORD` (mặc định `123456`).
 | `seat-service` (`airline_seat`) | hạng ghế + sơ đồ ghế + 1.464 ghế (thương gia 2-2, phổ thông 3-3, hàng 12-13 là lối thoát hiểm, phụ thu chọn chỗ theo loại ghế), cabin + ~115.000 seat instance cho từng chuyến |
 | `flight-ops-service` (`airline_flight`) | 23 chuyến bay (HAN/SGN/DAD/PQC/DLI/BKK) và lịch bay; **630 chuyến cụ thể trong 30 ngày tới** (ngày mai trở đi, theo `operating_days`) |
 | `pricing-service` (`airline_pricing`) | 57 fare (Tiết kiệm / Linh hoạt / Thương gia) kèm quy tắc hoàn-đổi và chính sách hành lý |
-| `ancillary-service` (`airline_ancillary`) | 20 suất ăn, 14 dịch vụ thêm (hành lý 10/20/30kg theo hãng, 2 gói bảo hiểm) + 10 quyền lợi bảo hiểm, suất ăn và dịch vụ theo từng chuyến/hạng ghế |
+| `ancillary-service` (`airline_ancillary`) | 20 suất ăn, 14 dịch vụ thêm (hành lý 15/20/23/30kg theo hãng, 2 gói bảo hiểm) + 10 quyền lợi bảo hiểm, suất ăn và dịch vụ theo từng chuyến/hạng ghế |
 
-Giá VND, số nguyên. `total = base_fare + taxed_and_fees + airline_fees`. Ví dụ HAN → SGN: VJ Tiết kiệm 1.369.000, QH 1.642.000,
-VN 1.729.000; thương gia QH 5.294.000, VN 5.579.000.
+Giá VND, số nguyên. `total = base_fare + taxed_and_fees + airline_fees`. Ví dụ HAN → SGN: VJ Tiết kiệm 1.590.000, QH 1.880.000,
+VN 2.090.000; thương gia QH 5.450.000, VN 5.990.000. Phí chọn ghế phổ thông: hàng đầu 90k–120k, thoát hiểm 200k, cửa sổ 60k, lối đi 40k, giữa 0.
 
 Quy tắc hoàn vé (khớp `RefundPolicy`): **Tiết kiệm** không hoàn; **Linh hoạt** hoàn trừ phí 300.000, huỷ trước 3 ngày; **Thương gia** hoàn đủ,
 huỷ trước 1 ngày.
@@ -49,6 +49,12 @@ huỷ trước 1 ngày.
   (ghế, chuyến, cabin, seat instance...). Câu `INSERT ... VALUES` dùng `ON DUPLICATE KEY UPDATE id = id`, câu `INSERT ... SELECT`
   dùng `INSERT IGNORE` (cú pháp trước bị MySQL báo cột `id` mơ hồ). **Chạy lại không nhân đôi dữ liệu**; chạy lại ở ngày khác sinh
   thêm chuyến cho các ngày mới trong cửa sổ 30 ngày.
+- **Chạy lại KHÔNG cập nhật giá trên DB đã có dữ liệu**: dòng trùng id được giữ nguyên, nên sửa giá vé/phụ thu ghế/dịch vụ trong
+  script chỉ có tác dụng với DB tạo mới. Muốn nhận giá mới trên DB dev đang chạy: xoá volume MySQL
+  (`docker compose stop mysql && docker compose rm -f mysql && docker volume rm airline_mysql-data`), khởi động lại để service tạo
+  bảng, rồi chạy seed. DB có dữ liệu cần giữ thì viết script `UPDATE` trong `migrations/` thay vì chạy lại seed.
+- Phụ thu cửa sổ/lối đi mặc định của cabin sinh tự động (chuyến mới qua `flight.instance.created`) nằm ở
+  `config-repo/seat-service.yaml` (`seat.pricing.*`); đổi mức phụ thu ghế trong seed thì đổi cả ở đó cho khớp.
 - `INSERT IGNORE` nuốt cả lỗi dữ liệu khác: sau khi sửa script, đối chiếu số dòng in ở cuối với kỳ vọng.
 - **Không chạy trên DB có dữ liệu thật**: hãng/sân bay trùng mã IATA bị bỏ qua nên chuyến sẽ trỏ tới id không tồn tại.
 - Seed bỏ qua Kafka: cabin và seat instance được sinh trực tiếp bằng SQL theo cùng quy tắc `FlightInstanceCabinServiceImpl`
