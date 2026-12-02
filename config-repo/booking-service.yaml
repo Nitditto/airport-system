@@ -3,3 +3,6 @@ kafka:
   topics:
     payment-transaction-succeeded: payment.transaction.succeeded
     payment-transaction-failed: payment.transaction.failed
+    booking-reservation-confirmed: booking.reservation.confirmed
+    booking-reservation-cancelled: booking.reservation.cancelled
+    booking-reservation-expired: booking.reservation.expired

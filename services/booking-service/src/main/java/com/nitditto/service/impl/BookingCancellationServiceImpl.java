@@ -1,6 +1,7 @@
 package com.nitditto.service.impl;
 
 import com.nitditto.enums.BookingStatus;
+import com.nitditto.event.BookingStatusChangedEvent;
 import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.model.Booking;
 import com.nitditto.repository.BookingRepository;
@@ -8,6 +9,7 @@ import com.nitditto.service.BookingCancellationService;
 import com.nitditto.service.TicketService;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +20,7 @@ public class BookingCancellationServiceImpl implements BookingCancellationServic
 
   private final BookingRepository bookingRepository;
   private final TicketService ticketService;
+  private final ApplicationEventPublisher eventPublisher;
 
   @Override
   @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -27,6 +30,7 @@ public class BookingCancellationServiceImpl implements BookingCancellationServic
     booking.setBookingStatus(BookingStatus.CANCELLED);
     final Booking saved = this.bookingRepository.save(booking);
     this.ticketService.cancelTicketsForBooking(bookingId);
+    this.eventPublisher.publishEvent(new BookingStatusChangedEvent(bookingId, BookingStatus.CANCELLED));
     return saved;
   }
 }
