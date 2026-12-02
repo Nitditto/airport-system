@@ -42,6 +42,8 @@ spring:
 app:
   mail:
     from: "SkyLine <no-reply@skyline.example>"
+    # Nút trong email dẫn về frontend (Vé của tôi / tìm chuyến).
+    frontend-url: ${APP_FRONTEND_URL:http://localhost:5173}
 
 # Tên topic (CLAUDE.md §9: <domain>.<entity>.<action>, khai ở yaml).
 kafka:

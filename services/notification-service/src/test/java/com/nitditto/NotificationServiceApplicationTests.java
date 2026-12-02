@@ -95,7 +95,7 @@ class NotificationServiceApplicationTests {
     final MimeMessage message = sent.getValue();
     assertThat(message.getSubject()).isEqualTo("Xác nhận đặt vé BKABC123");
     assertThat(message.getAllRecipients()[0].toString()).isEqualTo("khach@example.com");
-    assertThat((String) message.getContent()).contains("BKABC123", "HAN", "SGN", "Nguyen An", "06:15, 01/12/2026");
+    assertThat((String) message.getContent()).contains("BKABC123", "HAN", "SGN", "Nguyen An", "06:15", "01/12/2026", "http://localhost:5173/bookings");
     await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
         assertThat(this.notificationRepository.findByEventId(event.eventId()))
             .get().extracting(Notification::getStatus).isEqualTo(NotificationStatus.SENT));
