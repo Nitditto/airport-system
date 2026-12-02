@@ -5,6 +5,7 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -28,15 +29,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
+import org.apache.kafka.clients.consumer.Consumer;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.kafka.support.serializer.JsonSerializer;
 import org.springframework.kafka.test.EmbeddedKafkaBroker;
 import org.springframework.kafka.test.context.EmbeddedKafka;
@@ -50,7 +57,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
  */
 @SpringBootTest(properties = {
     "spring.datasource.url=jdbc:mysql://localhost:3306/airline_notification_test?createDatabaseIfNotExist=true",
-    "spring.jpa.hibernate.ddl-auto=create-drop"
+    "spring.jpa.hibernate.ddl-auto=create-drop",
+    "notification.retry.interval-ms=100",
+    "notification.retry.max-retries=1"
 })
 @EmbeddedKafka(partitions = 1, topics = {NotificationServiceApplicationTests.CONFIRMED},
     bootstrapServersProperty = "spring.kafka.bootstrap-servers")
@@ -118,6 +127,60 @@ class NotificationServiceApplicationTests {
         .contains("Yêu cầu hoàn 1.200.000", "Đã thanh toán", "1.500.000");
     assertThat((String) sent.getAllValues().get(1).getContent())
         .contains("Đơn chưa thanh toán").doesNotContain("Đã thanh toán");
+  }
+
+  @Test
+  void smtpKeepsFailing_messageGoesToDeadLetterTopic_withReason() throws Exception {
+    doThrow(new MailSendException("smtp down")).when(this.mailSender).send(any(MimeMessage.class));
+    final BookingReservationEvent event = event();
+
+    this.producer(JsonSerializer.class).send(CONFIRMED, event.bookingId().toString(), event).get();
+
+    final ConsumerRecord<String, String> dead = this.readOne(CONFIRMED + ".dlt", event.bookingId().toString());
+    assertThat(dead.key()).isEqualTo(event.bookingId().toString());
+    assertThat(dead.value()).contains(event.eventId().toString(), "BKABC123");
+    assertThat(new String(dead.headers().lastHeader(KafkaHeaders.DLT_EXCEPTION_FQCN).value()))
+        .contains("ListenerExecutionFailedException");
+    // 1 lần đầu + 1 lần thử lại (notification.retry.max-retries=1) rồi mới sang DLT.
+    verify(this.mailSender, times(2)).send(any(MimeMessage.class));
+  }
+
+  @Test
+  void unreadablePayload_goesToDeadLetterTopic_withoutRetry() throws Exception {
+    this.producer(StringSerializer.class).send(CONFIRMED, "bad-key", "{not json").get();
+
+    final ConsumerRecord<String, String> dead = this.readOne(CONFIRMED + ".dlt", "bad-key");
+    assertThat(dead.value()).isEqualTo("{not json");
+    verify(this.mailSender, never()).send(any(MimeMessage.class));
+  }
+
+  private KafkaTemplate<String, Object> producer(final Class<?> valueSerializer) {
+    final Map<String, Object> props = new HashMap<>();
+    props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, this.broker.getBrokersAsString());
+    props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+    props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, valueSerializer);
+    return new KafkaTemplate<>(new DefaultKafkaProducerFactory<>(props));
+  }
+
+  // DLT dùng chung giữa các test: lọc theo key, đọc từ đầu bằng group mới mỗi lần.
+  private ConsumerRecord<String, String> readOne(final String topic, final String key) {
+    final Map<String, Object> props = new HashMap<>();
+    props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, this.broker.getBrokersAsString());
+    props.put(ConsumerConfig.GROUP_ID_CONFIG, "dlt-reader-" + UUID.randomUUID());
+    props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+    try (Consumer<String, String> consumer = new DefaultKafkaConsumerFactory<>(props, new StringDeserializer(),
+        new StringDeserializer()).createConsumer()) {
+      consumer.subscribe(List.of(topic));
+      final long deadline = System.currentTimeMillis() + 30_000;
+      while (System.currentTimeMillis() < deadline) {
+        for (final ConsumerRecord<String, String> rec : consumer.poll(Duration.ofMillis(500))) {
+          if (key.equals(rec.key())) {
+            return rec;
+          }
+        }
+      }
+    }
+    throw new AssertionError("No record on " + topic);
   }
 
   @Test
