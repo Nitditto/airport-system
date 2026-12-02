@@ -63,8 +63,9 @@ Kafka giao *ít nhất một lần*, còn gửi email thì không tự idempoten
 | `SENT` | bỏ qua (event giao lại) |
 | `PENDING` / `FAILED` | `attempts + 1`, gửi lại |
 
-SMTP lỗi → `FAILED` + `lastError`, ném `NotificationDeliveryException` → `DefaultErrorHandler(FixedBackOff(2000, 3))` thử lại
-3 lần. Hết lượt thì message bị bỏ qua, bản ghi `FAILED` còn trong DB để tra:
+SMTP lỗi → `FAILED` + `lastError`, ném `NotificationDeliveryException` → `DefaultErrorHandler` thử lại theo
+`notification.retry.*` (mặc định 3 lần, cách 2s). Hết lượt thì message sang **dead letter topic** `<topic gốc>.dlt`
+(`kafka.dead-letter-suffix`), bản ghi `FAILED` còn trong DB để tra:
 
 ```sql
 USE airline_notification;
@@ -73,6 +74,25 @@ FROM notifications WHERE status <> 'SENT' ORDER BY created_at DESC;
 ```
 
 Cùng `bookingId` luôn vào cùng partition nên một event không bị hai consumer xử lý song song.
+
+### Dead letter topic (DLT)
+
+| Topic | Nhận gì |
+|---|---|
+| `booking.reservation.{confirmed,cancelled,expired}.dlt` | message hết lượt thử lại (SMTP lỗi) và payload không đọc được (không thử lại) |
+
+- Topic DLT do notification-service tạo lúc khởi động (`KafkaConsumerConfig`, 1 partition), key giữ nguyên `bookingId`.
+- Payload giữ nguyên: event đọc được ghi lại JSON, payload hỏng giữ byte gốc. Header `kafka_dlt-exception-fqcn`,
+  `kafka_dlt-exception-cause-fqcn`, `kafka_dlt-exception-message`, `kafka_dlt-original-topic`/`-offset` cho biết vì sao.
+- **Không có consumer tự xử lý DLT.** Xem nội dung:
+
+  ```bash
+  docker exec airline-kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092     --topic booking.reservation.confirmed.dlt --from-beginning --property print.key=true --property print.headers=true
+  ```
+
+- **Gửi lại sau khi SMTP chạy lại:** đẩy message về topic gốc (kèm header `__TypeId__` như producer). Bản ghi
+  `FAILED` cùng `eventId` sẽ được gửi lại (`attempts + 1`), bản ghi đã `SENT` bị bỏ qua nên đẩy lại nhầm cũng không gửi trùng.
+  Payload hỏng thì sửa ở phía producer, không đẩy lại.
 
 ## Chạy
 
@@ -100,8 +120,7 @@ Cùng `bookingId` luôn vào cùng partition nên một event không bị hai co
   `jackson-datatype-jsr310` trực tiếp (service khác có nhờ eureka-client kéo theo). Thiếu nó thì `Instant` trong event
   không (de)serialize được.
 - Phát sau commit, không có outbox: booking-service chết giữa lúc commit và lúc gửi Kafka thì mất email đó.
-- Chưa có DLT và chưa có API gửi lại email `FAILED`.
-- Email huỷ chưa ghi số tiền hoàn (refund chạy ở luồng riêng).
+- Chưa có API/công cụ gửi lại message trong DLT: đẩy lại tay bằng Kafka CLI (mục DLT ở trên).
 
 ## Thêm một loại email mới
 

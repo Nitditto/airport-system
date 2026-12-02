@@ -39,6 +39,12 @@ spring:
       mail.smtp.timeout: 5000
       mail.smtp.writetimeout: 5000
 
+# SMTP lỗi tạm thời: thử lại max-retries lần, cách nhau interval-ms; hết lượt thì message sang DLT (KafkaConsumerConfig).
+notification:
+  retry:
+    interval-ms: 2000
+    max-retries: 3
+
 app:
   mail:
     from: "SkyLine <no-reply@skyline.example>"
@@ -51,3 +57,5 @@ kafka:
     booking-reservation-confirmed: booking.reservation.confirmed
     booking-reservation-cancelled: booking.reservation.cancelled
     booking-reservation-expired: booking.reservation.expired
+  # Message xử lý hỏng (hết lượt thử lại hoặc payload không đọc được) sang <topic gốc><suffix>, vd. booking.reservation.confirmed.dlt.
+  dead-letter-suffix: .dlt
