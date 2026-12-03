@@ -51,6 +51,12 @@ booking:
     enabled: ${BOOKING_EXPIRY_SWEEP_ENABLED:true}
     interval-ms: 60000
     batch-size: 50
+  # Transactional outbox cho event booking.reservation.* (BookingOutboxWriter ghi, BookingOutboxRelay gửi Kafka).
+  outbox:
+    relay-enabled: ${BOOKING_OUTBOX_RELAY_ENABLED:true}
+    interval-ms: 1000
+    batch-size: 50
+    retention-days: 7
 
 eureka:
   client:

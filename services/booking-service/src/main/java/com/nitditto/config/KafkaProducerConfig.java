@@ -35,8 +35,8 @@ public class KafkaProducerConfig {
     config.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, JsonSerializer.class);
     config.put(ProducerConfig.ACKS_CONFIG, "all");
     config.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true);
-    // Producer chạy trên thread request (listener AFTER_COMMIT): broker chết thì send() chỉ được chặn tối đa 3s
-    // (mặc định 60s) để không treo API của người dùng.
+    // BookingOutboxRelay gửi trên thread scheduler: broker chết thì send() chỉ chặn tối đa 3s (mặc định 60s) rồi dòng
+    // outbox giữ PENDING để lượt sau thử lại, scheduler không bị treo lâu.
     config.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, 3000);
     config.put(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, 10000);
     config.put(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, 30000);
