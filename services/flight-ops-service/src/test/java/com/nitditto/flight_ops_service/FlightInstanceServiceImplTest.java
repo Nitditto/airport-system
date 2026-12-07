@@ -25,6 +25,7 @@ import com.nitditto.payload.response.ApiResponse;
 import com.nitditto.payload.response.FlightInstanceResponse;
 import com.nitditto.repository.FlightInstanceRepository;
 import com.nitditto.repository.FlightRepository;
+import com.nitditto.service.AirlineOwnershipGuard;
 import com.nitditto.service.impl.FlightInstanceServiceImpl;
 import com.nitditto.service.integration.FlightInstanceAssembler;
 import com.nitditto.service.integration.ReferenceDataLoader;
@@ -76,7 +77,7 @@ class FlightInstanceServiceImplTest {
     this.service = new FlightInstanceServiceImpl(this.flightRepository, this.flightInstanceRepository,
         this.airlineClient, this.locationClient,
         new FlightInstanceAssembler(new ReferenceDataLoader(this.airlineClient, this.locationClient)),
-        this.eventPublisher);
+        this.eventPublisher, new AirlineOwnershipGuard(this.airlineClient));
   }
 
   @Test

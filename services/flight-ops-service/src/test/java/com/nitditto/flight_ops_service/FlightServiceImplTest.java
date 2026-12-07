@@ -11,7 +11,9 @@ import static org.mockito.Mockito.when;
 
 import com.nitditto.client.AirlineClient;
 import com.nitditto.client.LocationClient;
+import com.nitditto.enums.AirlineStatus;
 import com.nitditto.enums.FlightStatus;
+import com.nitditto.exception.ForbiddenException;
 import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.model.Flight;
 import com.nitditto.payload.request.FlightRequest;
@@ -23,6 +25,7 @@ import com.nitditto.payload.response.FlightResponse;
 import com.nitditto.repository.FlightInstanceRepository;
 import com.nitditto.repository.FlightRepository;
 import com.nitditto.repository.FlightScheduleRepository;
+import com.nitditto.service.AirlineOwnershipGuard;
 import com.nitditto.service.impl.FlightServiceImpl;
 import com.nitditto.service.integration.ReferenceDataLoader;
 import java.util.List;
@@ -64,7 +67,8 @@ class FlightServiceImplTest {
   void setUp() {
     this.service = new FlightServiceImpl(this.flightRepository, this.flightScheduleRepository,
         this.flightInstanceRepository, this.airlineClient,
-        new ReferenceDataLoader(this.airlineClient, this.locationClient));
+        new ReferenceDataLoader(this.airlineClient, this.locationClient),
+        new AirlineOwnershipGuard(this.airlineClient));
   }
 
   @Test
@@ -152,6 +156,24 @@ class FlightServiceImplTest {
     assertThatThrownBy(() -> this.service.updateFlight(this.ownerId, own.getId(), request))
         .isInstanceOf(ResourceNotFoundException.class);
     verify(this.flightRepository, never()).save(any());
+  }
+
+  @Test
+  void changeStatus_byBannedAirline_isForbidden_andNothingSaved() {
+    when(this.airlineClient.getAirlineByOwner(this.ownerId)).thenReturn(ApiResponse.success(
+        AirlineResponse.builder().id(this.airlineId).status(AirlineStatus.BANNED).build()));
+
+    assertThatThrownBy(() -> this.service.changeStatus(this.ownerId, UUID.randomUUID(), FlightStatus.CANCELLED))
+        .isInstanceOf(ForbiddenException.class);
+    verify(this.flightRepository, never()).save(any());
+  }
+
+  @Test
+  void updateFlight_whenOwnerHasNoAirline_isNotFound_notServerError() {
+    when(this.airlineClient.getAirlineByOwner(this.ownerId)).thenReturn(ApiResponse.success(null));
+
+    assertThatThrownBy(() -> this.service.updateFlight(this.ownerId, UUID.randomUUID(), new FlightRequest()))
+        .isInstanceOf(ResourceNotFoundException.class);
   }
 
   private Flight flight() {

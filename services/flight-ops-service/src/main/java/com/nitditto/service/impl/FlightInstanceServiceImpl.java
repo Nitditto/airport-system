@@ -14,6 +14,7 @@ import com.nitditto.payload.response.AirportResponse;
 import com.nitditto.payload.response.FlightInstanceResponse;
 import com.nitditto.repository.FlightInstanceRepository;
 import com.nitditto.repository.FlightRepository;
+import com.nitditto.service.AirlineOwnershipGuard;
 import com.nitditto.service.FlightInstanceService;
 import com.nitditto.service.integration.FlightInstanceAssembler;
 
@@ -49,16 +50,17 @@ public class FlightInstanceServiceImpl implements FlightInstanceService {
     private final FlightInstanceAssembler flightInstanceAssembler;
     // Event được FlightInstanceEventProducer đẩy lên Kafka sau khi transaction commit.
     private final ApplicationEventPublisher eventPublisher;
+    private final AirlineOwnershipGuard ownershipGuard;
 
     @Override
     @Transactional
     public FlightInstanceResponse createFlightInstance(final UUID userId,
             final FlightInstanceRequest flightInstanceRequest) {
-        final AirlineResponse airlineResponse = this.airlineClient.getAirlineByOwner(userId).getData();
+        final UUID airlineId = this.ownershipGuard.writableAirlineIdOf(userId);
         final Flight flight = this.flightRepository.findById(flightInstanceRequest.getFlightId())
                 .orElseThrow(() -> new ResourceNotFoundException("Flight", "id",
                         flightInstanceRequest.getFlightId()));
-        this.requireOwnedBy(flight, airlineResponse.getId());
+        this.requireOwnedBy(flight, airlineId);
 
         // get aircraft data from airline-core-service
         final AircraftResponse aircraftResponse = this.airlineClient.getAircraftById(flight.getAircraftId()).getData();
@@ -213,7 +215,7 @@ public class FlightInstanceServiceImpl implements FlightInstanceService {
 
     // Chuyến của hãng khác trả 404 như không tồn tại: không để owner dò id của hãng khác.
     private FlightInstance findOwnedInstance(final UUID userId, final UUID id) {
-        final UUID airlineId = this.airlineClient.getAirlineByOwner(userId).getData().getId();
+        final UUID airlineId = this.ownershipGuard.writableAirlineIdOf(userId);
         return this.flightInstanceRepository.findByAirlineIdAndId(airlineId, id)
                 .orElseThrow(() -> new ResourceNotFoundException("FlightInstance", "id", id));
     }

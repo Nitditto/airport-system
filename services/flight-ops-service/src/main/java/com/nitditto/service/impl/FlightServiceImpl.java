@@ -13,6 +13,7 @@ import com.nitditto.payload.response.FlightResponse;
 import com.nitditto.repository.FlightInstanceRepository;
 import com.nitditto.repository.FlightRepository;
 import com.nitditto.repository.FlightScheduleRepository;
+import com.nitditto.service.AirlineOwnershipGuard;
 import com.nitditto.service.FlightService;
 import com.nitditto.service.integration.ReferenceData;
 import com.nitditto.service.integration.ReferenceDataLoader;
@@ -37,19 +38,20 @@ public class FlightServiceImpl implements FlightService {
     private final FlightInstanceRepository flightInstanceRepository;
     private final AirlineClient airlineClient;
     private final ReferenceDataLoader referenceDataLoader;
+    private final AirlineOwnershipGuard ownershipGuard;
 
     @Transactional
     @Override
     public FlightResponse createFlight(final UUID userId, final FlightRequest flightRequest) {
 
         // todo: watch airlineId
-        AirlineResponse airlineResponse = airlineClient.getAirlineByOwner(userId).getData();
+        final UUID airlineId = this.ownershipGuard.writableAirlineIdOf(userId);
         if (this.flightRepository.existsByFlightNumber(flightRequest.getFlightNumber())) {
             throw new BusinessException("flight with already exist");
         }
-        this.requireOwnAircraft(flightRequest.getAircraftId(), airlineResponse.getId());
+        this.requireOwnAircraft(flightRequest.getAircraftId(), airlineId);
         final Flight flight = FlightMapper.toEntity(flightRequest);
-        flight.setAirlineId(airlineResponse.getId());
+        flight.setAirlineId(airlineId);
         final Flight savedFlight = this.flightRepository.save(flight);
 
         return this.convertToFLightResponse(savedFlight);
@@ -81,7 +83,7 @@ public class FlightServiceImpl implements FlightService {
     @Transactional
     @Override
     public FlightResponse updateFlight(final UUID userId, final UUID id, final FlightRequest flightRequest) {
-        final UUID airlineId = this.airlineClient.getAirlineByOwner(userId).getData().getId();
+        final UUID airlineId = this.ownershipGuard.writableAirlineIdOf(userId);
         final Flight existingFlight = this.findOwnedFlight(airlineId, id);
         if (flightRequest.getAircraftId() != null
                 && !flightRequest.getAircraftId().equals(existingFlight.getAircraftId())) {
@@ -100,7 +102,7 @@ public class FlightServiceImpl implements FlightService {
     @Transactional
     @Override
     public FlightResponse changeStatus(final UUID userId, final UUID id, final FlightStatus flightStatus) {
-        final UUID airlineId = this.airlineClient.getAirlineByOwner(userId).getData().getId();
+        final UUID airlineId = this.ownershipGuard.writableAirlineIdOf(userId);
         final Flight existingFlight = this.findOwnedFlight(airlineId, id);
         existingFlight.setStatus(flightStatus);
         final Flight updated = this.flightRepository.save(existingFlight);
@@ -110,8 +112,8 @@ public class FlightServiceImpl implements FlightService {
     @Transactional
     @Override
     public void deleteFlight(final UUID userId, final UUID id) {
-        AirlineResponse airlineResponse = airlineClient.getAirlineByOwner(userId).getData();
-        final Flight existingFlight = this.findOwnedFlight(airlineResponse.getId(), id);
+        final UUID airlineId = this.ownershipGuard.writableAirlineIdOf(userId);
+        final Flight existingFlight = this.findOwnedFlight(airlineId, id);
 
         if (this.flightScheduleRepository.existsByFlightId(id)
                 || this.flightInstanceRepository.existsByFlightId(id)) {
