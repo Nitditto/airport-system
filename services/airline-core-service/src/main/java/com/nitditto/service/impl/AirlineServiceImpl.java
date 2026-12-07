@@ -81,7 +81,8 @@ public class AirlineServiceImpl implements AirlineService {
   @Transactional
   public void deleteAirline(final UUID id, final UUID ownerId) {
     final Airline airline = this.airlineRepository.findByOwnerId(ownerId)
-        .orElseThrow(() -> new ResourceNotFoundException("Airline", "ownerId", ownerId));
+        .filter(owned -> owned.getId().equals(id))
+        .orElseThrow(() -> new ResourceNotFoundException("Airline", "id", id));
 
     // Gỡ @ManyToOne khỏi Aircraft đồng nghĩa mất luôn FK constraint thật ở MySQL từng chặn
     // việc này - phải tự kiểm tra để tránh Aircraft mồ côi trỏ vào airlineId không còn tồn tại.

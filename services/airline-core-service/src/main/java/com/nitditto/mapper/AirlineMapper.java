@@ -1,5 +1,6 @@
 package com.nitditto.mapper;
 
+import com.nitditto.enums.AirlineStatus;
 import com.nitditto.embeddable.Support;
 import com.nitditto.model.Airline;
 import com.nitditto.payload.request.AirlineRequest;
@@ -22,7 +23,8 @@ public class AirlineMapper {
         .alias(airlineRequest.getAlias())
         .logoUrl(airlineRequest.getLogoUrl())
         .website(airlineRequest.getWebsite())
-        .status(airlineRequest.getStatus())
+        // Hãng mới chờ admin duyệt (POST /{id}/approve); trạng thái không bao giờ lấy từ body của owner.
+        .status(AirlineStatus.INACTIVE)
         .alliance(airlineRequest.getAlliance())
         .headquartersCityId(airlineRequest.getHeadquartersCityId())
         .ownerId(ownerId)
@@ -71,7 +73,6 @@ public class AirlineMapper {
     airline.setAlias(airlineRequest.getAlias());
     airline.setLogoUrl(airlineRequest.getLogoUrl());
     airline.setWebsite(airlineRequest.getWebsite());
-    airline.setStatus(airlineRequest.getStatus());
     airline.setAlliance(airlineRequest.getAlliance());
     airline.setHeadquartersCityId(airlineRequest.getHeadquartersCityId());
 
