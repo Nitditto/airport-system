@@ -117,10 +117,9 @@ public class FlightScheduleServiceImpl implements FlightScheduleService {
 
     @Override
     @Transactional
-    public FlightScheduleResponse updateFlightSchedule(final UUID id,
+    public FlightScheduleResponse updateFlightSchedule(final UUID userId, final UUID id,
                                                        final FlightScheduleRequest flightScheduleRequest) {
-        final FlightSchedule flightSchedule = this.flightScheduleRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("FlightSchedule", "id", id));
+        final FlightSchedule flightSchedule = this.findOwnedSchedule(userId, id);
         FlightScheduleMapper.updateEntity(flightScheduleRequest, flightSchedule);
         final FlightSchedule updatedSchedule = this.flightScheduleRepository.save(flightSchedule);
 
@@ -129,11 +128,19 @@ public class FlightScheduleServiceImpl implements FlightScheduleService {
 
     @Override
     @Transactional
-    public void deleteFlightScheduleById(final UUID id) {
-        if (!this.flightScheduleRepository.existsById(id)) {
+    public void deleteFlightScheduleById(final UUID userId, final UUID id) {
+        this.flightScheduleRepository.delete(this.findOwnedSchedule(userId, id));
+    }
+
+    // Lịch của hãng khác trả 404 như không tồn tại; quyền sở hữu suy từ chuyến (lịch không lưu airlineId).
+    private FlightSchedule findOwnedSchedule(final UUID userId, final UUID id) {
+        final UUID airlineId = this.airlineClient.getAirlineByOwner(userId).getData().getId();
+        final FlightSchedule schedule = this.flightScheduleRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("FlightSchedule", "id", id));
+        if (this.flightRepository.findByAirlineIdAndId(airlineId, schedule.getFlightId()).isEmpty()) {
             throw new ResourceNotFoundException("FlightSchedule", "id", id);
         }
-        this.flightScheduleRepository.deleteById(id);
+        return schedule;
     }
 
     private List<FlightScheduleResponse> toResponses(final List<FlightSchedule> schedules) {

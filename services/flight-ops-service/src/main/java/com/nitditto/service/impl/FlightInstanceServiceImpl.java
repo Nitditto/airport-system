@@ -196,10 +196,9 @@ public class FlightInstanceServiceImpl implements FlightInstanceService {
 
     @Override
     @Transactional
-    public FlightInstanceResponse updateFlightInstance(final UUID id,
+    public FlightInstanceResponse updateFlightInstance(final UUID userId, final UUID id,
             final FlightInstanceRequest flightInstanceRequest) {
-        final FlightInstance existing = this.flightInstanceRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("FlightInstance", "id", id));
+        final FlightInstance existing = this.findOwnedInstance(userId, id);
         FlightInstanceMapper.updateEntity(flightInstanceRequest, existing);
         final FlightInstance saved = this.flightInstanceRepository.save(existing);
         final Flight flight = this.flightRepository.findById(saved.getFlightId()).orElse(null);
@@ -208,11 +207,15 @@ public class FlightInstanceServiceImpl implements FlightInstanceService {
 
     @Override
     @Transactional
-    public void deleteFlightInstance(final UUID id) {
-        if (!this.flightInstanceRepository.existsById(id)) {
-            throw new ResourceNotFoundException("FlightInstance", "id", id);
-        }
-        this.flightInstanceRepository.deleteById(id);
+    public void deleteFlightInstance(final UUID userId, final UUID id) {
+        this.flightInstanceRepository.delete(this.findOwnedInstance(userId, id));
+    }
+
+    // Chuyến của hãng khác trả 404 như không tồn tại: không để owner dò id của hãng khác.
+    private FlightInstance findOwnedInstance(final UUID userId, final UUID id) {
+        final UUID airlineId = this.airlineClient.getAirlineByOwner(userId).getData().getId();
+        return this.flightInstanceRepository.findByAirlineIdAndId(airlineId, id)
+                .orElseThrow(() -> new ResourceNotFoundException("FlightInstance", "id", id));
     }
 
     private FlightInstanceResponse convertToFlightInstanceResponse(final FlightInstance flightInstance,

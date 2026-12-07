@@ -7,6 +7,7 @@ import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.mapper.FlightMapper;
 import com.nitditto.model.Flight;
 import com.nitditto.payload.request.FlightRequest;
+import com.nitditto.payload.response.AircraftResponse;
 import com.nitditto.payload.response.AirlineResponse;
 import com.nitditto.payload.response.FlightResponse;
 import com.nitditto.repository.FlightInstanceRepository;
@@ -46,6 +47,7 @@ public class FlightServiceImpl implements FlightService {
         if (this.flightRepository.existsByFlightNumber(flightRequest.getFlightNumber())) {
             throw new BusinessException("flight with already exist");
         }
+        this.requireOwnAircraft(flightRequest.getAircraftId(), airlineResponse.getId());
         final Flight flight = FlightMapper.toEntity(flightRequest);
         flight.setAirlineId(airlineResponse.getId());
         final Flight savedFlight = this.flightRepository.save(flight);
@@ -78,9 +80,13 @@ public class FlightServiceImpl implements FlightService {
 
     @Transactional
     @Override
-    public FlightResponse updateFlight(final UUID id, final FlightRequest flightRequest) {
-        final Flight existingFlight = this.flightRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Flight", "id", id));
+    public FlightResponse updateFlight(final UUID userId, final UUID id, final FlightRequest flightRequest) {
+        final UUID airlineId = this.airlineClient.getAirlineByOwner(userId).getData().getId();
+        final Flight existingFlight = this.findOwnedFlight(airlineId, id);
+        if (flightRequest.getAircraftId() != null
+                && !flightRequest.getAircraftId().equals(existingFlight.getAircraftId())) {
+            this.requireOwnAircraft(flightRequest.getAircraftId(), airlineId);
+        }
         if (flightRequest.getFlightNumber() != null
                 && this.flightRepository.existsByFlightNumberAndIdNot(flightRequest.getFlightNumber(), id)) {
             throw new BusinessException("flight with already exist");
@@ -93,10 +99,9 @@ public class FlightServiceImpl implements FlightService {
 
     @Transactional
     @Override
-    public FlightResponse changeStatus(final UUID id, final FlightStatus flightStatus) {
-
-        final Flight existingFlight = this.flightRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Flight", "id", id));
+    public FlightResponse changeStatus(final UUID userId, final UUID id, final FlightStatus flightStatus) {
+        final UUID airlineId = this.airlineClient.getAirlineByOwner(userId).getData().getId();
+        final Flight existingFlight = this.findOwnedFlight(airlineId, id);
         existingFlight.setStatus(flightStatus);
         final Flight updated = this.flightRepository.save(existingFlight);
         return this.convertToFLightResponse(updated);
@@ -106,8 +111,7 @@ public class FlightServiceImpl implements FlightService {
     @Override
     public void deleteFlight(final UUID userId, final UUID id) {
         AirlineResponse airlineResponse = airlineClient.getAirlineByOwner(userId).getData();
-        final Flight existingFlight = this.flightRepository.findByAirlineIdAndId(airlineResponse.getId(), id)
-                .orElseThrow(() -> new ResourceNotFoundException("Flight", "id", id));
+        final Flight existingFlight = this.findOwnedFlight(airlineResponse.getId(), id);
 
         if (this.flightScheduleRepository.existsByFlightId(id)
                 || this.flightInstanceRepository.existsByFlightId(id)) {
@@ -115,6 +119,19 @@ public class FlightServiceImpl implements FlightService {
         }
 
         this.flightRepository.delete(existingFlight);
+    }
+
+    // Chuyến của hãng khác trả 404 như không tồn tại: không để owner dò id của hãng khác.
+    private Flight findOwnedFlight(final UUID airlineId, final UUID id) {
+        return this.flightRepository.findByAirlineIdAndId(airlineId, id)
+                .orElseThrow(() -> new ResourceNotFoundException("Flight", "id", id));
+    }
+
+    private void requireOwnAircraft(final UUID aircraftId, final UUID airlineId) {
+        final AircraftResponse aircraft = this.airlineClient.getAircraftById(aircraftId).getData();
+        if (aircraft == null || !airlineId.equals(aircraft.getAirlineId())) {
+            throw new ResourceNotFoundException("Aircraft", "id", aircraftId);
+        }
     }
 
     private FlightResponse convertToFLightResponse(final Flight flight) {

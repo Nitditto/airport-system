@@ -2,6 +2,7 @@ package com.nitditto.repository;
 
 import com.nitditto.model.FlightInstance;
 import java.time.LocalDateTime;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -52,4 +53,6 @@ public interface FlightInstanceRepository extends JpaRepository<FlightInstance, 
             Pageable pageable);
 
     boolean existsByFlightId(UUID flightId);
+
+    Optional<FlightInstance> findByAirlineIdAndId(UUID airlineId, UUID id);
 }

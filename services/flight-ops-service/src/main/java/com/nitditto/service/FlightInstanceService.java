@@ -32,7 +32,8 @@ public interface FlightInstanceService {
   /** Batch cho booking-service: số lời gọi sang service khác cố định theo số loại dữ liệu, không theo số chuyến. */
   Map<UUID, FlightInstanceResponse> getByIds(List<UUID> ids);
 
-  FlightInstanceResponse updateFlightInstance(UUID id, FlightInstanceRequest flightInstanceRequest);
+  FlightInstanceResponse updateFlightInstance(UUID userId, UUID id,
+      FlightInstanceRequest flightInstanceRequest);
 
-  void deleteFlightInstance(UUID id);
+  void deleteFlightInstance(UUID userId, UUID id);
 }

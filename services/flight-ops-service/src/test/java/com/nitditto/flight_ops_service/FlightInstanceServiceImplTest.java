@@ -34,6 +34,7 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -262,5 +263,19 @@ class FlightInstanceServiceImplTest {
 
   private FlightInstanceRequest request(final UUID flightId) {
     return FlightInstanceRequest.builder().flightId(flightId).build();
+  }
+
+  @Test
+  void deleteFlightInstance_ofAnotherAirline_isNotFound_andNothingDeleted() {
+    final UUID ownerId = UUID.randomUUID();
+    final UUID foreignId = UUID.randomUUID();
+    when(this.airlineClient.getAirlineByOwner(ownerId)).thenReturn(
+        ApiResponse.success(AirlineResponse.builder().id(this.airlineId).build()));
+    when(this.flightInstanceRepository.findByAirlineIdAndId(this.airlineId, foreignId))
+        .thenReturn(Optional.empty());
+
+    assertThatThrownBy(() -> this.service.deleteFlightInstance(ownerId, foreignId))
+        .isInstanceOf(ResourceNotFoundException.class);
+    verify(this.flightInstanceRepository, never()).delete(any(FlightInstance.class));
   }
 }
