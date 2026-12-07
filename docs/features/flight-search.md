@@ -1,7 +1,7 @@
 # Tìm chuyến bay (`GET /api/flights/search`)
 
 **Code:** `flight-ops-service` — `FlightSearchController`, `FlightSearchServiceImpl`, `FlightInstanceSpecs`, `FlightInstanceAssembler`.
-Công khai (gateway `PUBLIC_READS`, không cần JWT). Endpoint cũ `GET /api/flight-instances/search` còn giữ nhưng FE không dùng.
+Công khai (luật `PUBLIC` trong `AccessPolicy` của gateway, không cần JWT). Endpoint cũ `GET /api/flight-instances/search` còn giữ nhưng FE không dùng.
 
 ## Tham số
 

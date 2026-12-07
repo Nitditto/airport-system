@@ -52,7 +52,7 @@ flowchart LR
     KAFKA[(Kafka 4.1 KRaft)]
 ```
 
-Mọi service nghiệp vụ đều đăng ký với Eureka và gọi nhau theo tên service (`lb://`). Chỉ `/auth/**` là public. Các route khác bắt buộc có JWT. Thao tác ghi (`POST/PUT/PATCH/DELETE`, trừ `batch-by-ids`) yêu cầu `ROLE_SYSTEM_ADMIN` hoặc `ROLE_AIRLINE_OWNER` tuỳ route (xem `cloud/api-gateway/.../RouteConfig.java`). Kafka đã có trong Compose, nhưng chưa có service nào publish hoặc consume.
+Mọi service nghiệp vụ đều đăng ký với Eureka và gọi nhau theo tên service (`lb://`). Chỉ `/auth/**` là public. Các route khác bắt buộc có JWT. Thao tác ghi (`POST/PUT/PATCH/DELETE`, trừ `batch-by-ids`) yêu cầu `ROLE_SYSTEM_ADMIN` hoặc `ROLE_AIRLINE_OWNER` tuỳ route (bảng luật ở `cloud/api-gateway/.../AccessPolicy.java`). Kafka đã có trong Compose, nhưng chưa có service nào publish hoặc consume.
 
 ## Yêu cầu
 

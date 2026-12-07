@@ -54,7 +54,7 @@ và **xoá** nó ở route public, nên giá trị client tự gửi không bao 
 
 | Tầng | Câu hỏi | Ở đâu |
 |---|---|---|
-| Role | Ai được gọi route / method này? | `RouteConfig` của gateway |
+| Role | Ai được gọi route / method này? | `AccessPolicy` của gateway |
 | Ownership | Bản ghi này có thuộc người gọi không? | `*ServiceImpl`, so `X-User-Id` với `ownerId`/`userId` |
 
 ```java
@@ -71,7 +71,7 @@ private void requireOwner(final Booking booking, final UUID requesterUserId) {
 
 ## 7.2 — Phân quyền theo route trong `user-service`
 
-> Service nghiệp vụ khác phân quyền theo role ở gateway (`RouteConfig`), không có `SecurityFilterChain`.
+> Service nghiệp vụ khác phân quyền theo role ở gateway (`AccessPolicy`), không có `SecurityFilterChain`.
 
 ```java
 // ❌ SAI — bật security nhưng mở toàn bộ
@@ -173,7 +173,7 @@ Mỗi service có Feign client map `FeignException` → 404 / 503 / 502 với me
 
 - [ ] Service nghiệp vụ lấy danh tính qua `@RequestHeader("X-User-Id")`, **không** từ body/query
 - [ ] Không thêm Spring Security / JWT filter vào service nghiệp vụ (chỉ `user-service` có)
-- [ ] Route / endpoint mới đã khai báo trong `RouteConfig` với role đúng; endpoint public là danh sách tường minh
+- [ ] Endpoint mới có luật trong `AccessPolicy` (kèm dòng ở `AccessPolicyTest`); luật `PUBLIC` là danh sách tường minh
 - [ ] Thao tác sửa/xoá bản ghi có ownership check ở `*ServiceImpl`
 - [ ] Endpoint nội bộ (chỉ service khác gọi) không mở cho nhóm route customer
 - [ ] Không publish port service nghiệp vụ ra ngoài
