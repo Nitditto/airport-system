@@ -6,7 +6,6 @@ import org.springframework.cloud.gateway.server.mvc.handler.GatewayRouterFunctio
 import org.springframework.cloud.gateway.server.mvc.handler.HandlerFunctions;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.function.RequestPredicates;
@@ -16,16 +15,14 @@ import org.springframework.web.servlet.function.ServerRequest;
 import org.springframework.web.servlet.function.ServerResponse;
 
 import java.util.Arrays;
-import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.UnaryOperator;
-import java.util.regex.Pattern;
 
 /**
- * Mỗi service đúng một route; quyền được quyết định trong một filter duy nhất nên không còn
- * phụ thuộc thứ tự bean {@code @Order}. Gateway chỉ kiểm tra role — quyền sở hữu bản ghi
- * (owner A sửa dữ liệu của owner B) thuộc về service nghiệp vụ, đối chiếu qua X-User-Id.
+ * Mỗi service đúng một route (path → service); quyền của mọi route nằm ở bảng {@link AccessPolicy}.
+ * Gateway chỉ kiểm tra role — quyền sở hữu bản ghi (owner A sửa dữ liệu của owner B) thuộc về
+ * service nghiệp vụ, đối chiếu qua X-User-Id.
  */
 @Configuration
 public class RouteConfig {
@@ -34,50 +31,6 @@ public class RouteConfig {
     private static final String USER_EMAIL_HEADER = "X-User-Email";
     private static final String USER_ROLES_HEADER = "X-User-Roles";
 
-    private static final Set<HttpMethod> WRITE_METHODS =
-            Set.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE);
-
-    // POST nhưng bản chất là đọc (CLAUDE.md §6): không được coi là thao tác ghi
-    private static final Pattern BATCH_READ_PATH = Pattern.compile("^/api/[^/]+/batch-by-ids/?$");
-    // Thao tác ghi mà khách hàng (mọi người dùng đăng nhập) được phép: giữ/nhả ghế của chính mình.
-    private static final Pattern CUSTOMER_WRITE_PATH = Pattern.compile("^/api/seat-instances/(hold|release)/?$");
-    // confirm-booked / free: booking-service gọi qua Feign nội bộ, seat-service không kiểm tra hãng sở hữu ghế. Cho OWNER
-    // gọi qua gateway là để một hãng giải phóng/chốt ghế của hãng khác -> chỉ ADMIN. So khớp chuỗi con như payment.
-    private static final List<String> INTERNAL_SEAT_SEGMENTS = List.of("confirm-booked", "/free");
-    // payment-service /initiate (nhận userId và amount từ body) và /batch-by-ids (tra payment của booking bất kỳ) chỉ
-    // booking-service gọi qua Feign nội bộ, không qua gateway; qua gateway chỉ ADMIN. So khớp theo chuỗi con (không
-    // phân biệt hoa thường) để đường dẫn biến thể như /api/payments/./initiate hay /initiate;x cũng không lọt.
-    private static final List<String> INTERNAL_PAYMENT_SEGMENTS = List.of("initiate", "batch-by-ids");
-    // booking-service /{id}/confirm-payment: payment-service gọi qua Eureka (không qua gateway). Response là TOÀN BỘ chi
-    // tiết booking nên cho user thường gọi qua gateway là lộ dữ liệu booking của người khác; qua gateway chỉ ADMIN.
-    private static final List<String> INTERNAL_BOOKING_SEGMENTS = List.of("confirm-payment");
-    private static final Pattern AIRLINE_LISTING_PATH = Pattern.compile("^/api/airlines/?$");
-    // Duyệt / tạm dừng / cấm hãng là quyết định quản trị: owner gọi được là tự duyệt hãng mình, cấm hãng khác.
-    private static final List<String> ADMIN_ONLY_AIRLINE_SEGMENTS = List.of("/approve", "/suspend", "/ban");
-    // Cabin của chuyến do seat-service tự sinh từ Kafka và không lưu hãng sở hữu: ghi tay qua gateway chỉ ADMIN.
-    private static final String FLIGHT_INSTANCE_CABINS = "/api/flight-instance-cabins";
-
-    /**
-     * Endpoint đọc dành cho khách chưa đăng nhập (tìm chuyến bay trên trang chủ). Danh sách này cố ý
-     * hẹp và khai báo tường minh: thêm đường dẫn mới là một quyết định bảo mật, không phải mặc định.
-     * POST /api/fares/search là POST nhưng chỉ tra giá (không ghi), giống ngoại lệ batch-by-ids.
-     */
-    private static final List<PublicRead> PUBLIC_READS = List.of(
-            new PublicRead(HttpMethod.GET, Pattern.compile("^/api/airports(/[^/]+|/city/[^/]+)?/?$")),
-            new PublicRead(HttpMethod.GET, Pattern.compile("^/api/flight-instances/search/?$")),
-            new PublicRead(HttpMethod.GET, Pattern.compile("^/api/flights/search/?$")),
-            new PublicRead(HttpMethod.GET, Pattern.compile("^/api/cabin-classes/aircraft/[^/]+/?$")),
-            new PublicRead(HttpMethod.POST, Pattern.compile("^/api/fares/search/?$")),
-            new PublicRead(HttpMethod.GET, Pattern.compile("^/api/payments/check-payment-vnpay/?$")),
-            // IPN của VNPay (server gọi server, không có JWT): payment-service kiểm chữ ký trước khi làm gì.
-            new PublicRead(HttpMethod.GET, Pattern.compile("^/api/payments/vnpay-ipn/?$")));
-
-    private record PublicRead(HttpMethod method, Pattern path) {
-    }
-
-    private static final UserRole[] ADMIN = {UserRole.ROLE_SYSTEM_ADMIN};
-    private static final UserRole[] ADMIN_OR_OWNER = {UserRole.ROLE_SYSTEM_ADMIN, UserRole.ROLE_AIRLINE_OWNER};
-    private static final UserRole[] ANY_AUTHENTICATED = {};
 
     private final JwtUtil jwtUtil;
 
@@ -105,155 +58,80 @@ public class RouteConfig {
 
     @Bean
     public RouterFunction<ServerResponse> userServiceRoutes() {
-        return this.route("user-service-core-routes", "user-service", this.authenticated(ANY_AUTHENTICATED),
-                "/api/users/**");
+        return this.route("user-service-core-routes", "user-service", "/api/users/**");
     }
 
     @Bean
     public RouterFunction<ServerResponse> locationServiceRoutes() {
-        return this.route("location-service-routes", "location-service", this.authenticated(ADMIN),
-                "/api/cities/**", "/api/airports/**");
+        return this.route("location-service-routes", "location-service", "/api/cities/**", "/api/airports/**");
     }
 
     @Bean
     public RouterFunction<ServerResponse> airlineCoreServiceRoutes() {
-        return this.route("airline-core-routes", "airline-core-service", this::airlineCoreAccess,
-                "/api/airlines/**", "/api/aircrafts/**");
+        return this.route("airline-core-routes", "airline-core-service", "/api/airlines/**", "/api/aircrafts/**");
     }
 
     @Bean
     public RouterFunction<ServerResponse> seatServiceRoutes() {
-        return this.route("seat-service-routes", "seat-service", this::seatAccess,
+        return this.route("seat-service-routes", "seat-service",
                 "/api/cabin-classes/**", "/api/seat-maps/**", "/api/seats/**",
                 "/api/seat-instances/**", "/api/flight-instance-cabins/**");
     }
 
     @Bean
     public RouterFunction<ServerResponse> flightOpsServiceRoutes() {
-        return this.route("flight-ops-routes", "flight-ops-service", this.authenticated(ADMIN_OR_OWNER),
+        return this.route("flight-ops-routes", "flight-ops-service",
                 "/api/flights/**", "/api/flight-instances/**", "/api/flight-schedules/**");
     }
 
     @Bean
     public RouterFunction<ServerResponse> pricingServiceRoutes() {
-        return this.route("pricing-service-routes", "pricing-service", this.authenticated(ADMIN_OR_OWNER),
+        return this.route("pricing-service-routes", "pricing-service",
                 "/api/fares/**", "/api/fare-rules/**", "/api/baggage-policies/**");
     }
 
     @Bean
     public RouterFunction<ServerResponse> ancillaryServiceRoutes() {
-        return this.route("ancillary-service-routes", "ancillary-service", this.authenticated(ADMIN_OR_OWNER),
+        return this.route("ancillary-service-routes", "ancillary-service",
                 "/api/meals/**", "/api/ancillaries/**", "/api/insurance-coverages/**",
                 "/api/flight-meals/**", "/api/flight-cabin-ancillaries/**");
     }
 
     @Bean
     public RouterFunction<ServerResponse> bookingServiceRoutes() {
-        return this.route("booking-service-routes", "booking-service", this::bookingAccess,
-                "/api/bookings/**");
+        return this.route("booking-service-routes", "booking-service", "/api/bookings/**");
     }
 
     @Bean
     public RouterFunction<ServerResponse> paymentServiceRoutes() {
-        return this.route("payment-service-routes", "payment-service", this::paymentAccess,
-                "/api/payments/**");
+        return this.route("payment-service-routes", "payment-service", "/api/payments/**");
     }
 
-    private RouterFunction<ServerResponse> route(final String routeId, final String serviceId,
-                                                 final UnaryOperator<ServerRequest> access, final String... paths) {
+    private RouterFunction<ServerResponse> route(final String routeId, final String serviceId, final String... paths) {
         final RouterFunctions.Builder builder = GatewayRouterFunctions.route(routeId);
         for (final String path : paths) {
             builder.route(RequestPredicates.path(path), HandlerFunctions.http());
         }
-        return builder.before(request -> this.withClientIp(this.isPublicRead(request)
-                        ? this.stripIdentityHeaders(request)
-                        : access.apply(request)))
+        return builder.before(request -> this.withClientIp(this.authorize(request)))
                 .filter(LoadBalancerFilterFunctions.lb(serviceId))
                 .build();
     }
 
-    private boolean isPublicRead(final ServerRequest request) {
-        // Đường dẫn chưa chuẩn hoá (../, //, %2e) có thể khớp luật công khai ở gateway nhưng được service
-        // phía sau chuẩn hoá thành đường dẫn khác, nên không bao giờ coi là public.
-        final String path = request.path();
-        if (path.contains("..") || path.contains("//") || path.contains("%")) {
-            return false;
+    /**
+     * Quyền theo {@link AccessPolicy}: công khai thì xoá danh tính client tự gửi; còn lại xác thực JWT (401)
+     * rồi xét role (403).
+     */
+    private ServerRequest authorize(final ServerRequest request) {
+        final Optional<AccessPolicy.Access> access = AccessPolicy.resolve(request.method(), request.path());
+        if (access.isPresent() && access.get() == AccessPolicy.Access.PUBLIC) {
+            return this.stripIdentityHeaders(request);
         }
-        return PUBLIC_READS.stream().anyMatch(rule -> rule.method().equals(request.method())
-                && rule.path().matcher(request.path()).matches());
-    }
-
-    private UnaryOperator<ServerRequest> authenticated(final UserRole... writeRoles) {
-        return request -> this.secured(request, writeRoles);
-    }
-
-    // Hoàn tiền (yêu cầu, retry, danh sách): booking-service gọi qua Feign nội bộ; qua gateway chỉ ADMIN, MỌI method (kể
-    // cả GET danh sách, vì lộ thông tin hoàn tiền của người khác). Khớp theo chuỗi con như INTERNAL_PAYMENT_SEGMENTS.
-    private static final List<String> ADMIN_ONLY_PAYMENT_SEGMENTS = List.of("refund");
-
-    /** Thanh toán: đăng nhập là đủ, trừ các lệnh nội bộ (khởi tạo thanh toán, tra theo danh sách booking, hoàn tiền) chỉ dành cho ADMIN. */
-    private ServerRequest paymentAccess(final ServerRequest request) {
-        final ServerRequest authenticated = this.secured(request, ANY_AUTHENTICATED);
-        final String path = authenticated.path().toLowerCase(java.util.Locale.ROOT);
-        if (ADMIN_ONLY_PAYMENT_SEGMENTS.stream().anyMatch(path::contains)) {
-            return this.requireAnyRole(authenticated, ADMIN);
-        }
-        if (HttpMethod.POST.equals(authenticated.method())
-                && INTERNAL_PAYMENT_SEGMENTS.stream().anyMatch(path::contains)) {
-            return this.requireAnyRole(authenticated, ADMIN);
-        }
-        return authenticated;
-    }
-
-    /** Booking: đăng nhập là đủ (ownership kiểm tra ở service), trừ lệnh nội bộ xác nhận thanh toán chỉ dành cho ADMIN. */
-    private ServerRequest bookingAccess(final ServerRequest request) {
-        final ServerRequest authenticated = this.secured(request, ANY_AUTHENTICATED);
-        final String path = authenticated.path().toLowerCase(java.util.Locale.ROOT);
-        if (INTERNAL_BOOKING_SEGMENTS.stream().anyMatch(path::contains)) {
-            return this.requireAnyRole(authenticated, ADMIN);
-        }
-        return authenticated;
-    }
-
-    /** Ghế: ghi cần ADMIN/OWNER (trừ hold/release của khách); lệnh nội bộ chốt/giải phóng ghế chỉ dành cho ADMIN. */
-    private ServerRequest seatAccess(final ServerRequest request) {
-        final ServerRequest authenticated = this.secured(request, ADMIN_OR_OWNER);
-        final String path = authenticated.path().toLowerCase(java.util.Locale.ROOT);
-        if (INTERNAL_SEAT_SEGMENTS.stream().anyMatch(path::contains)
-                || (path.startsWith(FLIGHT_INSTANCE_CABINS) && this.isWrite(authenticated))) {
-            return this.requireAnyRole(authenticated, ADMIN);
-        }
-        return authenticated;
-    }
-
-    /** Danh sách toàn bộ hãng và đổi trạng thái hãng chỉ dành cho admin; còn lại theo quy tắc ghi chung. */
-    private ServerRequest airlineCoreAccess(final ServerRequest request) {
-        final ServerRequest authenticated = this.secured(request, ADMIN_OR_OWNER);
-        if (HttpMethod.GET.equals(authenticated.method())
-                && AIRLINE_LISTING_PATH.matcher(authenticated.path()).matches()) {
-            return this.requireAnyRole(authenticated, ADMIN);
-        }
-        final String path = authenticated.path().toLowerCase(java.util.Locale.ROOT);
-        if (path.startsWith("/api/airlines/") && ADMIN_ONLY_AIRLINE_SEGMENTS.stream().anyMatch(path::contains)) {
-            return this.requireAnyRole(authenticated, ADMIN);
-        }
-        return authenticated;
-    }
-
-    /** Xác thực JWT; nếu là thao tác ghi thì yêu cầu thêm một trong {@code writeRoles} (rỗng = chỉ cần đăng nhập). */
-    private ServerRequest secured(final ServerRequest request, final UserRole... writeRoles) {
         final ServerRequest authenticated = this.jwtAuthFilter(request);
-        if (writeRoles.length > 0 && this.isWrite(authenticated)) {
-            return this.requireAnyRole(authenticated, writeRoles);
+        if (access.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "access denied");
         }
-        return authenticated;
-    }
-
-    private boolean isWrite(final ServerRequest request) {
-        return WRITE_METHODS.contains(request.method())
-                && !(HttpMethod.POST.equals(request.method())
-                && (BATCH_READ_PATH.matcher(request.path()).matches()
-                || CUSTOMER_WRITE_PATH.matcher(request.path()).matches()));
+        final Set<UserRole> roles = access.get().roles();
+        return roles.isEmpty() ? authenticated : this.requireAnyRole(authenticated, roles);
     }
 
     private ServerRequest jwtAuthFilter(final ServerRequest request) {
@@ -317,7 +195,7 @@ public class RouteConfig {
                 }).build();
     }
 
-    private ServerRequest requireAnyRole(final ServerRequest request, final UserRole... allowedRoles) {
+    private ServerRequest requireAnyRole(final ServerRequest request, final Set<UserRole> allowedRoles) {
         final String roles = request.headers().firstHeader(USER_ROLES_HEADER);
         if (roles != null) {
             final Set<String> granted = Set.copyOf(Arrays.stream(roles.split(",")).map(String::trim).toList());
@@ -328,6 +206,6 @@ public class RouteConfig {
             }
         }
         throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                "access denied, required one of roles: " + Arrays.toString(allowedRoles));
+                "access denied, required one of roles: " + allowedRoles);
     }
 }
