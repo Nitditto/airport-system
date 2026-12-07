@@ -130,7 +130,7 @@ public class AncillaryServiceImpl implements AncillaryService {
     private Ancillary findOwnedAncillary(final UUID userId, final UUID id) {
         final Ancillary ancillary = this.ancillaryRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Ancillary", "id", id));
-        this.ownershipGuard.requireSameAirline(this.ownershipGuard.airlineIdOf(userId), ancillary.getAirlineId(),
+        this.ownershipGuard.requireSameAirline(this.ownershipGuard.writableAirlineIdOf(userId), ancillary.getAirlineId(),
                 "Ancillary", id);
         return ancillary;
     }

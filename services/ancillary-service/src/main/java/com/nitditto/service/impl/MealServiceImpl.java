@@ -68,7 +68,7 @@ public class MealServiceImpl implements MealService {
     @Override
     @Transactional
     public MealResponse updateMeal(final UUID userId, final UUID id, final MealRequest request) {
-        final UUID airlineId = this.ownershipGuard.airlineIdOf(userId);
+        final UUID airlineId = this.ownershipGuard.writableAirlineIdOf(userId);
         final Meal meal = this.findOwnedMeal(airlineId, id);
 
         if (this.mealRepository.existsByAirlineIdAndCodeAndIdNot(airlineId, request.getCode(), id)) {
@@ -104,13 +104,13 @@ public class MealServiceImpl implements MealService {
     @Override
     @Transactional
     public void deleteMealById(final UUID userId, final UUID id) {
-        this.mealRepository.delete(this.findOwnedMeal(this.ownershipGuard.airlineIdOf(userId), id));
+        this.mealRepository.delete(this.findOwnedMeal(this.ownershipGuard.writableAirlineIdOf(userId), id));
     }
 
     @Override
     @Transactional
     public MealResponse updateAvailability(final UUID userId, final UUID id, final Boolean availability) {
-        final Meal meal = this.findOwnedMeal(this.ownershipGuard.airlineIdOf(userId), id);
+        final Meal meal = this.findOwnedMeal(this.ownershipGuard.writableAirlineIdOf(userId), id);
         meal.setAvailable(availability);
         final Meal updated = this.mealRepository.saveAndFlush(meal);
         return MealMapper.toResponse(updated);

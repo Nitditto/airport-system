@@ -36,7 +36,7 @@ public class InsuranceCoverageServiceImpl implements InsuranceCoverageService {
     @Override
     @Transactional
     public InsuranceCoverageResponse createCoverage(final UUID userId, final InsuranceCoverageRequest request) {
-        final Ancillary ancillary = this.findOwnedAncillary(this.ownershipGuard.airlineIdOf(userId),
+        final Ancillary ancillary = this.findOwnedAncillary(this.ownershipGuard.writableAirlineIdOf(userId),
                 request.getAncillaryId());
         final InsuranceCoverage insuranceCoverage = InsuranceCoverageMapper.toEntity(request);
         final InsuranceCoverage savedCoverage = this.insuranceCoverageRepository.save(insuranceCoverage);
@@ -47,7 +47,7 @@ public class InsuranceCoverageServiceImpl implements InsuranceCoverageService {
     @Transactional
     public InsuranceCoverageResponse updateCoverage(final UUID userId, final UUID id,
             final InsuranceCoverageRequest request) {
-        final UUID airlineId = this.ownershipGuard.airlineIdOf(userId);
+        final UUID airlineId = this.ownershipGuard.writableAirlineIdOf(userId);
         final InsuranceCoverage insuranceCoverage = this.findOwnedCoverage(airlineId, id);
 
         Ancillary ancillary = null;
@@ -69,7 +69,7 @@ public class InsuranceCoverageServiceImpl implements InsuranceCoverageService {
     @Transactional
     public void deleteCoverage(final UUID userId, final UUID id) {
         this.insuranceCoverageRepository.delete(
-                this.findOwnedCoverage(this.ownershipGuard.airlineIdOf(userId), id));
+                this.findOwnedCoverage(this.ownershipGuard.writableAirlineIdOf(userId), id));
     }
 
     @Override

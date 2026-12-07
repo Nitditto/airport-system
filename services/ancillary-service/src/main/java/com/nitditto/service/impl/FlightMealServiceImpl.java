@@ -36,7 +36,7 @@ public class FlightMealServiceImpl implements FlightMealService {
     @Override
     @Transactional
     public FlightMealResponse createFlightMeal(final UUID userId, final FlightMealRequest request) {
-        final UUID airlineId = this.ownershipGuard.airlineIdOf(userId);
+        final UUID airlineId = this.ownershipGuard.writableAirlineIdOf(userId);
         final Meal meal = this.findOwnedMeal(airlineId, request.getMealId());
         this.ownershipGuard.requireFlightOwned(airlineId, request.getFlightId());
 
@@ -86,7 +86,7 @@ public class FlightMealServiceImpl implements FlightMealService {
     @Override
     @Transactional
     public FlightMealResponse updateFlightMeal(final UUID userId, final UUID id, final FlightMealRequest request) {
-        final UUID airlineId = this.ownershipGuard.airlineIdOf(userId);
+        final UUID airlineId = this.ownershipGuard.writableAirlineIdOf(userId);
         final FlightMeal flightMeal = this.findOwnedFlightMeal(airlineId, id);
 
         final UUID targetMealId = request.getMealId() != null
@@ -119,14 +119,14 @@ public class FlightMealServiceImpl implements FlightMealService {
     @Override
     @Transactional
     public void deleteFlightMealById(final UUID userId, final UUID id) {
-        this.flightMealRepository.delete(this.findOwnedFlightMeal(this.ownershipGuard.airlineIdOf(userId), id));
+        this.flightMealRepository.delete(this.findOwnedFlightMeal(this.ownershipGuard.writableAirlineIdOf(userId), id));
     }
 
     @Override
     @Transactional
     public FlightMealResponse updateFlightMealAvailability(final UUID userId, final UUID id,
             final Boolean available) {
-        final FlightMeal flightMeal = this.findOwnedFlightMeal(this.ownershipGuard.airlineIdOf(userId), id);
+        final FlightMeal flightMeal = this.findOwnedFlightMeal(this.ownershipGuard.writableAirlineIdOf(userId), id);
         flightMeal.setAvailable(available);
         final FlightMeal saved = this.flightMealRepository.save(flightMeal);
         final Meal meal = this.mealRepository.findById(saved.getMealId()).orElse(null);

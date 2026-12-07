@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import com.nitditto.client.AirlineClient;
 import com.nitditto.client.FlightClient;
+import com.nitditto.client.SeatClient;
 import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.model.Meal;
 import com.nitditto.payload.request.FlightMealRequest;
@@ -39,6 +40,8 @@ class AncillaryOwnershipTest {
   private AirlineClient airlineClient;
   @Mock
   private FlightClient flightClient;
+  @Mock
+  private SeatClient seatClient;
 
   private MealServiceImpl mealService;
   private FlightMealServiceImpl flightMealService;
@@ -49,7 +52,7 @@ class AncillaryOwnershipTest {
 
   @BeforeEach
   void setUp() {
-    final AirlineOwnershipGuard guard = new AirlineOwnershipGuard(this.airlineClient, this.flightClient);
+    final AirlineOwnershipGuard guard = new AirlineOwnershipGuard(this.airlineClient, this.flightClient, this.seatClient);
     this.mealService = new MealServiceImpl(this.mealRepository, this.airlineClient, guard);
     this.flightMealService = new FlightMealServiceImpl(this.flightMealRepository, this.mealRepository, guard);
     when(this.airlineClient.getAirlineByOwner(this.ownerId)).thenReturn(
