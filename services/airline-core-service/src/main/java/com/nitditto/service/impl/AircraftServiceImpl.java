@@ -30,8 +30,8 @@ public class AircraftServiceImpl implements AircraftService {
   @Override
   @Transactional
   public AircraftResponse createAircraft(final AircraftRequest aircraftRequest, final UUID ownerId) {
-    final Airline airline = this.airlineRepository.findByOwnerId(ownerId)
-        .orElseThrow(() -> new ResourceNotFoundException("Airline", "ownerId", ownerId));
+    final Airline airline = AirlineWriteAccess.requireWritable(this.airlineRepository.findByOwnerId(ownerId)
+        .orElseThrow(() -> new ResourceNotFoundException("Airline", "ownerId", ownerId)));
 
     if (this.aircraftRepository.existsByCode(aircraftRequest.getCode())) {
       throw new BusinessException("code already exist with another aircraft");
@@ -81,8 +81,8 @@ public class AircraftServiceImpl implements AircraftService {
   @Transactional
   public AircraftResponse updateAircraft(final UUID id, final AircraftRequest aircraftRequest,
       final UUID ownerId) {
-    final Airline airline = this.airlineRepository.findByOwnerId(ownerId)
-        .orElseThrow(() -> new ResourceNotFoundException("Airline", "ownerId", ownerId));
+    final Airline airline = AirlineWriteAccess.requireWritable(this.airlineRepository.findByOwnerId(ownerId)
+        .orElseThrow(() -> new ResourceNotFoundException("Airline", "ownerId", ownerId)));
     final Aircraft aircraft = this.aircraftRepository.findByIdAndAirlineId(id, airline.getId());
     if (aircraft == null) {
       throw new ResourceNotFoundException("Aircraft", "id", id);
@@ -99,8 +99,8 @@ public class AircraftServiceImpl implements AircraftService {
   @Override
   @Transactional
   public void deleteAircraft(final UUID id, final UUID ownerId) {
-    final Airline airline = this.airlineRepository.findByOwnerId(ownerId)
-        .orElseThrow(() -> new ResourceNotFoundException("Airline", "ownerId", ownerId));
+    final Airline airline = AirlineWriteAccess.requireWritable(this.airlineRepository.findByOwnerId(ownerId)
+        .orElseThrow(() -> new ResourceNotFoundException("Airline", "ownerId", ownerId)));
     final Aircraft aircraft = this.aircraftRepository.findByIdAndAirlineId(id, airline.getId());
     if (aircraft == null) {
       throw new ResourceNotFoundException("Aircraft", "id", id);
