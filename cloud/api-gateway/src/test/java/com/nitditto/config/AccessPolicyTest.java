@@ -37,7 +37,7 @@ class AccessPolicyTest {
       "PATCH,  /api/bookings/" + ID + "/confirm-payment,     ADMIN",
       // quản trị
       "GET,    /api/airlines,                                ADMIN",
-      "GET,    /api/airlines/admin,                          AUTHENTICATED",
+      "GET,    /api/airlines/admin,                          OWNER_OR_ADMIN",
       "POST,   /api/airlines/" + ID + "/approve,             ADMIN",
       "POST,   /api/airlines/" + ID + "/BAN;x=1,             ADMIN",
       "PUT,    /api/flight-instance-cabins/" + ID + ",       ADMIN",
@@ -48,6 +48,11 @@ class AccessPolicyTest {
       "POST,   /api/seat-instances/hold,                     AUTHENTICATED",
       "POST,   /api/seat-instances/release/,                 AUTHENTICATED",
       "POST,   /api/fares/batch-by-ids,                      AUTHENTICATED",
+      "POST,   /api/airports/Batch-By-Ids/,                  AUTHENTICATED",
+      // batch-by-ids ngoài allowlist rơi về luật nhóm của resource đó, không thành đọc tự do
+      "POST,   /api/meals/batch-by-ids,                      OWNER_OR_ADMIN",
+      "POST,   /api/cities/batch-by-ids,                     ADMIN",
+      "POST,   /api/unknown/batch-by-ids,                    DENY",
       "POST,   /api/bookings,                                AUTHENTICATED",
       "GET,    /api/users/profile,                           AUTHENTICATED",
       // dữ liệu của hãng

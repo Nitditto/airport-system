@@ -77,8 +77,17 @@ final class AccessPolicy {
             // Response là toàn bộ chi tiết booking.
             rule(ANY, "/api/bookings/[^/]+/confirm-payment", Access.ADMIN),
 
+            // --- Đọc theo lô.
+            // POST nhưng bản chất là đọc (n-plus-one-batching.md); đứng trước luật ghi quản trị (airports).
+            // Liệt kê từng resource: wildcard sẽ mở batch-by-ids của service sau này
+            // mà chưa ai xét dữ liệu trả về có được lộ cho khách không.
+            rule(POST, "/api/(airlines|aircrafts|airports|flight-instances|fares|seat-instances|flight-meals"
+                    + "|flight-cabin-ancillaries)/batch-by-ids", Access.AUTHENTICATED),
+
             // --- Quản trị.
             rule(GET, "/api/airlines", Access.ADMIN),
+            // Hãng của chính owner đang đăng nhập: khách thường không có hãng, không cần gọi.
+            rule(GET, "/api/airlines/admin", Access.OWNER_OR_ADMIN),
             rule(ANY, "/api/airlines/[^/]+/(approve|suspend|ban)", Access.ADMIN),
             // Cabin của chuyến do seat-service tự sinh từ Kafka, không lưu hãng sở hữu.
             rule(WRITE, "/api/flight-instance-cabins(/.*)?", Access.ADMIN),
@@ -86,8 +95,6 @@ final class AccessPolicy {
 
             // --- Ghi của khách (ownership kiểm ở service).
             rule(POST, "/api/seat-instances/(hold|release)", Access.AUTHENTICATED),
-            // POST nhưng bản chất là đọc (n-plus-one-batching.md).
-            rule(POST, "/api/[^/]+/batch-by-ids", Access.AUTHENTICATED),
 
             // --- Luật chung theo nhóm.
             rule(ANY, "/api/(users|bookings|payments)(/.*)?", Access.AUTHENTICATED),
