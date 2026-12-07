@@ -28,7 +28,7 @@ public class FareRulesServiceImpl implements FareRulesService {
     @Override
     @Transactional
     public FareRulesResponse createFareRules(final UUID userId, final FareRulesRequest fareRulesRequest) {
-        final UUID airlineId = this.ownershipGuard.airlineIdOf(userId);
+        final UUID airlineId = this.ownershipGuard.writableAirlineIdOf(userId);
         this.ownershipGuard.findOwnedFare(airlineId, fareRulesRequest.getFareId());
 
         if (this.fareRuleRepository.existsByFareId(fareRulesRequest.getFareId())) {
@@ -86,7 +86,7 @@ public class FareRulesServiceImpl implements FareRulesService {
         final FareRules fareRules = this.fareRuleRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("FareRules", "id", id));
         try {
-            this.ownershipGuard.findOwnedFare(this.ownershipGuard.airlineIdOf(userId), fareRules.getFareId());
+            this.ownershipGuard.findOwnedFare(this.ownershipGuard.writableAirlineIdOf(userId), fareRules.getFareId());
         } catch (final ResourceNotFoundException ex) {
             throw new ResourceNotFoundException("FareRules", "id", id);
         }

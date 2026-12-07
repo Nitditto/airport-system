@@ -41,7 +41,8 @@ public class FareServiceImpl implements FareService {
     @Override
     @Transactional
     public FareResponse createFare(final UUID userId, final FareRequest request) {
-        this.ownershipGuard.requireFlightOwned(this.ownershipGuard.airlineIdOf(userId), request.getFlightId());
+        this.ownershipGuard.requireFlightCabinOwned(this.ownershipGuard.writableAirlineIdOf(userId),
+                request.getFlightId(), request.getCabinClassId());
         if (this.fareRepository.existsByFlightIdAndCabinClassIdAndName(request.getFlightId(),
                 request.getCabinClassId(), request.getName())) {
             throw new BusinessException("Fare already exist with provided name");
@@ -67,15 +68,14 @@ public class FareServiceImpl implements FareService {
     @Override
     @Transactional
     public FareResponse updateFare(final UUID userId, final UUID id, final FareRequest request) {
-        final UUID airlineId = this.ownershipGuard.airlineIdOf(userId);
+        final UUID airlineId = this.ownershipGuard.writableAirlineIdOf(userId);
         final Fare fare = this.ownershipGuard.findOwnedFare(airlineId, id);
-        if (request.getFlightId() != null && !request.getFlightId().equals(fare.getFlightId())) {
-            this.ownershipGuard.requireFlightOwned(airlineId, request.getFlightId());
-        }
-
         final UUID flightId = request.getFlightId() != null ? request.getFlightId() : fare.getFlightId();
         final UUID cabinClassId =
                 request.getCabinClassId() != null ? request.getCabinClassId() : fare.getCabinClassId();
+        if (!flightId.equals(fare.getFlightId()) || !cabinClassId.equals(fare.getCabinClassId())) {
+            this.ownershipGuard.requireFlightCabinOwned(airlineId, flightId, cabinClassId);
+        }
         final String name = request.getName() != null ? request.getName() : fare.getName();
 
         if (this.fareRepository.existsByFlightIdAndCabinClassIdAndNameAndIdNot(
@@ -91,7 +91,7 @@ public class FareServiceImpl implements FareService {
     @Override
     @Transactional
     public void deleteFareById(final UUID userId, final UUID id) {
-        this.ownershipGuard.findOwnedFare(this.ownershipGuard.airlineIdOf(userId), id);
+        this.ownershipGuard.findOwnedFare(this.ownershipGuard.writableAirlineIdOf(userId), id);
         // Không còn cascade/orphanRemoval sau khi gỡ @OneToOne -> tự xoá con trước, cha sau, trong 1 transaction
         this.baggagePolicyRepository.deleteByFareId(id);
         this.fareRuleRepository.deleteByFareId(id);

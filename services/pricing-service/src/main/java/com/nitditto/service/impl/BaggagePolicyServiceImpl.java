@@ -29,7 +29,7 @@ public class BaggagePolicyServiceImpl implements BaggagePolicyService {
     @Transactional
     public BaggagePolicyResponse createBaggagePolicy(final UUID userId,
             final BaggagePolicyRequest baggagePolicyRequest) {
-        final UUID airlineId = this.ownershipGuard.airlineIdOf(userId);
+        final UUID airlineId = this.ownershipGuard.writableAirlineIdOf(userId);
         this.ownershipGuard.findOwnedFare(airlineId, baggagePolicyRequest.getFareId());
 
         if (this.baggagePolicyRepository.existsByFareId(baggagePolicyRequest.getFareId())) {
@@ -85,7 +85,7 @@ public class BaggagePolicyServiceImpl implements BaggagePolicyService {
         final BaggagePolicy policy = this.baggagePolicyRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("BaggagePolicy", "id", id));
         try {
-            this.ownershipGuard.findOwnedFare(this.ownershipGuard.airlineIdOf(userId), policy.getFareId());
+            this.ownershipGuard.findOwnedFare(this.ownershipGuard.writableAirlineIdOf(userId), policy.getFareId());
         } catch (final ResourceNotFoundException ex) {
             throw new ResourceNotFoundException("BaggagePolicy", "id", id);
         }
