@@ -9,6 +9,7 @@ import com.nitditto.payload.request.FlightMealRequest;
 import com.nitditto.payload.response.FlightMealResponse;
 import com.nitditto.repository.FlightMealRepository;
 import com.nitditto.repository.MealRepository;
+import com.nitditto.service.AirlineOwnershipGuard;
 import com.nitditto.service.FlightMealService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -30,12 +31,14 @@ public class FlightMealServiceImpl implements FlightMealService {
 
     private final FlightMealRepository flightMealRepository;
     private final MealRepository mealRepository;
+    private final AirlineOwnershipGuard ownershipGuard;
 
     @Override
     @Transactional
-    public FlightMealResponse createFlightMeal(final FlightMealRequest request) {
-        final Meal meal = this.mealRepository.findById(request.getMealId()).orElseThrow(
-                () -> new ResourceNotFoundException("Meal", "id", request.getMealId()));
+    public FlightMealResponse createFlightMeal(final UUID userId, final FlightMealRequest request) {
+        final UUID airlineId = this.ownershipGuard.airlineIdOf(userId);
+        final Meal meal = this.findOwnedMeal(airlineId, request.getMealId());
+        this.ownershipGuard.requireFlightOwned(airlineId, request.getFlightId());
 
         if (this.flightMealRepository.existsByFlightIdAndMealId(request.getFlightId(), meal.getId())) {
             throw new BusinessException("Meal %s is already assigned to flight %s"
@@ -82,14 +85,16 @@ public class FlightMealServiceImpl implements FlightMealService {
 
     @Override
     @Transactional
-    public FlightMealResponse updateFlightMeal(final UUID id, final FlightMealRequest request) {
-        final FlightMeal flightMeal = this.flightMealRepository.findById(id).orElseThrow(
-                () -> new ResourceNotFoundException("Flight Meal", "id", id));
+    public FlightMealResponse updateFlightMeal(final UUID userId, final UUID id, final FlightMealRequest request) {
+        final UUID airlineId = this.ownershipGuard.airlineIdOf(userId);
+        final FlightMeal flightMeal = this.findOwnedFlightMeal(airlineId, id);
 
         final UUID targetMealId = request.getMealId() != null
                 ? request.getMealId() : flightMeal.getMealId();
-        final Meal meal = this.mealRepository.findById(targetMealId).orElseThrow(
-                () -> new ResourceNotFoundException("Meal", "id", targetMealId));
+        final Meal meal = this.findOwnedMeal(airlineId, targetMealId);
+        if (!flightMeal.getFlightId().equals(request.getFlightId())) {
+            this.ownershipGuard.requireFlightOwned(airlineId, request.getFlightId());
+        }
 
         if (this.flightMealRepository.existsByFlightIdAndMealIdAndIdNot(
                 request.getFlightId(), targetMealId, id)) {
@@ -113,18 +118,15 @@ public class FlightMealServiceImpl implements FlightMealService {
 
     @Override
     @Transactional
-    public void deleteFlightMealById(final UUID id) {
-        if (!this.flightMealRepository.existsById(id)) {
-            throw new ResourceNotFoundException("Flight Meal", "id", id);
-        }
-        this.flightMealRepository.deleteById(id);
+    public void deleteFlightMealById(final UUID userId, final UUID id) {
+        this.flightMealRepository.delete(this.findOwnedFlightMeal(this.ownershipGuard.airlineIdOf(userId), id));
     }
 
     @Override
     @Transactional
-    public FlightMealResponse updateFlightMealAvailability(final UUID id, final Boolean available) {
-        final FlightMeal flightMeal = this.flightMealRepository.findById(id).orElseThrow(
-                () -> new ResourceNotFoundException("Flight Meal", "id", id));
+    public FlightMealResponse updateFlightMealAvailability(final UUID userId, final UUID id,
+            final Boolean available) {
+        final FlightMeal flightMeal = this.findOwnedFlightMeal(this.ownershipGuard.airlineIdOf(userId), id);
         flightMeal.setAvailable(available);
         final FlightMeal saved = this.flightMealRepository.save(flightMeal);
         final Meal meal = this.mealRepository.findById(saved.getMealId()).orElse(null);
@@ -166,5 +168,22 @@ public class FlightMealServiceImpl implements FlightMealService {
             responses.add(FlightMealMapper.toResponse(flightMeal, mealById.get(flightMeal.getMealId())));
         }
         return responses;
+    }
+
+    private Meal findOwnedMeal(final UUID airlineId, final UUID mealId) {
+        final Meal meal = this.mealRepository.findById(mealId).orElseThrow(
+                () -> new ResourceNotFoundException("Meal", "id", mealId));
+        this.ownershipGuard.requireSameAirline(airlineId, meal.getAirlineId(), "Meal", mealId);
+        return meal;
+    }
+
+    // Suất ăn theo chuyến không lưu airlineId: sở hữu suy từ món ăn (tạo/sửa đã kiểm chuyến cùng hãng).
+    private FlightMeal findOwnedFlightMeal(final UUID airlineId, final UUID id) {
+        final FlightMeal flightMeal = this.flightMealRepository.findById(id).orElseThrow(
+                () -> new ResourceNotFoundException("Flight Meal", "id", id));
+        final UUID mealAirlineId = this.mealRepository.findById(flightMeal.getMealId())
+                .map(Meal::getAirlineId).orElse(null);
+        this.ownershipGuard.requireSameAirline(airlineId, mealAirlineId, "Flight Meal", id);
+        return flightMeal;
     }
 }

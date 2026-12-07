@@ -52,15 +52,17 @@ public class MealController {
 
     @PatchMapping("/{id}/availability")
     public ResponseEntity<ApiResponse<MealResponse>> updateAvailability(
+            @RequestHeader("X-User-Id") final UUID userId,
             @PathVariable final UUID id,
             @RequestParam final boolean available) {
         return ResponseEntity.ok(
-                ApiResponse.success(this.mealService.updateAvailability(id, available)));
+                ApiResponse.success(this.mealService.updateAvailability(userId, id, available)));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteMeal(@PathVariable final UUID id) {
-        this.mealService.deleteMealById(id);
+    public ResponseEntity<Void> deleteMeal(@RequestHeader("X-User-Id") final UUID userId,
+      @PathVariable final UUID id) {
+        this.mealService.deleteMealById(userId, id);
         return ResponseEntity.noContent().build();
     }
 }
