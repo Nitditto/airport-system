@@ -42,14 +42,16 @@ public class SeatMapController {
 
     @PutMapping("/{id}")
     public ResponseEntity<ApiResponse<SeatMapResponse>> updateSeatMap(
+            @RequestHeader("X-User-Id") final UUID userId,
             @PathVariable final UUID id,
             @Valid @RequestBody final SeatMapRequest seatMapRequest) {
-        return ResponseEntity.ok(ApiResponse.success(this.seatMapService.updateSeatMap(id, seatMapRequest)));
+        return ResponseEntity.ok(ApiResponse.success(this.seatMapService.updateSeatMap(userId, id, seatMapRequest)));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteSeatMap(@PathVariable final UUID id) {
-        this.seatMapService.deleteSeatMap(id);
+    public ResponseEntity<Void> deleteSeatMap(@RequestHeader("X-User-Id") final UUID userId,
+            @PathVariable final UUID id) {
+        this.seatMapService.deleteSeatMap(userId, id);
         return ResponseEntity.noContent().build();
     }
 

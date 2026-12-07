@@ -12,6 +12,7 @@ import com.nitditto.payload.response.SeatResponse;
 import com.nitditto.repository.CabinClassRepository;
 import com.nitditto.repository.SeatMapRepository;
 import com.nitditto.repository.SeatRepository;
+import com.nitditto.service.AirlineOwnershipGuard;
 import com.nitditto.service.SeatService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -31,6 +32,17 @@ public class SeatServiceImpl implements SeatService {
     private final SeatRepository seatRepository;
     private final SeatMapRepository seatMapRepository;
     private final CabinClassRepository cabinClassRepository;
+    private final AirlineOwnershipGuard ownershipGuard;
+
+    @Override
+    @Transactional
+    public void generateSeatsForOwner(final UUID userId, final UUID seatMapId) {
+        final SeatMap seatMap = this.seatMapRepository.findById(seatMapId).orElseThrow(
+                () -> new ResourceNotFoundException("SeatMap", "id", seatMapId));
+        this.ownershipGuard.requireSameAirline(this.ownershipGuard.airlineIdOf(userId), seatMap.getAirlineId(),
+                "SeatMap", seatMapId);
+        this.generateSeats(seatMapId);
+    }
 
     @Override
     @Transactional
@@ -114,14 +126,16 @@ public class SeatServiceImpl implements SeatService {
 
     @Override
     @Transactional
-    public SeatResponse updateSeat(final UUID seatId, final SeatRequest seatRequest) {
+    public SeatResponse updateSeat(final UUID userId, final UUID seatId, final SeatRequest seatRequest) {
         final Seat seat = this.seatRepository.findById(seatId).orElseThrow(
                 () -> new ResourceNotFoundException("Seat", "id", seatId));
+        final SeatMap seatMap = this.seatMapRepository.findById(seat.getSeatMapId()).orElseThrow(
+                () -> new ResourceNotFoundException("SeatMap", "id", seat.getSeatMapId()));
+        this.ownershipGuard.requireSameAirline(this.ownershipGuard.airlineIdOf(userId), seatMap.getAirlineId(),
+                "Seat", seatId);
         SeatMapper.updateEntity(seatRequest, seat);
         final Seat updatedSeat = this.seatRepository.save(seat);
 
-        final SeatMap seatMap = this.seatMapRepository.findById(updatedSeat.getSeatMapId()).orElseThrow(
-                () -> new ResourceNotFoundException("SeatMap", "id", updatedSeat.getSeatMapId()));
         final CabinClass cabinClass = this.cabinClassRepository.findById(updatedSeat.getCabinClassId()).orElseThrow(
                 () -> new ResourceNotFoundException("CabinClass", "id", updatedSeat.getCabinClassId()));
         return SeatMapper.toResponse(updatedSeat, seatMap, cabinClass);
