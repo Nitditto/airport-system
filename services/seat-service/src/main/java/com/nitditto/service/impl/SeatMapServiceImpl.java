@@ -36,7 +36,7 @@ public class SeatMapServiceImpl implements SeatMapService {
     @Override
     @Transactional
     public SeatMapResponse createSeatMap(final UUID userId, final SeatMapRequest seatMapRequest) {
-        final UUID airlineId = this.ownershipGuard.airlineIdOf(userId);
+        final UUID airlineId = this.ownershipGuard.writableAirlineIdOf(userId);
         final CabinClass cabinClass = this.findOwnedCabinClass(airlineId, seatMapRequest.getCabinClassId());
 
         if (this.seatMapRepository.existsByCabinClassId(seatMapRequest.getCabinClassId())) {
@@ -77,7 +77,7 @@ public class SeatMapServiceImpl implements SeatMapService {
     @Transactional
     public SeatMapResponse updateSeatMap(final UUID userId, final UUID seatMapId,
             final SeatMapRequest seatMapRequest) {
-        final UUID airlineId = this.ownershipGuard.airlineIdOf(userId);
+        final UUID airlineId = this.ownershipGuard.writableAirlineIdOf(userId);
         final SeatMap seatMap = this.findOwnedSeatMap(airlineId, seatMapId);
         final CabinClass cabinClass = this.findOwnedCabinClass(airlineId, seatMapRequest.getCabinClassId());
 
@@ -115,7 +115,7 @@ public class SeatMapServiceImpl implements SeatMapService {
     @Override
     @Transactional
     public void deleteSeatMap(final UUID userId, final UUID seatMapId) {
-        this.findOwnedSeatMap(this.ownershipGuard.airlineIdOf(userId), seatMapId);
+        this.findOwnedSeatMap(this.ownershipGuard.writableAirlineIdOf(userId), seatMapId);
         this.seatRepository.deleteBySeatMapId(seatMapId);
         this.seatMapRepository.deleteById(seatMapId);
     }

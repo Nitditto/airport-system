@@ -39,7 +39,7 @@ public class CabinClassServiceImpl implements CabinClassService {
     @Override
     @Transactional
     public CabinClassResponse createCabinClass(final UUID userId, CabinClassRequest cabinClassRequest) {
-        this.ownershipGuard.requireAircraftOwned(this.ownershipGuard.airlineIdOf(userId),
+        this.ownershipGuard.requireAircraftOwned(this.ownershipGuard.writableAirlineIdOf(userId),
                 cabinClassRequest.getAircraftId());
         // code luôn được CabinClassMapper lưu dạng viết hoa -> phải so trùng cùng dạng
         if (cabinClassRepository.existsByCodeAndAircraftId(cabinClassRequest.getCode().toUpperCase(),
@@ -150,7 +150,7 @@ public class CabinClassServiceImpl implements CabinClassService {
         final CabinClass cabinClass = this.cabinClassRepository.findById(id).orElseThrow(
                 () -> new ResourceNotFoundException("CabinClass", "id", id));
         try {
-            this.ownershipGuard.requireAircraftOwned(this.ownershipGuard.airlineIdOf(userId),
+            this.ownershipGuard.requireAircraftOwned(this.ownershipGuard.writableAirlineIdOf(userId),
                     cabinClass.getAircraftId());
         } catch (final ResourceNotFoundException ex) {
             throw new ResourceNotFoundException("CabinClass", "id", id);

@@ -39,7 +39,7 @@ public class SeatServiceImpl implements SeatService {
     public void generateSeatsForOwner(final UUID userId, final UUID seatMapId) {
         final SeatMap seatMap = this.seatMapRepository.findById(seatMapId).orElseThrow(
                 () -> new ResourceNotFoundException("SeatMap", "id", seatMapId));
-        this.ownershipGuard.requireSameAirline(this.ownershipGuard.airlineIdOf(userId), seatMap.getAirlineId(),
+        this.ownershipGuard.requireSameAirline(this.ownershipGuard.writableAirlineIdOf(userId), seatMap.getAirlineId(),
                 "SeatMap", seatMapId);
         this.generateSeats(seatMapId);
     }
@@ -131,7 +131,7 @@ public class SeatServiceImpl implements SeatService {
                 () -> new ResourceNotFoundException("Seat", "id", seatId));
         final SeatMap seatMap = this.seatMapRepository.findById(seat.getSeatMapId()).orElseThrow(
                 () -> new ResourceNotFoundException("SeatMap", "id", seat.getSeatMapId()));
-        this.ownershipGuard.requireSameAirline(this.ownershipGuard.airlineIdOf(userId), seatMap.getAirlineId(),
+        this.ownershipGuard.requireSameAirline(this.ownershipGuard.writableAirlineIdOf(userId), seatMap.getAirlineId(),
                 "Seat", seatId);
         SeatMapper.updateEntity(seatRequest, seat);
         final Seat updatedSeat = this.seatRepository.save(seat);
