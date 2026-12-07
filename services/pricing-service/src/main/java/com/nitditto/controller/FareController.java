@@ -25,9 +25,11 @@ public class FareController {
     private final FareService fareService;
 
     @PostMapping
-    public ResponseEntity<ApiResponse<FareResponse>> createFare(@Valid @RequestBody final FareRequest fareRequest) {
+    public ResponseEntity<ApiResponse<FareResponse>> createFare(
+            @RequestHeader("X-User-Id") final UUID userId,
+            @Valid @RequestBody final FareRequest fareRequest) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success(this.fareService.createFare(fareRequest)));
+                .body(ApiResponse.success(this.fareService.createFare(userId, fareRequest)));
     }
 
     @GetMapping
@@ -61,14 +63,16 @@ public class FareController {
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<ApiResponse<FareResponse>> updateFare(@PathVariable("id") final UUID fareId,
+    public ResponseEntity<ApiResponse<FareResponse>> updateFare(@RequestHeader("X-User-Id") final UUID userId,
+            @PathVariable("id") final UUID fareId,
             @Valid @RequestBody final FareRequest fareRequest) {
-        return ResponseEntity.ok(ApiResponse.success(this.fareService.updateFare(fareId, fareRequest)));
+        return ResponseEntity.ok(ApiResponse.success(this.fareService.updateFare(userId, fareId, fareRequest)));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteFare(@PathVariable("id") final UUID fareId) {
-        this.fareService.deleteFareById(fareId);
+    public ResponseEntity<Void> deleteFare(@RequestHeader("X-User-Id") final UUID userId,
+            @PathVariable("id") final UUID fareId) {
+        this.fareService.deleteFareById(userId, fareId);
         return ResponseEntity.noContent().build();
     }
 

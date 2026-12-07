@@ -15,7 +15,6 @@ public class FareRuleMapper {
         return FareRules.builder()
                 .ruleName(fareRulesRequest.getRuleName())
                 .fareId(fareId)
-                .airlineId(fareRulesRequest.getAirlineId())
                 .isRefundable(fareRulesRequest.getIsRefundable())
                 .changeFee(fareRulesRequest.getChangeFee())
                 .cancellationFee(fareRulesRequest.getCancellationFee())
@@ -53,9 +52,6 @@ public class FareRuleMapper {
         }
         if(fareRulesRequest.getRuleName() != null) {
             existingFareRules.setRuleName(fareRulesRequest.getRuleName());
-        }
-        if(fareRulesRequest.getAirlineId() != null) {
-            existingFareRules.setAirlineId(fareRulesRequest.getAirlineId());
         }
         if(fareRulesRequest.getIsRefundable() != null) {
             existingFareRules.setIsRefundable(fareRulesRequest.getIsRefundable());

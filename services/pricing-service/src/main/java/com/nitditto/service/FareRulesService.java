@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.UUID;
 
 public interface FareRulesService {
-    FareRulesResponse createFareRules(FareRulesRequest fareRulesRequest);
+    FareRulesResponse createFareRules(UUID userId, FareRulesRequest fareRulesRequest);
 
     FareRulesResponse getFareRulesById(UUID id);
 
@@ -15,7 +15,7 @@ public interface FareRulesService {
 
     List<FareRulesResponse> getFareRulesByAirlineId(UUID airlineId);
 
-    FareRulesResponse updateFareRules(UUID id, FareRulesRequest fareRulesRequest);
+    FareRulesResponse updateFareRules(UUID userId, UUID id, FareRulesRequest fareRulesRequest);
 
-    void deleteFareRules(UUID id);
+    void deleteFareRules(UUID userId, UUID id);
 }

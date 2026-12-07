@@ -21,9 +21,10 @@ public class BaggagePolicyController {
 
     @PostMapping
     public ResponseEntity<ApiResponse<BaggagePolicyResponse>> createBaggagePolicy(
+            @RequestHeader("X-User-Id") final UUID userId,
             @Valid @RequestBody final BaggagePolicyRequest baggagePolicyRequest) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success(this.baggagePolicyService.createBaggagePolicy(baggagePolicyRequest)));
+                .body(ApiResponse.success(this.baggagePolicyService.createBaggagePolicy(userId, baggagePolicyRequest)));
     }
 
     @GetMapping("/{id}")
@@ -45,15 +46,17 @@ public class BaggagePolicyController {
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<ApiResponse<BaggagePolicyResponse>> updateBaggagePolicy(@PathVariable final UUID id,
+    public ResponseEntity<ApiResponse<BaggagePolicyResponse>> updateBaggagePolicy(@RequestHeader("X-User-Id") final UUID userId,
+            @PathVariable final UUID id,
             @Valid @RequestBody final BaggagePolicyRequest baggagePolicyRequest) {
         return ResponseEntity.ok(
-                ApiResponse.success(this.baggagePolicyService.updateBaggagePolicy(id, baggagePolicyRequest)));
+                ApiResponse.success(this.baggagePolicyService.updateBaggagePolicy(userId, id, baggagePolicyRequest)));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteBaggagePolicy(@PathVariable final UUID id) {
-        this.baggagePolicyService.deleteBaggagePolicy(id);
+    public ResponseEntity<Void> deleteBaggagePolicy(@RequestHeader("X-User-Id") final UUID userId,
+            @PathVariable final UUID id) {
+        this.baggagePolicyService.deleteBaggagePolicy(userId, id);
         return ResponseEntity.noContent().build();
     }
 }

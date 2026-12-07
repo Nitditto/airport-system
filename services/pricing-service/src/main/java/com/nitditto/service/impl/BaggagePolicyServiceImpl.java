@@ -7,7 +7,7 @@ import com.nitditto.model.BaggagePolicy;
 import com.nitditto.payload.request.BaggagePolicyRequest;
 import com.nitditto.payload.response.BaggagePolicyResponse;
 import com.nitditto.repository.BaggagePolicyRepository;
-import com.nitditto.repository.FareRepository;
+import com.nitditto.service.AirlineOwnershipGuard;
 import com.nitditto.service.BaggagePolicyService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -23,20 +23,21 @@ import java.util.stream.Collectors;
 public class BaggagePolicyServiceImpl implements BaggagePolicyService {
 
     private final BaggagePolicyRepository baggagePolicyRepository;
-    private final FareRepository fareRepository;
+    private final AirlineOwnershipGuard ownershipGuard;
 
     @Override
     @Transactional
-    public BaggagePolicyResponse createBaggagePolicy(final BaggagePolicyRequest baggagePolicyRequest) {
-        if (!this.fareRepository.existsById(baggagePolicyRequest.getFareId())) {
-            throw new ResourceNotFoundException("Fare", "id", baggagePolicyRequest.getFareId());
-        }
+    public BaggagePolicyResponse createBaggagePolicy(final UUID userId,
+            final BaggagePolicyRequest baggagePolicyRequest) {
+        final UUID airlineId = this.ownershipGuard.airlineIdOf(userId);
+        this.ownershipGuard.findOwnedFare(airlineId, baggagePolicyRequest.getFareId());
 
         if (this.baggagePolicyRepository.existsByFareId(baggagePolicyRequest.getFareId())) {
             throw new BusinessException("Baggage policy already exists");
         }
         final BaggagePolicy baggagePolicy =
                 BaggagePolicyMapper.toEntity(baggagePolicyRequest, baggagePolicyRequest.getFareId());
+        baggagePolicy.setAirlineId(airlineId);
         final BaggagePolicy saved = this.baggagePolicyRepository.save(baggagePolicy);
 
         return BaggagePolicyMapper.toResponse(saved);
@@ -65,10 +66,9 @@ public class BaggagePolicyServiceImpl implements BaggagePolicyService {
 
     @Override
     @Transactional
-    public BaggagePolicyResponse updateBaggagePolicy(final UUID id,
+    public BaggagePolicyResponse updateBaggagePolicy(final UUID userId, final UUID id,
             final BaggagePolicyRequest baggagePolicyRequest) {
-        final BaggagePolicy baggagePolicy = this.baggagePolicyRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("BaggagePolicy", "id", id));
+        final BaggagePolicy baggagePolicy = this.findOwnedPolicy(userId, id);
         BaggagePolicyMapper.updateEntity(baggagePolicyRequest, baggagePolicy);
         final BaggagePolicy saved = this.baggagePolicyRepository.save(baggagePolicy);
         return BaggagePolicyMapper.toResponse(saved);
@@ -76,9 +76,19 @@ public class BaggagePolicyServiceImpl implements BaggagePolicyService {
 
     @Override
     @Transactional
-    public void deleteBaggagePolicy(final UUID id) {
-        final BaggagePolicy baggagePolicy = this.baggagePolicyRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("BaggagePolicy", "id", id));
+    public void deleteBaggagePolicy(final UUID userId, final UUID id) {
+        final BaggagePolicy baggagePolicy = this.findOwnedPolicy(userId, id);
         this.baggagePolicyRepository.delete(baggagePolicy);
+    }
+
+    private BaggagePolicy findOwnedPolicy(final UUID userId, final UUID id) {
+        final BaggagePolicy policy = this.baggagePolicyRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("BaggagePolicy", "id", id));
+        try {
+            this.ownershipGuard.findOwnedFare(this.ownershipGuard.airlineIdOf(userId), policy.getFareId());
+        } catch (final ResourceNotFoundException ex) {
+            throw new ResourceNotFoundException("BaggagePolicy", "id", id);
+        }
+        return policy;
     }
 }

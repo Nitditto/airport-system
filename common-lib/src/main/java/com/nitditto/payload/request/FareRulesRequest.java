@@ -22,8 +22,6 @@ public class FareRulesRequest {
     @NotNull(message = "Fare ID is required")
     private UUID fareId;
 
-    private UUID airlineId;
-
     private Boolean isRefundable;
 
     @PositiveOrZero(message = "Change fee must be positive or zero")
