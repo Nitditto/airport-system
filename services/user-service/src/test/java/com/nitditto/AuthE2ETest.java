@@ -2,12 +2,14 @@ package com.nitditto;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.nitditto.config.JwtProvider;
 import com.nitditto.enums.UserRole;
+import com.nitditto.enums.UserStatus;
 import com.nitditto.model.User;
 import com.nitditto.repository.UserRepository;
 import io.jsonwebtoken.Jwts;
@@ -317,6 +319,73 @@ class AuthE2ETest {
     }
   }
 
+  @Nested
+  @DisplayName("account status")
+  class AccountStatus {
+
+    @Test
+    void lockedUser_withCorrectPassword_getsForbidden_butWrongPasswordStillGetsTheGeneric401() throws Exception {
+      final User user = saveUser("locked@test.com", UserRole.ROLE_USER, null);
+      user.setStatus(UserStatus.LOCKED);
+      userRepository.save(user);
+
+      postJson("/auth/login", loginBody("locked@test.com", PASSWORD))
+          .andExpect(status().isForbidden())
+          .andExpect(jsonPath("$.message").value("Account is locked"));
+      postJson("/auth/login", loginBody("locked@test.com", "wrong-Passw0rd!"))
+          .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void login_embedsTokenVersionClaim() throws Exception {
+      final User user = saveUser("tv@test.com", UserRole.ROLE_USER, null);
+      user.setTokenVersion(3);
+      userRepository.save(user);
+
+      final String jwt = jsonField(postJson("/auth/login", loginBody("tv@test.com", PASSWORD))
+          .andExpect(status().isOk()), "$.data.jwt");
+
+      assertThat(jwtProvider.parseClaims(jwt).get("tv", Integer.class)).isEqualTo(3);
+    }
+
+    @Test
+    void admin_locksUser_andTokenVersionIncreases() throws Exception {
+      final User admin = saveUser("admin@test.com", UserRole.ROLE_SYSTEM_ADMIN, null);
+      final User target = saveUser("target@test.com", UserRole.ROLE_USER, null);
+
+      patchStatus(admin, target.getId(), "LOCKED").andExpect(status().isOk())
+          .andExpect(jsonPath("$.data.status").value("LOCKED"));
+
+      final User saved = userRepository.findByEmail("target@test.com");
+      assertThat(saved.getStatus()).isEqualTo(UserStatus.LOCKED);
+      assertThat(saved.getTokenVersion()).isEqualTo(1);
+      patchStatus(admin, target.getId(), "ACTIVE").andExpect(status().isOk());
+      assertThat(userRepository.findByEmail("target@test.com").getTokenVersion()).isEqualTo(1);
+    }
+
+    @Test
+    void admin_cannotLockThemself() throws Exception {
+      final User admin = saveUser("admin@test.com", UserRole.ROLE_SYSTEM_ADMIN, null);
+
+      patchStatus(admin, admin.getId(), "LOCKED").andExpect(status().isBadRequest());
+      assertThat(userRepository.findByEmail("admin@test.com").getStatus()).isEqualTo(UserStatus.ACTIVE);
+    }
+
+    @Test
+    void nonAdmin_cannotChangeStatus() throws Exception {
+      final User user = saveUser("user@test.com", UserRole.ROLE_USER, null);
+      final User target = saveUser("target@test.com", UserRole.ROLE_USER, null);
+
+      patchStatus(user, target.getId(), "LOCKED").andExpect(status().isForbidden());
+    }
+
+    private ResultActions patchStatus(final User actor, final UUID targetId, final String status) throws Exception {
+      return mockMvc.perform(patch("/api/users/{id}/status", targetId)
+          .header("Authorization", "Bearer " + tokenFor(actor)).header("X-User-Id", actor.getId())
+          .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"%s\"}".formatted(status)));
+    }
+  }
+
   private ResultActions postJson(final String path, final String body) throws Exception {
     return this.mockMvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body));
   }
@@ -350,7 +419,7 @@ class AuthE2ETest {
     return this.jwtProvider.generateToken(
         new UsernamePasswordAuthenticationToken(user.getEmail(), null,
             List.of(new SimpleGrantedAuthority(user.getRole().toString()))),
-        user.getId());
+        user.getId(), user.getTokenVersion());
   }
 
   private String rawToken(final String email, final UserRole role, final String secret,

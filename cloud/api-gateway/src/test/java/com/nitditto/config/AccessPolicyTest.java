@@ -38,6 +38,8 @@ class AccessPolicyTest {
       "GET,    /api/airlines/admin,                          OWNER_OR_ADMIN",
       "POST,   /api/airlines/" + ID + "/approve,             ADMIN",
       "POST,   /api/airlines/" + ID + "/BAN;x=1,             ADMIN",
+      "PATCH,  /api/users/" + ID + "/Status/,               ADMIN",
+      "GET,    /api/users/" + ID + ",                        AUTHENTICATED",
       "PUT,    /api/flight-instance-cabins/" + ID + ",       ADMIN",
       "GET,    /api/flight-instance-cabins/" + ID + ",       AUTHENTICATED",
       "PUT,    /api/cities/" + ID + ",                       ADMIN",

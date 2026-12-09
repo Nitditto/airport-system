@@ -3,7 +3,9 @@ package com.nitditto.service.impl;
 import com.nitditto.Mapper.UserMapper;
 import com.nitditto.config.JwtProvider;
 import com.nitditto.enums.UserRole;
+import com.nitditto.enums.UserStatus;
 import com.nitditto.exception.BusinessException;
+import com.nitditto.exception.ForbiddenException;
 import com.nitditto.model.User;
 import com.nitditto.payload.dto.UserDTO;
 import com.nitditto.payload.response.AuthResponse;
@@ -74,7 +76,7 @@ public class AuthServiceImpl implements AuthService {
         savedUser.getEmail(), savedUser.getPassword(), List.of(authority));
 
     final String jwt = this.jwtProvider.generateToken(
-        authentication, savedUser.getId());
+        authentication, savedUser.getId(), savedUser.getTokenVersion());
 
     final AuthResponse authResponse = new AuthResponse();
     authResponse.setJwt(jwt);
@@ -98,10 +100,14 @@ public class AuthServiceImpl implements AuthService {
     final Authentication authentication = this.authenticate(email, password);
 
     final User user = this.userRepository.findByEmail(email);
+    // Sau khi mật khẩu đúng mới báo khoá: sai mật khẩu vẫn nhận lỗi chung, không lộ tài khoản có tồn tại/bị khoá.
+    if (user.getStatus() == UserStatus.LOCKED) {
+      throw new ForbiddenException("Account is locked");
+    }
     user.setLastLogin(LocalDateTime.now());
     this.userRepository.save(user);
 
-    final String jwt = this.jwtProvider.generateToken(authentication, user.getId());
+    final String jwt = this.jwtProvider.generateToken(authentication, user.getId(), user.getTokenVersion());
     final AuthResponse authResponse = new AuthResponse();
     authResponse.setJwt(jwt);
     authResponse.setUser(UserMapper.toDTO(user));

@@ -43,6 +43,7 @@ final class AccessPolicy {
     private static final Set<HttpMethod> ANY = Set.of();
     private static final Set<HttpMethod> GET = Set.of(HttpMethod.GET);
     private static final Set<HttpMethod> POST = Set.of(HttpMethod.POST);
+    private static final Set<HttpMethod> PATCH = Set.of(HttpMethod.PATCH);
     private static final Set<HttpMethod> READ = Set.of(HttpMethod.GET, HttpMethod.HEAD, HttpMethod.OPTIONS);
     private static final Set<HttpMethod> WRITE =
             Set.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE);
@@ -82,6 +83,8 @@ final class AccessPolicy {
             rule(GET, "/api/airlines", Access.ADMIN),
             rule(GET, "/api/airlines/admin", Access.OWNER_OR_ADMIN),
             rule(ANY, "/api/airlines/[^/]+/(approve|suspend|ban)", Access.ADMIN),
+            // Khoá/mở khoá tài khoản; phải đứng trước luật chung /api/users (AUTHENTICATED).
+            rule(PATCH, "/api/users/[^/]+/status", Access.ADMIN),
             // Cabin của chuyến do seat-service tự sinh từ Kafka, không lưu hãng sở hữu.
             rule(WRITE, "/api/flight-instance-cabins(/.*)?", Access.ADMIN),
             rule(WRITE, "/api/(cities|airports)(/.*)?", Access.ADMIN),
