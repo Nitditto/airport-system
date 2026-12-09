@@ -1,21 +1,17 @@
 package com.nitditto.controller;
 
 import com.nitditto.payload.dto.PaymentDTO;
-import com.nitditto.payload.request.PaymentInitiateRequest;
 import com.nitditto.payload.request.PaymentVerifyRequest;
 import com.nitditto.payload.response.ApiResponse;
 import com.nitditto.payload.response.PaymentGatewayResponse;
-import com.nitditto.payload.response.PaymentInitiateResponse;
 import com.nitditto.enums.RefundStatus;
 import com.nitditto.exception.BusinessException;
-import com.nitditto.payload.request.RefundRequest;
 import com.nitditto.payload.response.RefundResponse;
 import com.nitditto.service.PaymentService;
 import com.nitditto.service.gateway.VnpayIpnResponse;
 import com.nitditto.service.RefundService;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -57,15 +53,6 @@ public class PaymentController {
         return ResponseEntity.ok(ApiResponse.success(this.paymentService.getAvailableGateways()));
     }
 
-    @PostMapping("/initiate")
-    public ResponseEntity<ApiResponse<PaymentInitiateResponse>> initiatePayment(
-            @Valid @RequestBody final PaymentInitiateRequest request,
-            // IP thật của khách do gateway ghi, booking-service chuyển tiếp: điền vào vnp_IpAddr
-            @RequestHeader(value = "X-Forwarded-For", required = false) final String forwardedFor) {
-        final PaymentInitiateResponse response = this.paymentService.initiatePayment(request, forwardedFor);
-        return ResponseEntity.ok(ApiResponse.success(response));
-    }
-
     @PostMapping("/verify")
     public ResponseEntity<ApiResponse<PaymentDTO>> verifyPayment(@Valid @RequestBody final PaymentVerifyRequest request,
             @RequestHeader("X-User-Id") final UUID userId) {
@@ -78,12 +65,6 @@ public class PaymentController {
             @RequestParam final Map<String, String> allParams) {
         final PaymentDTO response = this.paymentService.checkPaymentVNPay(allParams);
         return ResponseEntity.ok(ApiResponse.success(response));
-    }
-
-    // Hoàn tiền: booking-service gọi qua Feign (không qua gateway); qua gateway chỉ ADMIN (đường dẫn chứa "refund").
-    @PostMapping("/refund")
-    public ResponseEntity<ApiResponse<RefundResponse>> requestRefund(@Valid @RequestBody final RefundRequest request) {
-        return ResponseEntity.ok(ApiResponse.success(this.refundService.requestRefund(request)));
     }
 
     @PostMapping("/refunds/{id}/retry")
@@ -113,12 +94,6 @@ public class PaymentController {
             log.error("VNPay IPN failed unexpectedly", ex);
             return ResponseEntity.ok(VnpayIpnResponse.UNKNOWN_ERROR);
         }
-    }
-
-    @PostMapping("/batch-by-ids")
-    public ResponseEntity<ApiResponse<Map<UUID, PaymentDTO>>> getPaymentsByBookingIds(
-            @RequestBody @Size(max = 200, message = "At most 200 ids per batch request") final List<UUID> bookingIds) {
-        return ResponseEntity.ok(ApiResponse.success(this.paymentService.getPaymentsByBookingIds(bookingIds)));
     }
 
     @GetMapping

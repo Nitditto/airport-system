@@ -559,28 +559,6 @@ class GatewayJwtE2ETest {
     }
 
     @Test
-    void userRole_cannotCallInternalConfirmOrFree() throws Exception {
-      final String token = token(UUID.randomUUID(), ROLE_USER, SECRET, 60_000);
-
-      assertThat(send("POST", "/api/seat-instances/confirm-booked", token, Map.of(), "{}").statusCode())
-          .isEqualTo(403);
-      assertThat(send("POST", "/api/seat-instances/free", token, Map.of(), "{}").statusCode()).isEqualTo(403);
-      assertThat(RECEIVED).isEmpty();
-    }
-
-    @Test
-    void ownerRole_cannotCallInternalConfirmOrFree() throws Exception {
-      final String token = token(UUID.randomUUID(), ROLE_OWNER, SECRET, 60_000);
-
-      assertThat(send("POST", "/api/seat-instances/confirm-booked", token, Map.of(), "{}").statusCode())
-          .isEqualTo(403);
-      assertThat(send("POST", "/api/seat-instances/free", token, Map.of(), "{}").statusCode()).isEqualTo(403);
-      assertThat(send("POST", "/api/seat-instances/Free/", token, Map.of(), "{}").statusCode()).isEqualTo(403);
-      assertThat(send("POST", "/api/seat-instances/free;x=1", token, Map.of(), "{}").statusCode()).isEqualTo(403);
-      assertThat(RECEIVED).isEmpty();
-    }
-
-    @Test
     void ownerRole_cannotWriteFlightInstanceCabins_butCanRead() throws Exception {
       final String token = token(UUID.randomUUID(), ROLE_OWNER, SECRET, 60_000);
       final String id = UUID.randomUUID().toString();
@@ -596,13 +574,6 @@ class GatewayJwtE2ETest {
     }
 
     @Test
-    void adminRole_canCallInternalFree() throws Exception {
-      final String token = token(UUID.randomUUID(), ROLE_ADMIN, SECRET, 60_000);
-
-      assertThat(send("POST", "/api/seat-instances/free", token, Map.of(), "{}").statusCode()).isEqualTo(200);
-    }
-
-    @Test
     void holdWithoutToken_isRejected() throws Exception {
       assertThat(send("POST", "/api/seat-instances/hold", null, Map.of(), "{}").statusCode()).isEqualTo(401);
       assertThat(RECEIVED).isEmpty();
@@ -611,25 +582,6 @@ class GatewayJwtE2ETest {
 
   @Nested
   class PaymentInitiate {
-
-    @Test
-    void userRole_cannotInitiatePaymentDirectly_soAmountCannotBeForged() throws Exception {
-      final String token = token(UUID.randomUUID(), ROLE_USER, SECRET, 60_000);
-
-      assertThat(send("POST", "/api/payments/initiate", token, Map.of(), "{}").statusCode()).isEqualTo(403);
-      assertThat(send("POST", "/api/payments/Initiate/", token, Map.of(), "{}").statusCode()).isEqualTo(403);
-      assertThat(send("POST", "/api/payments/initiate;x=1", token, Map.of(), "{}").statusCode()).isEqualTo(403);
-      assertThat(RECEIVED).isEmpty();
-    }
-
-    @Test
-    void userRole_cannotLookUpOtherPeoplesPaymentsByBookingIds() throws Exception {
-      final String token = token(UUID.randomUUID(), ROLE_USER, SECRET, 60_000);
-
-      assertThat(send("POST", "/api/payments/batch-by-ids", token, Map.of(), "[]").statusCode()).isEqualTo(403);
-      assertThat(send("POST", "/api/payments/Batch-By-Ids/", token, Map.of(), "[]").statusCode()).isEqualTo(403);
-      assertThat(RECEIVED).isEmpty();
-    }
 
     @Test
     void userRole_canStillVerifyAndListOwnPayments() throws Exception {
@@ -644,9 +596,6 @@ class GatewayJwtE2ETest {
       final String token = token(UUID.randomUUID(), ROLE_USER, SECRET, 60_000);
       final UUID someRefund = UUID.randomUUID();
 
-      assertThat(send("POST", "/api/payments/refund", token, Map.of(), "{}").statusCode()).isEqualTo(403);
-      assertThat(send("POST", "/api/payments/Refund/", token, Map.of(), "{}").statusCode()).isEqualTo(403);
-      assertThat(send("POST", "/api/payments/refund;x=1", token, Map.of(), "{}").statusCode()).isEqualTo(403);
       assertThat(send("POST", "/api/payments/refunds/" + someRefund + "/retry", token, Map.of(), null)
           .statusCode()).isEqualTo(403);
       // GET danh sách cũng bị chặn: lộ trạng thái hoàn tiền của người khác
@@ -658,7 +607,6 @@ class GatewayJwtE2ETest {
     void airlineOwnerRole_cannotCallRefundEndpoints_either() throws Exception {
       final String token = token(UUID.randomUUID(), ROLE_OWNER, SECRET, 60_000);
 
-      assertThat(send("POST", "/api/payments/refund", token, Map.of(), "{}").statusCode()).isEqualTo(403);
       assertThat(RECEIVED).isEmpty();
     }
 
@@ -671,49 +619,31 @@ class GatewayJwtE2ETest {
       assertThat(send("GET", "/api/payments/refunds", token, Map.of(), null).statusCode()).isEqualTo(200);
     }
 
-    @Test
-    void admin_canInitiatePayment() throws Exception {
-      final String token = token(UUID.randomUUID(), ROLE_ADMIN, SECRET, 60_000);
+  }
 
-      assertThat(send("POST", "/api/payments/initiate", token, Map.of(), "{}").statusCode()).isEqualTo(200);
-      assertThat(send("POST", "/api/payments/batch-by-ids", token, Map.of(), "[]").statusCode()).isEqualTo(200);
+  @Nested
+  @DisplayName("internal routes")
+  class InternalRoutes {
+
+    @Test
+    void internalPaths_areNeverForwarded_whateverTheRole() throws Exception {
+      final String[] paths = {"/internal/seat-instances/free", "/internal/seat-instances/confirm-booked",
+          "/internal/payments/initiate", "/internal/payments/refund", "/internal/payments/batch-by-ids",
+          "/internal/bookings/" + UUID.randomUUID() + "/confirm-payment"};
+      for (final String role : new String[] {ROLE_USER, ROLE_OWNER, ROLE_ADMIN}) {
+        final String token = token(UUID.randomUUID(), role, SECRET, 60_000);
+        for (final String path : paths) {
+          assertThat(send("POST", path, token, Map.of(), "{}").statusCode()).isIn(403, 404);
+        }
+      }
+      assertThat(send("POST", "/internal/payments/initiate", null, Map.of(), "{}").statusCode()).isIn(401, 403, 404);
+      assertThat(RECEIVED).isEmpty();
     }
   }
 
   @Nested
   @DisplayName("booking routes")
   class BookingRoutes {
-
-    @Test
-    void userRole_cannotCallInternalConfirmPaymentThroughGateway_soBookingDetailsDoNotLeak() throws Exception {
-      final String token = token(UUID.randomUUID(), ROLE_USER, SECRET, 60_000);
-      final UUID someonesBooking = UUID.randomUUID();
-
-      assertThat(send("PATCH", "/api/bookings/" + someonesBooking + "/confirm-payment", token, Map.of(), null)
-          .statusCode()).isEqualTo(403);
-      assertThat(send("PATCH", "/api/bookings/" + someonesBooking + "/Confirm-Payment/", token, Map.of(), null)
-          .statusCode()).isEqualTo(403);
-      assertThat(send("PATCH", "/api/bookings/" + someonesBooking + "/confirm-payment;x=1", token, Map.of(), null)
-          .statusCode()).isEqualTo(403);
-      assertThat(RECEIVED).isEmpty();
-    }
-
-    @Test
-    void airlineOwnerRole_cannotCallInternalConfirmPayment_either() throws Exception {
-      final String token = token(UUID.randomUUID(), ROLE_OWNER, SECRET, 60_000);
-
-      assertThat(send("PATCH", "/api/bookings/" + UUID.randomUUID() + "/confirm-payment", token, Map.of(), null)
-          .statusCode()).isEqualTo(403);
-      assertThat(RECEIVED).isEmpty();
-    }
-
-    @Test
-    void admin_canCallConfirmPayment() throws Exception {
-      final String token = token(UUID.randomUUID(), ROLE_ADMIN, SECRET, 60_000);
-
-      assertThat(send("PATCH", "/api/bookings/" + UUID.randomUUID() + "/confirm-payment", token, Map.of(), null)
-          .statusCode()).isEqualTo(200);
-    }
 
     @Test
     void userRole_canStillReadCancelAndListOwnBookings() throws Exception {

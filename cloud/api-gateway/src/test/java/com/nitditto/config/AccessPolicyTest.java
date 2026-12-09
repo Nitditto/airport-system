@@ -26,15 +26,13 @@ class AccessPolicyTest {
       "GET,    /api/payments/vnpay-ipn,                      PUBLIC",
       "POST,   /api/payments/vnpay-ipn,                      AUTHENTICATED",
       "POST,   /api/airports,                                ADMIN",
-      // nội bộ: chỉ ADMIN, kể cả biến thể hoa / matrix / dấu / cuối
-      "POST,   /api/seat-instances/free,                     ADMIN",
-      "POST,   /api/seat-instances/Free/,                    ADMIN",
-      "POST,   /api/seat-instances/confirm-booked;x=1,       ADMIN",
-      "POST,   /api/payments/initiate,                       ADMIN",
-      "POST,   /api/payments/Batch-By-Ids/,                  ADMIN",
+      // hoàn tiền: chỉ ADMIN
       "GET,    /api/payments/refunds,                        ADMIN",
-      "POST,   /api/payments/refunds/" + ID + "/retry,       ADMIN",
-      "PATCH,  /api/bookings/" + ID + "/confirm-payment,     ADMIN",
+      "POST,   /api/payments/Refunds/" + ID + "/retry/,      ADMIN",
+      // lệnh nội bộ đã chuyển sang /internal/**: gateway không có luật nào cho chúng
+      "POST,   /internal/seat-instances/free,                DENY",
+      "POST,   /internal/payments/initiate,                  DENY",
+      "PATCH,  /internal/bookings/" + ID + "/confirm-payment, DENY",
       // quản trị
       "GET,    /api/airlines,                                ADMIN",
       "GET,    /api/airlines/admin,                          OWNER_OR_ADMIN",

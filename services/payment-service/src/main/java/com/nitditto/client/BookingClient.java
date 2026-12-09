@@ -10,6 +10,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 @FeignClient(name = "booking-service")
 public interface BookingClient {
 
-  @PatchMapping("/api/bookings/{id}/confirm-payment")
+  @PatchMapping("/internal/bookings/{id}/confirm-payment")
   ApiResponse<BookingResponse> confirmPayment(@PathVariable("id") UUID bookingId);
 }

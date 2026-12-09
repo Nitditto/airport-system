@@ -67,15 +67,9 @@ final class AccessPolicy {
             // IPN của VNPay (server gọi server, không có JWT): payment-service kiểm chữ ký trước khi làm gì.
             rule(GET, "/api/payments/vnpay-ipn/?", Access.PUBLIC),
 
-            // --- Lệnh nội bộ (service gọi nhau qua Eureka, không qua gateway): qua gateway chỉ ADMIN.
-            // Chốt/nhả ghế: seat-service không kiểm hãng sở hữu ghế.
-            rule(ANY, "/api/seat-instances/(confirm-booked|free)", Access.ADMIN),
-            // initiate nhận userId + amount từ body; batch-by-ids tra payment của booking bất kỳ.
-            rule(POST, "/api/payments/(initiate|batch-by-ids)", Access.ADMIN),
-            // Hoàn tiền: mọi method, kể cả GET danh sách (lộ hoàn tiền của người khác).
-            rule(ANY, "/api/payments/refunds?(/.*)?", Access.ADMIN),
-            // Response là toàn bộ chi tiết booking.
-            rule(ANY, "/api/bookings/[^/]+/confirm-payment", Access.ADMIN),
+            // --- Hoàn tiền (mọi method, kể cả GET danh sách: lộ hoàn tiền của người khác). Lệnh service-to-service
+            // nằm ở /internal/** và không có route nào ở gateway, nên không có luật nào cho chúng ở đây.
+            rule(ANY, "/api/payments/refunds(/.*)?", Access.ADMIN),
 
             // --- Đọc theo lô.
             // POST nhưng bản chất là đọc (n-plus-one-batching.md); đứng trước luật ghi quản trị (airports).

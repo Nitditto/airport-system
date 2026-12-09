@@ -360,7 +360,7 @@ class RefundServiceE2ETest {
     final Payment payment = this.paidPayment(PaymentGateway.VNPAY);
     when(this.vnPayRefundService.refund(any())).thenReturn(ok("42"));
 
-    this.mockMvc.perform(post("/api/payments/refund").contentType(MediaType.APPLICATION_JSON)
+    this.mockMvc.perform(post("/internal/payments/refund").contentType(MediaType.APPLICATION_JSON)
             .content("{\"bookingId\":\"%s\",\"amount\":1050000,\"reason\":\"cancelled\"}".formatted(payment.getBookingId())))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.status").value("SUCCESS"))
@@ -370,10 +370,10 @@ class RefundServiceE2ETest {
 
   @Test
   void endpoint_rejectsAnInvalidAmount_with400() throws Exception {
-    this.mockMvc.perform(post("/api/payments/refund").contentType(MediaType.APPLICATION_JSON)
+    this.mockMvc.perform(post("/internal/payments/refund").contentType(MediaType.APPLICATION_JSON)
             .content("{\"bookingId\":\"%s\",\"amount\":-5}".formatted(UUID.randomUUID())))
         .andExpect(status().isBadRequest());
-    this.mockMvc.perform(post("/api/payments/refund").contentType(MediaType.APPLICATION_JSON).content("{}"))
+    this.mockMvc.perform(post("/internal/payments/refund").contentType(MediaType.APPLICATION_JSON).content("{}"))
         .andExpect(status().isBadRequest());
   }
 
