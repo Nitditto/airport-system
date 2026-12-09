@@ -19,6 +19,7 @@ final class AccessPolicy {
     enum Access {
         PUBLIC(),
         AUTHENTICATED(),
+        OWNER(UserRole.ROLE_AIRLINE_OWNER),
         OWNER_OR_ADMIN(UserRole.ROLE_AIRLINE_OWNER, UserRole.ROLE_SYSTEM_ADMIN),
         ADMIN(UserRole.ROLE_SYSTEM_ADMIN);
 
@@ -48,7 +49,9 @@ final class AccessPolicy {
     private static final Set<HttpMethod> WRITE =
             Set.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE);
 
-    // Dữ liệu cấu hình của hãng: đọc cần đăng nhập, ghi cần OWNER/ADMIN (sở hữu kiểm ở service).
+    // Dữ liệu cấu hình của hãng: đọc cần đăng nhập, ghi chỉ OWNER. Mọi service xác định hãng từ X-User-Id của chủ hãng nên
+// admin không có hãng để ghi: chặn ở đây (403 rõ ràng) thay vì để service từ chối bằng 404. Cho admin ghi hộ là việc
+// riêng (cần nhật ký kiểm toán và cách khai báo hãng đích).
     private static final String AIRLINE_DATA = "/api/(airlines|aircrafts|cabin-classes|seat-maps|seats|seat-instances"
             + "|flight-instance-cabins|flights|flight-instances|flight-schedules|fares|fare-rules|baggage-policies"
             + "|meals|ancillaries|insurance-coverages|flight-meals|flight-cabin-ancillaries)(/.*)?";
@@ -98,7 +101,7 @@ final class AccessPolicy {
             rule(ANY, "/api/(users|bookings|payments)(/.*)?", Access.AUTHENTICATED),
             rule(READ, "/api/(cities|airports)(/.*)?", Access.AUTHENTICATED),
             rule(READ, AIRLINE_DATA, Access.AUTHENTICATED),
-            rule(WRITE, AIRLINE_DATA, Access.OWNER_OR_ADMIN));
+            rule(WRITE, AIRLINE_DATA, Access.OWNER));
 
     private AccessPolicy() {
     }

@@ -393,12 +393,22 @@ class GatewayJwtE2ETest {
     }
 
     @Test
-    void admin_canDeleteAircraftsAndUpdateCities() throws Exception {
+    void admin_canUpdateCities_butNotWriteAirlineData() throws Exception {
       final String token = token(UUID.randomUUID(), ROLE_ADMIN, SECRET, 60_000);
 
-      assertThat(send("DELETE", "/api/aircrafts/" + UUID.randomUUID(), token, Map.of(), null).statusCode())
-          .isEqualTo(200);
       assertThat(send("PUT", "/api/cities/" + UUID.randomUUID(), token, Map.of(), "{}").statusCode())
+          .isEqualTo(200);
+      // Dữ liệu hãng chỉ chủ hãng ghi được (admin không có hãng để các service đối chiếu sở hữu).
+      assertThat(send("DELETE", "/api/aircrafts/" + UUID.randomUUID(), token, Map.of(), null).statusCode())
+          .isEqualTo(403);
+      assertThat(RECEIVED).hasSize(1);
+    }
+
+    @Test
+    void owner_canDeleteAircrafts() throws Exception {
+      final String token = token(UUID.randomUUID(), ROLE_OWNER, SECRET, 60_000);
+
+      assertThat(send("DELETE", "/api/aircrafts/" + UUID.randomUUID(), token, Map.of(), null).statusCode())
           .isEqualTo(200);
     }
   }
