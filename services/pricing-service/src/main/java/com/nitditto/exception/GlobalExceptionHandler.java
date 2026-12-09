@@ -57,9 +57,7 @@ public class GlobalExceptionHandler {
         .body(ApiResponse.error("Unknown sort property: " + ex.getPropertyName()));
   }
 
-  // Lưới an toàn cuối cùng - không bao giờ để lộ stack trace/thông điệp nội bộ ra client.
-  // Log đầy đủ ở server, trả về client một message chung chung.
-  // Lỗi từ service khác mà tầng service chưa dịch sang BusinessException/ResourceNotFoundException (CLAUDE.md §8).
+  // Lỗi từ service khác mà tầng service chưa dịch sang BusinessException/ResourceNotFoundException (CLAUDE.md §5, feign-client.md).
   // Không trả ex.getMessage(): nó chứa URL nội bộ và body response của service đích. Chi tiết chỉ ghi log.
   @ExceptionHandler(FeignException.class)
   public ResponseEntity<ApiResponse<Void>> handleFeign(final FeignException ex) {
@@ -82,6 +80,8 @@ public class GlobalExceptionHandler {
         .body(ApiResponse.error("A dependent service failed to process the request"));
   }
 
+  // Lưới an toàn cuối cùng - không bao giờ để lộ stack trace/thông điệp nội bộ ra client.
+  // Log đầy đủ ở server, trả về client một message chung chung.
   @ExceptionHandler(Exception.class)
   public ResponseEntity<ApiResponse<Void>> handleUnexpected(final Exception ex) {
     log.error("Unexpected error", ex);

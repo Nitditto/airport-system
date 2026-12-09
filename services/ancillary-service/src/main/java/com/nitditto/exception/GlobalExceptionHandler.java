@@ -85,7 +85,7 @@ public class GlobalExceptionHandler {
         .body(ApiResponse.error("Operation conflicts with existing data"));
   }
 
-  // Lỗi từ service khác mà tầng service chưa dịch sang BusinessException/ResourceNotFoundException (CLAUDE.md §8).
+  // Lỗi từ service khác mà tầng service chưa dịch sang BusinessException/ResourceNotFoundException (feign-client.md).
   // Không trả ex.getMessage(): nó chứa URL nội bộ và body response của service đích. Chi tiết chỉ ghi log.
   @ExceptionHandler(FeignException.class)
   public ResponseEntity<ApiResponse<Void>> handleFeign(final FeignException ex) {

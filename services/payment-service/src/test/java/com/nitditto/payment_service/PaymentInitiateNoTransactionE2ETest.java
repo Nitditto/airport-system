@@ -35,7 +35,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * CLAUDE.md §8.5: không gọi mạng (user-service, cổng thanh toán) trong transaction DB đang mở. Chạy trên MySQL thật
+ * repository-transactions.md: không gọi mạng (user-service, cổng thanh toán) trong transaction DB đang mở. Chạy trên MySQL thật
  * ({@code airline_payment_test}); chỉ user-service và Razorpay được mock, và khi chúng được gọi ta ghi lại có transaction
  * nào đang mở trên luồng hay không, cũng như payment đã được commit chưa.
  */

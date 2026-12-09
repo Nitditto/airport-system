@@ -23,7 +23,7 @@ import org.springframework.stereotype.Component;
  * Đối soát payment VNPay còn {@code PENDING} với cổng thanh toán: bù cho trường hợp khách trả tiền xong nhưng cả trình duyệt
  * lẫn IPN đều không báo về (đóng tab, IPN chưa cấu hình/không tới được). Chỉ HỎI cổng, không bao giờ tự đoán kết quả.
  *
- * <p>Gọi cổng NGOÀI transaction DB (CLAUDE.md §8.5); mỗi payment áp kết quả trong transaction riêng
+ * <p>Gọi cổng NGOÀI transaction DB (repository-transactions.md); mỗi payment áp kết quả trong transaction riêng
  * ({@link PaymentService#applyVnpayQuery}) nên một payment lỗi không chặn các payment khác.
  *
  * <p>Chỉ chạy một instance payment-service thì an toàn; nhiều instance cùng chạy thì có thể cùng hỏi một payment, và
