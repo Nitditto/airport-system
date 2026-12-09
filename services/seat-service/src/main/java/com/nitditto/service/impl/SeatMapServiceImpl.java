@@ -1,6 +1,5 @@
 package com.nitditto.service.impl;
 
-import com.nitditto.client.AirlineClient;
 import com.nitditto.exception.BusinessException;
 import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.mapper.SeatMapMapper;
@@ -8,11 +7,11 @@ import com.nitditto.model.CabinClass;
 import com.nitditto.model.Seat;
 import com.nitditto.model.SeatMap;
 import com.nitditto.payload.request.SeatMapRequest;
-import com.nitditto.payload.response.AirlineResponse;
 import com.nitditto.payload.response.SeatMapResponse;
 import com.nitditto.repository.CabinClassRepository;
 import com.nitditto.repository.SeatMapRepository;
 import com.nitditto.repository.SeatRepository;
+import com.nitditto.service.AirlineOwnershipGuard;
 import com.nitditto.service.SeatMapService;
 import com.nitditto.service.SeatService;
 
@@ -32,22 +31,20 @@ public class SeatMapServiceImpl implements SeatMapService {
     private final CabinClassRepository cabinClassRepository;
     private final SeatRepository seatRepository;
     private final SeatService seatService;
-    private final AirlineClient airlineClient;
+    private final AirlineOwnershipGuard ownershipGuard;
 
     @Override
     @Transactional
     public SeatMapResponse createSeatMap(final UUID userId, final SeatMapRequest seatMapRequest) {
-        AirlineResponse airlineResponse = airlineClient.getAirlineByOwner(userId).getData();
-        final CabinClass cabinClass = this.cabinClassRepository.findById(seatMapRequest.getCabinClassId())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "CabinClass", "id", seatMapRequest.getCabinClassId()));
+        final UUID airlineId = this.ownershipGuard.writableAirlineIdOf(userId);
+        final CabinClass cabinClass = this.findOwnedCabinClass(airlineId, seatMapRequest.getCabinClassId());
 
         if (this.seatMapRepository.existsByCabinClassId(seatMapRequest.getCabinClassId())) {
             throw new BusinessException("Seat map already exists for this cabin class");
         }
 
         final SeatMap seatMap = SeatMapMapper.toEntity(seatMapRequest, cabinClass);
-        seatMap.setAirlineId(airlineResponse.getId());
+        seatMap.setAirlineId(airlineId);
         final SeatMap savedSeatMap = this.seatMapRepository.save(seatMap);
 
         // generate seats for seat map
@@ -78,12 +75,11 @@ public class SeatMapServiceImpl implements SeatMapService {
 
     @Override
     @Transactional
-    public SeatMapResponse updateSeatMap(final UUID seatMapId, final SeatMapRequest seatMapRequest) {
-        final SeatMap seatMap = this.seatMapRepository.findById(seatMapId)
-                .orElseThrow(() -> new ResourceNotFoundException("SeatMap", "id", seatMapId));
-        final CabinClass cabinClass = this.cabinClassRepository.findById(seatMapRequest.getCabinClassId())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "CabinClass", "id", seatMapRequest.getCabinClassId()));
+    public SeatMapResponse updateSeatMap(final UUID userId, final UUID seatMapId,
+            final SeatMapRequest seatMapRequest) {
+        final UUID airlineId = this.ownershipGuard.writableAirlineIdOf(userId);
+        final SeatMap seatMap = this.findOwnedSeatMap(airlineId, seatMapId);
+        final CabinClass cabinClass = this.findOwnedCabinClass(airlineId, seatMapRequest.getCabinClassId());
 
         if (this.seatMapRepository.existsByCabinClassIdAndIdNot(
                 seatMapRequest.getCabinClassId(), seatMap.getId())) {
@@ -118,11 +114,27 @@ public class SeatMapServiceImpl implements SeatMapService {
 
     @Override
     @Transactional
-    public void deleteSeatMap(final UUID seatMapId) {
-        if (!this.seatMapRepository.existsById(seatMapId)) {
-            throw new ResourceNotFoundException("SeatMap", "id", seatMapId);
-        }
+    public void deleteSeatMap(final UUID userId, final UUID seatMapId) {
+        this.findOwnedSeatMap(this.ownershipGuard.writableAirlineIdOf(userId), seatMapId);
         this.seatRepository.deleteBySeatMapId(seatMapId);
         this.seatMapRepository.deleteById(seatMapId);
+    }
+
+    private SeatMap findOwnedSeatMap(final UUID airlineId, final UUID seatMapId) {
+        final SeatMap seatMap = this.seatMapRepository.findById(seatMapId)
+                .orElseThrow(() -> new ResourceNotFoundException("SeatMap", "id", seatMapId));
+        this.ownershipGuard.requireSameAirline(airlineId, seatMap.getAirlineId(), "SeatMap", seatMapId);
+        return seatMap;
+    }
+
+    private CabinClass findOwnedCabinClass(final UUID airlineId, final UUID cabinClassId) {
+        final CabinClass cabinClass = this.cabinClassRepository.findById(cabinClassId)
+                .orElseThrow(() -> new ResourceNotFoundException("CabinClass", "id", cabinClassId));
+        try {
+            this.ownershipGuard.requireAircraftOwned(airlineId, cabinClass.getAircraftId());
+        } catch (final ResourceNotFoundException ex) {
+            throw new ResourceNotFoundException("CabinClass", "id", cabinClassId);
+        }
+        return cabinClass;
     }
 }

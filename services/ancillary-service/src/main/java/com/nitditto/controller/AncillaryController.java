@@ -43,14 +43,16 @@ public class AncillaryController {
 
   @PutMapping("/{id}")
   public ResponseEntity<ApiResponse<AncillaryResponse>> updateAncillary(
+      @RequestHeader("X-User-Id") final UUID userId,
       @PathVariable final UUID id,
       @Valid @RequestBody final AncillaryRequest request) {
-    return ResponseEntity.ok(ApiResponse.success(this.ancillaryService.updateAncillary(id, request)));
+    return ResponseEntity.ok(ApiResponse.success(this.ancillaryService.updateAncillary(userId, id, request)));
   }
 
   @DeleteMapping("/{id}")
-  public ResponseEntity<Void> deleteAncillary(@PathVariable final UUID id) {
-    this.ancillaryService.deleteAncillary(id);
+  public ResponseEntity<Void> deleteAncillary(@RequestHeader("X-User-Id") final UUID userId,
+      @PathVariable final UUID id) {
+    this.ancillaryService.deleteAncillary(userId, id);
     return ResponseEntity.noContent().build();
   }
 }

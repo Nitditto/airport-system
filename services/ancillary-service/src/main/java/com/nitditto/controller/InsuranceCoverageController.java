@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -33,9 +34,10 @@ public class InsuranceCoverageController {
 
   @PostMapping
   public ResponseEntity<ApiResponse<InsuranceCoverageResponse>> createCoverage(
+      @RequestHeader("X-User-Id") final UUID userId,
       @Valid @RequestBody final InsuranceCoverageRequest request) {
     return ResponseEntity.status(HttpStatus.CREATED)
-        .body(ApiResponse.success(this.insuranceCoverageService.createCoverage(request)));
+        .body(ApiResponse.success(this.insuranceCoverageService.createCoverage(userId, request)));
   }
 
   @GetMapping
@@ -67,15 +69,17 @@ public class InsuranceCoverageController {
 
   @PutMapping("/{id}")
   public ResponseEntity<ApiResponse<InsuranceCoverageResponse>> updateCoverage(
+      @RequestHeader("X-User-Id") final UUID userId,
       @PathVariable final UUID id,
       @Valid @RequestBody final InsuranceCoverageRequest request) {
     return ResponseEntity.ok(
-        ApiResponse.success(this.insuranceCoverageService.updateCoverage(id, request)));
+        ApiResponse.success(this.insuranceCoverageService.updateCoverage(userId, id, request)));
   }
 
   @DeleteMapping("/{id}")
-  public ResponseEntity<Void> deleteCoverage(@PathVariable final UUID id) {
-    this.insuranceCoverageService.deleteCoverage(id);
+  public ResponseEntity<Void> deleteCoverage(@RequestHeader("X-User-Id") final UUID userId,
+      @PathVariable final UUID id) {
+    this.insuranceCoverageService.deleteCoverage(userId, id);
     return ResponseEntity.noContent().build();
   }
 }

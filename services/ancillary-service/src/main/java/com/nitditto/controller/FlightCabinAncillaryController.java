@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -33,9 +34,10 @@ public class FlightCabinAncillaryController {
 
   @PostMapping
   public ResponseEntity<ApiResponse<FlightCabinAncillaryResponse>> create(
+      @RequestHeader("X-User-Id") final UUID userId,
       @Valid @RequestBody final FlightCabinAncillaryRequest request) {
     return ResponseEntity.status(HttpStatus.CREATED)
-        .body(ApiResponse.success(this.flightCabinAncillaryService.createFlightCabinAncillary(request)));
+        .body(ApiResponse.success(this.flightCabinAncillaryService.createFlightCabinAncillary(userId, request)));
   }
 
   @GetMapping("/{id}")
@@ -86,15 +88,17 @@ public class FlightCabinAncillaryController {
 
   @PutMapping("/{id}")
   public ResponseEntity<ApiResponse<FlightCabinAncillaryResponse>> update(
+      @RequestHeader("X-User-Id") final UUID userId,
       @PathVariable final UUID id,
       @Valid @RequestBody final FlightCabinAncillaryRequest request) {
     return ResponseEntity.ok(
-        ApiResponse.success(this.flightCabinAncillaryService.update(id, request)));
+        ApiResponse.success(this.flightCabinAncillaryService.update(userId, id, request)));
   }
 
   @DeleteMapping("/{id}")
-  public ResponseEntity<Void> delete(@PathVariable final UUID id) {
-    this.flightCabinAncillaryService.deleteById(id);
+  public ResponseEntity<Void> delete(@RequestHeader("X-User-Id") final UUID userId,
+      @PathVariable final UUID id) {
+    this.flightCabinAncillaryService.deleteById(userId, id);
     return ResponseEntity.noContent().build();
   }
 }

@@ -12,8 +12,8 @@ public interface SeatMapService {
 
     SeatMapResponse getSeatMapByCabinClassId(UUID cabinClassId);
 
-    SeatMapResponse updateSeatMap(UUID seatMapId, SeatMapRequest seatMapRequest);
+    SeatMapResponse updateSeatMap(UUID userId, UUID seatMapId, SeatMapRequest seatMapRequest);
 
-    void deleteSeatMap(UUID seatMapId);
+    void deleteSeatMap(UUID userId, UUID seatMapId);
 
 }

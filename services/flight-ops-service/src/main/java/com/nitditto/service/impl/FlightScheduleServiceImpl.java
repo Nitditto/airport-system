@@ -14,6 +14,7 @@ import com.nitditto.payload.response.AirportResponse;
 import com.nitditto.payload.response.FlightScheduleResponse;
 import com.nitditto.repository.FlightRepository;
 import com.nitditto.repository.FlightScheduleRepository;
+import com.nitditto.service.AirlineOwnershipGuard;
 import com.nitditto.service.FlightInstanceService;
 import com.nitditto.service.FlightScheduleService;
 import com.nitditto.service.integration.ReferenceData;
@@ -44,13 +45,14 @@ public class FlightScheduleServiceImpl implements FlightScheduleService {
     private final FlightInstanceService flightInstanceService;
     private final AirlineClient airlineClient;
     private final ReferenceDataLoader referenceDataLoader;
+    private final AirlineOwnershipGuard ownershipGuard;
 
     @Transactional(rollbackFor = Exception.class)
     @Override
         public FlightScheduleResponse createFlightSchedule(final UUID userId,
             final FlightScheduleRequest flightScheduleRequest) {
 
-                AirlineResponse airlineResponse = airlineClient.getAirlineByOwner(userId).getData();
+                final UUID airlineId = this.ownershipGuard.writableAirlineIdOf(userId);
         if (flightScheduleRequest.getOperatingDays() == null
                 || flightScheduleRequest.getOperatingDays().isEmpty()) {
             throw new BusinessException("Operating days cannot be empty");
@@ -63,7 +65,7 @@ public class FlightScheduleServiceImpl implements FlightScheduleService {
         if (flightScheduleRequest.getEndDate().isBefore(flightScheduleRequest.getStartDate())) {
             throw new BusinessException("End date cannot be before start date");
         }
-        if (!airlineResponse.getId().equals(flight.getAirlineId())) {
+        if (!airlineId.equals(flight.getAirlineId())) {
             throw new ResourceNotFoundException("Flight", "id", flight.getId());
         }
         final FlightSchedule flightSchedule = FlightScheduleMapper.toEntity(flightScheduleRequest, flight);
@@ -94,7 +96,7 @@ public class FlightScheduleServiceImpl implements FlightScheduleService {
                         .build());
             }
         }
-        this.flightInstanceService.createFlightInstances(airlineResponse.getId(), flightInstanceRequests);
+        this.flightInstanceService.createFlightInstances(airlineId, flightInstanceRequests);
         return FlightScheduleMapper.toResponse(savedSchedule, flight,
                 AirportResponse.builder().id(flight.getArrivalAirportId()).build(),
                 AirportResponse.builder().id(flight.getDepartureAirportId()).build());
@@ -117,10 +119,9 @@ public class FlightScheduleServiceImpl implements FlightScheduleService {
 
     @Override
     @Transactional
-    public FlightScheduleResponse updateFlightSchedule(final UUID id,
+    public FlightScheduleResponse updateFlightSchedule(final UUID userId, final UUID id,
                                                        final FlightScheduleRequest flightScheduleRequest) {
-        final FlightSchedule flightSchedule = this.flightScheduleRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("FlightSchedule", "id", id));
+        final FlightSchedule flightSchedule = this.findOwnedSchedule(userId, id);
         FlightScheduleMapper.updateEntity(flightScheduleRequest, flightSchedule);
         final FlightSchedule updatedSchedule = this.flightScheduleRepository.save(flightSchedule);
 
@@ -129,11 +130,19 @@ public class FlightScheduleServiceImpl implements FlightScheduleService {
 
     @Override
     @Transactional
-    public void deleteFlightScheduleById(final UUID id) {
-        if (!this.flightScheduleRepository.existsById(id)) {
+    public void deleteFlightScheduleById(final UUID userId, final UUID id) {
+        this.flightScheduleRepository.delete(this.findOwnedSchedule(userId, id));
+    }
+
+    // Lịch của hãng khác trả 404 như không tồn tại; quyền sở hữu suy từ chuyến (lịch không lưu airlineId).
+    private FlightSchedule findOwnedSchedule(final UUID userId, final UUID id) {
+        final UUID airlineId = this.ownershipGuard.writableAirlineIdOf(userId);
+        final FlightSchedule schedule = this.flightScheduleRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("FlightSchedule", "id", id));
+        if (this.flightRepository.findByAirlineIdAndId(airlineId, schedule.getFlightId()).isEmpty()) {
             throw new ResourceNotFoundException("FlightSchedule", "id", id);
         }
-        this.flightScheduleRepository.deleteById(id);
+        return schedule;
     }
 
     private List<FlightScheduleResponse> toResponses(final List<FlightSchedule> schedules) {

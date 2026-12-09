@@ -8,6 +8,7 @@ import com.nitditto.payload.request.InsuranceCoverageRequest;
 import com.nitditto.payload.response.InsuranceCoverageResponse;
 import com.nitditto.repository.AncillaryRepository;
 import com.nitditto.repository.InsuranceCoverageRepository;
+import com.nitditto.service.AirlineOwnershipGuard;
 import com.nitditto.service.InsuranceCoverageService;
 
 import lombok.RequiredArgsConstructor;
@@ -30,12 +31,13 @@ public class InsuranceCoverageServiceImpl implements InsuranceCoverageService {
 
     private final AncillaryRepository ancillaryRepository;
     private final InsuranceCoverageRepository insuranceCoverageRepository;
+    private final AirlineOwnershipGuard ownershipGuard;
 
     @Override
     @Transactional
-    public InsuranceCoverageResponse createCoverage(final InsuranceCoverageRequest request) {
-        final Ancillary ancillary = this.ancillaryRepository.findById(request.getAncillaryId())
-                .orElseThrow(() -> new ResourceNotFoundException("Ancillary", "id", request.getAncillaryId()));
+    public InsuranceCoverageResponse createCoverage(final UUID userId, final InsuranceCoverageRequest request) {
+        final Ancillary ancillary = this.findOwnedAncillary(this.ownershipGuard.writableAirlineIdOf(userId),
+                request.getAncillaryId());
         final InsuranceCoverage insuranceCoverage = InsuranceCoverageMapper.toEntity(request);
         final InsuranceCoverage savedCoverage = this.insuranceCoverageRepository.save(insuranceCoverage);
         return InsuranceCoverageMapper.toResponse(savedCoverage, ancillary);
@@ -43,14 +45,14 @@ public class InsuranceCoverageServiceImpl implements InsuranceCoverageService {
 
     @Override
     @Transactional
-    public InsuranceCoverageResponse updateCoverage(final UUID id, final InsuranceCoverageRequest request) {
-        final InsuranceCoverage insuranceCoverage = this.insuranceCoverageRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Insurance Coverage", "id", id));
+    public InsuranceCoverageResponse updateCoverage(final UUID userId, final UUID id,
+            final InsuranceCoverageRequest request) {
+        final UUID airlineId = this.ownershipGuard.writableAirlineIdOf(userId);
+        final InsuranceCoverage insuranceCoverage = this.findOwnedCoverage(airlineId, id);
 
         Ancillary ancillary = null;
         if (request.getAncillaryId() != null) {
-            ancillary = this.ancillaryRepository.findById(request.getAncillaryId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Ancillary", "id", request.getAncillaryId()));
+            ancillary = this.findOwnedAncillary(airlineId, request.getAncillaryId());
         }
         InsuranceCoverageMapper.updateEntityFromRequest(insuranceCoverage, request, ancillary);
         final InsuranceCoverage savedCoverage = this.insuranceCoverageRepository.save(insuranceCoverage);
@@ -65,11 +67,9 @@ public class InsuranceCoverageServiceImpl implements InsuranceCoverageService {
 
     @Override
     @Transactional
-    public void deleteCoverage(final UUID id) {
-        if (!this.insuranceCoverageRepository.existsById(id)) {
-            throw new ResourceNotFoundException("Insurance Coverage", "id", id);
-        }
-        this.insuranceCoverageRepository.deleteById(id);
+    public void deleteCoverage(final UUID userId, final UUID id) {
+        this.insuranceCoverageRepository.delete(
+                this.findOwnedCoverage(this.ownershipGuard.writableAirlineIdOf(userId), id));
     }
 
     @Override
@@ -111,5 +111,22 @@ public class InsuranceCoverageServiceImpl implements InsuranceCoverageService {
 
         return page.map(coverage -> InsuranceCoverageMapper.toResponse(
                 coverage, ancillaryById.get(coverage.getAncillaryId())));
+    }
+
+    private Ancillary findOwnedAncillary(final UUID airlineId, final UUID ancillaryId) {
+        final Ancillary ancillary = this.ancillaryRepository.findById(ancillaryId)
+                .orElseThrow(() -> new ResourceNotFoundException("Ancillary", "id", ancillaryId));
+        this.ownershipGuard.requireSameAirline(airlineId, ancillary.getAirlineId(), "Ancillary", ancillaryId);
+        return ancillary;
+    }
+
+    // Quyền bảo hiểm không lưu airlineId: sở hữu suy từ ancillary cha.
+    private InsuranceCoverage findOwnedCoverage(final UUID airlineId, final UUID id) {
+        final InsuranceCoverage coverage = this.insuranceCoverageRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Insurance Coverage", "id", id));
+        final UUID ownerAirlineId = this.ancillaryRepository.findById(coverage.getAncillaryId())
+                .map(Ancillary::getAirlineId).orElse(null);
+        this.ownershipGuard.requireSameAirline(airlineId, ownerAirlineId, "Insurance Coverage", id);
+        return coverage;
     }
 }

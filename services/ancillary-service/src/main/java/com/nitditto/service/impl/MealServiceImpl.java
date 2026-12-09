@@ -9,6 +9,7 @@ import com.nitditto.payload.request.MealRequest;
 import com.nitditto.payload.response.AirlineResponse;
 import com.nitditto.payload.response.MealResponse;
 import com.nitditto.repository.MealRepository;
+import com.nitditto.service.AirlineOwnershipGuard;
 import com.nitditto.service.MealService;
 
 import lombok.RequiredArgsConstructor;
@@ -27,6 +28,7 @@ public class MealServiceImpl implements MealService {
 
     private final MealRepository mealRepository;
     private final AirlineClient airlineClient;
+    private final AirlineOwnershipGuard ownershipGuard;
 
     @Override
     @Transactional
@@ -66,11 +68,10 @@ public class MealServiceImpl implements MealService {
     @Override
     @Transactional
     public MealResponse updateMeal(final UUID userId, final UUID id, final MealRequest request) {
-        AirlineResponse airlineResponse = airlineClient.getAirlineByOwner(userId).getData();
-        final Meal meal = this.mealRepository.findById(id).orElseThrow(
-                () -> new ResourceNotFoundException("Meal", "id", id));
+        final UUID airlineId = this.ownershipGuard.writableAirlineIdOf(userId);
+        final Meal meal = this.findOwnedMeal(airlineId, id);
 
-        if (this.mealRepository.existsByAirlineIdAndCodeAndIdNot(airlineResponse.getId(), request.getCode(), id)) {
+        if (this.mealRepository.existsByAirlineIdAndCodeAndIdNot(airlineId, request.getCode(), id)) {
             throw new BusinessException(
                     "Meal code '%s' already exists".formatted(request.getCode()));
         }
@@ -102,20 +103,23 @@ public class MealServiceImpl implements MealService {
 
     @Override
     @Transactional
-    public void deleteMealById(final UUID id) {
-        if (!this.mealRepository.existsById(id)) {
-            throw new ResourceNotFoundException("Meal", "id", id);
-        }
-        this.mealRepository.deleteById(id);
+    public void deleteMealById(final UUID userId, final UUID id) {
+        this.mealRepository.delete(this.findOwnedMeal(this.ownershipGuard.writableAirlineIdOf(userId), id));
     }
 
     @Override
     @Transactional
-    public MealResponse updateAvailability(final UUID id, final Boolean availability) {
-        final Meal meal = this.mealRepository.findById(id).orElseThrow(
-                () -> new ResourceNotFoundException("Meal", "id", id));
+    public MealResponse updateAvailability(final UUID userId, final UUID id, final Boolean availability) {
+        final Meal meal = this.findOwnedMeal(this.ownershipGuard.writableAirlineIdOf(userId), id);
         meal.setAvailable(availability);
         final Meal updated = this.mealRepository.saveAndFlush(meal);
         return MealMapper.toResponse(updated);
+    }
+
+    private Meal findOwnedMeal(final UUID airlineId, final UUID id) {
+        final Meal meal = this.mealRepository.findById(id).orElseThrow(
+                () -> new ResourceNotFoundException("Meal", "id", id));
+        this.ownershipGuard.requireSameAirline(airlineId, meal.getAirlineId(), "Meal", id);
+        return meal;
     }
 }

@@ -62,18 +62,20 @@ public class FlightController {
 
   @PutMapping("/{id}")
   public ResponseEntity<ApiResponse<FlightResponse>> updateFlight(
+      @RequestHeader("X-User-Id") final UUID userId,
       @PathVariable final UUID id,
       @Valid @RequestBody final FlightRequest flightRequest
   ) {
-    return ResponseEntity.ok(ApiResponse.success(this.flightService.updateFlight(id, flightRequest)));
+    return ResponseEntity.ok(ApiResponse.success(this.flightService.updateFlight(userId, id, flightRequest)));
   }
 
   @PatchMapping("/{id}/status")
   public ResponseEntity<ApiResponse<FlightResponse>> changeStatus(
+      @RequestHeader("X-User-Id") final UUID userId,
       @PathVariable final UUID id,
       @RequestParam final FlightStatus flightStatus
   ) {
-    return ResponseEntity.ok(ApiResponse.success(this.flightService.changeStatus(id, flightStatus)));
+    return ResponseEntity.ok(ApiResponse.success(this.flightService.changeStatus(userId, id, flightStatus)));
   }
 
   @DeleteMapping("/{id}")

@@ -60,7 +60,7 @@ public class BaggagePolicyMapper {
         if (request.getDescription() != null) existing.setDescription(request.getDescription());
         if (request.getCabinBaggageMaxWeight() != null)
             existing.setCabinBaggageMaxWeight(request.getCabinBaggageMaxWeight());
-        if (request.getCabinBaggagePieces() != null) existing.setCheckInBaggagePieces(request.getCabinBaggagePieces());
+        if (request.getCabinBaggagePieces() != null) existing.setCabinBaggagePieces(request.getCabinBaggagePieces());
         if (request.getCabinBaggageWeightPerPiece() != null)
             existing.setCabinBaggageWeightPerPiece(request.getCabinBaggageWeightPerPiece());
         if (request.getCabinBaggageMaxDimension() != null)

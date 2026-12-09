@@ -9,7 +9,7 @@ import com.nitditto.payload.response.FlightCabinAncillaryResponse;
 
 public interface FlightCabinAncillaryService {
 
-    FlightCabinAncillaryResponse createFlightCabinAncillary(FlightCabinAncillaryRequest request);
+    FlightCabinAncillaryResponse createFlightCabinAncillary(UUID userId, FlightCabinAncillaryRequest request);
 
     FlightCabinAncillaryResponse getById(UUID id);
 
@@ -21,9 +21,9 @@ public interface FlightCabinAncillaryService {
 
     List<FlightCabinAncillaryResponse> getAllByFlightIdAndCabinClassIdAndType(UUID flightId, UUID cabinClassId, AncillaryType ancillaryType);
 
-    FlightCabinAncillaryResponse update(UUID id, FlightCabinAncillaryRequest request);
+    FlightCabinAncillaryResponse update(UUID userId, UUID id, FlightCabinAncillaryRequest request);
 
-    void deleteById(UUID id);
+    void deleteById(UUID userId, UUID id);
 
     Double calculateAncillaryPrice(List<UUID> ancillaryIds);
 }

@@ -11,6 +11,7 @@ import com.nitditto.payload.response.CabinClassResponse;
 import com.nitditto.repository.CabinClassRepository;
 import com.nitditto.repository.SeatMapRepository;
 import com.nitditto.repository.SeatRepository;
+import com.nitditto.service.AirlineOwnershipGuard;
 import com.nitditto.service.CabinClassService;
 
 import lombok.RequiredArgsConstructor;
@@ -33,10 +34,13 @@ public class CabinClassServiceImpl implements CabinClassService {
     private final CabinClassRepository cabinClassRepository;
     private final SeatMapRepository seatMapRepository;
     private final SeatRepository seatRepository;
+    private final AirlineOwnershipGuard ownershipGuard;
 
     @Override
     @Transactional
-    public CabinClassResponse createCabinClass(CabinClassRequest cabinClassRequest) {
+    public CabinClassResponse createCabinClass(final UUID userId, CabinClassRequest cabinClassRequest) {
+        this.ownershipGuard.requireAircraftOwned(this.ownershipGuard.writableAirlineIdOf(userId),
+                cabinClassRequest.getAircraftId());
         // code luôn được CabinClassMapper lưu dạng viết hoa -> phải so trùng cùng dạng
         if (cabinClassRepository.existsByCodeAndAircraftId(cabinClassRequest.getCode().toUpperCase(),
                 cabinClassRequest.getAircraftId())) {
@@ -106,9 +110,8 @@ public class CabinClassServiceImpl implements CabinClassService {
 
     @Override
     @Transactional
-    public CabinClassResponse updateCabinClass(UUID id, CabinClassRequest cabinClassRequest) {
-        CabinClass cabinClass = cabinClassRepository.findById(id).orElseThrow(
-                () -> new ResourceNotFoundException("CabinClass", "id", id));
+    public CabinClassResponse updateCabinClass(final UUID userId, UUID id, CabinClassRequest cabinClassRequest) {
+        CabinClass cabinClass = this.findOwnedCabinClass(userId, id);
 
         // Dùng aircraftId CỦA ENTITY, không phải của request: updateEntity không đổi aircraftId,
         // nên check theo request sẽ soi nhầm sang máy bay khác và bỏ lọt code trùng thật.
@@ -134,13 +137,24 @@ public class CabinClassServiceImpl implements CabinClassService {
 
     @Override
     @Transactional
-    public void deleteCabinClass(UUID id) {
-        if (!cabinClassRepository.existsById(id)) {
-            throw new ResourceNotFoundException("CabinClass", "id", id);
-        }
+    public void deleteCabinClass(final UUID userId, UUID id) {
+        this.findOwnedCabinClass(userId, id);
         // Tự xoá các thực thể con trước (Seat, SeatMap), sau đó xoá CabinClass trong cùng 1 transaction
         seatRepository.deleteByCabinClassId(id);
         seatMapRepository.deleteByCabinClassId(id);
         cabinClassRepository.deleteById(id);
+    }
+
+    // Hạng ghế không lưu airlineId: quyền sở hữu suy từ máy bay (airline-core).
+    private CabinClass findOwnedCabinClass(final UUID userId, final UUID id) {
+        final CabinClass cabinClass = this.cabinClassRepository.findById(id).orElseThrow(
+                () -> new ResourceNotFoundException("CabinClass", "id", id));
+        try {
+            this.ownershipGuard.requireAircraftOwned(this.ownershipGuard.writableAirlineIdOf(userId),
+                    cabinClass.getAircraftId());
+        } catch (final ResourceNotFoundException ex) {
+            throw new ResourceNotFoundException("CabinClass", "id", id);
+        }
+        return cabinClass;
     }
 }

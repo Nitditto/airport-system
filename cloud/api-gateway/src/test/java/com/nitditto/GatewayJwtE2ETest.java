@@ -371,6 +371,28 @@ class GatewayJwtE2ETest {
     }
 
     @Test
+    void owner_cannotApproveSuspendOrBanAirlines() throws Exception {
+      final String token = token(UUID.randomUUID(), ROLE_OWNER, SECRET, 60_000);
+      final String id = UUID.randomUUID().toString();
+
+      assertThat(send("POST", "/api/airlines/" + id + "/approve", token, Map.of(), null).statusCode())
+          .isEqualTo(403);
+      assertThat(send("POST", "/api/airlines/" + id + "/Suspend/", token, Map.of(), null).statusCode())
+          .isEqualTo(403);
+      assertThat(send("POST", "/api/airlines/" + id + "/ban;x=1", token, Map.of(), null).statusCode())
+          .isEqualTo(403);
+      assertThat(RECEIVED).isEmpty();
+    }
+
+    @Test
+    void admin_canApproveAirlines() throws Exception {
+      final String token = token(UUID.randomUUID(), ROLE_ADMIN, SECRET, 60_000);
+
+      assertThat(send("POST", "/api/airlines/" + UUID.randomUUID() + "/approve", token, Map.of(), null)
+          .statusCode()).isEqualTo(200);
+    }
+
+    @Test
     void admin_canDeleteAircraftsAndUpdateCities() throws Exception {
       final String token = token(UUID.randomUUID(), ROLE_ADMIN, SECRET, 60_000);
 
@@ -556,6 +578,21 @@ class GatewayJwtE2ETest {
       assertThat(send("POST", "/api/seat-instances/Free/", token, Map.of(), "{}").statusCode()).isEqualTo(403);
       assertThat(send("POST", "/api/seat-instances/free;x=1", token, Map.of(), "{}").statusCode()).isEqualTo(403);
       assertThat(RECEIVED).isEmpty();
+    }
+
+    @Test
+    void ownerRole_cannotWriteFlightInstanceCabins_butCanRead() throws Exception {
+      final String token = token(UUID.randomUUID(), ROLE_OWNER, SECRET, 60_000);
+      final String id = UUID.randomUUID().toString();
+
+      assertThat(send("POST", "/api/flight-instance-cabins", token, Map.of(), "{}").statusCode()).isEqualTo(403);
+      assertThat(send("PUT", "/api/flight-instance-cabins/" + id, token, Map.of(), "{}").statusCode())
+          .isEqualTo(403);
+      assertThat(send("DELETE", "/api/flight-instance-cabins/" + id + ";x=1", token, Map.of(), null).statusCode())
+          .isEqualTo(403);
+      assertThat(RECEIVED).isEmpty();
+      assertThat(send("GET", "/api/flight-instance-cabins/" + id, token, Map.of(), null).statusCode())
+          .isEqualTo(200);
     }
 
     @Test

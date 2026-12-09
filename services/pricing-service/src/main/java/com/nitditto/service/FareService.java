@@ -11,15 +11,15 @@ import org.springframework.data.domain.Pageable;
 
 public interface FareService {
 
-    FareResponse createFare(FareRequest request);
+    FareResponse createFare(UUID userId, FareRequest request);
 
     FareResponse getFareById(UUID id);
 
     List<FareResponse> getFaresByFlightIdAndCabinClassId(UUID flightId, UUID cabinClassId);
 
-    FareResponse updateFare(UUID id, FareRequest request);
+    FareResponse updateFare(UUID userId, UUID id, FareRequest request);
 
-    void deleteFareById(UUID id);
+    void deleteFareById(UUID userId, UUID id);
 
     Page<FareResponse> getFares(Pageable pageable);
 

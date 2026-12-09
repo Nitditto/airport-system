@@ -15,8 +15,8 @@ public interface MealService {
 
   List<MealResponse> getByAirlineId(UUID userId);
 
-  void deleteMealById(UUID id);
+  void deleteMealById(UUID userId, UUID id);
 
-  MealResponse updateAvailability(UUID id, Boolean availability);
+  MealResponse updateAvailability(UUID userId, UUID id, Boolean availability);
 
 }

@@ -16,6 +16,7 @@ import com.nitditto.payload.response.InsuranceCoverageResponse;
 import com.nitditto.repository.AncillaryRepository;
 import com.nitditto.repository.FlightCabinAncillaryRepository;
 import com.nitditto.repository.InsuranceCoverageRepository;
+import com.nitditto.service.AirlineOwnershipGuard;
 import com.nitditto.service.FlightCabinAncillaryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -38,13 +39,18 @@ public class FlightCabinAncillaryServiceImpl implements FlightCabinAncillaryServ
     private final FlightCabinAncillaryRepository flightCabinAncillaryRepository;
     private final AncillaryRepository ancillaryRepository;
     private final InsuranceCoverageRepository insuranceCoverageRepository;
+    private final AirlineOwnershipGuard ownershipGuard;
 
     @Override
     @Transactional
-    public FlightCabinAncillaryResponse createFlightCabinAncillary(final FlightCabinAncillaryRequest request) {
-        if (!this.ancillaryRepository.existsById(request.getAncillaryId())) {
-            throw new ResourceNotFoundException("Ancillary", "id", request.getAncillaryId());
-        }
+    public FlightCabinAncillaryResponse createFlightCabinAncillary(final UUID userId,
+            final FlightCabinAncillaryRequest request) {
+        final UUID airlineId = this.ownershipGuard.writableAirlineIdOf(userId);
+        final UUID ancillaryAirlineId = this.ancillaryRepository.findById(request.getAncillaryId())
+                .map(Ancillary::getAirlineId)
+                .orElseThrow(() -> new ResourceNotFoundException("Ancillary", "id", request.getAncillaryId()));
+        this.ownershipGuard.requireSameAirline(airlineId, ancillaryAirlineId, "Ancillary", request.getAncillaryId());
+        this.ownershipGuard.requireFlightCabinOwned(airlineId, request.getFlightId(), request.getCabinClassId());
         if (this.flightCabinAncillaryRepository.existsByFlightIdAndCabinClassIdAndAncillaryId(
                 request.getFlightId(), request.getCabinClassId(), request.getAncillaryId())) {
             throw new BusinessException("Ancillary %s is already configured for flight %s / cabin %s"
@@ -113,9 +119,9 @@ public class FlightCabinAncillaryServiceImpl implements FlightCabinAncillaryServ
 
     @Override
     @Transactional
-    public FlightCabinAncillaryResponse update(final UUID id, final FlightCabinAncillaryRequest request) {
-        final FlightCabinAncillary entity = this.flightCabinAncillaryRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Flight Cabin Ancillary", "id", id));
+    public FlightCabinAncillaryResponse update(final UUID userId, final UUID id,
+            final FlightCabinAncillaryRequest request) {
+        final FlightCabinAncillary entity = this.findOwned(userId, id);
 
         // (flightId, cabinClassId, ancillaryId) là danh tính của bản ghi — không cho đổi qua update.
         final boolean includedInFare = Boolean.TRUE.equals(request.getIncludedInFare());
@@ -129,11 +135,8 @@ public class FlightCabinAncillaryServiceImpl implements FlightCabinAncillaryServ
 
     @Override
     @Transactional
-    public void deleteById(final UUID id) {
-        if (!this.flightCabinAncillaryRepository.existsById(id)) {
-            throw new ResourceNotFoundException("Flight Cabin Ancillary", "id", id);
-        }
-        this.flightCabinAncillaryRepository.deleteById(id);
+    public void deleteById(final UUID userId, final UUID id) {
+        this.flightCabinAncillaryRepository.delete(this.findOwned(userId, id));
     }
 
     @Override
@@ -204,5 +207,16 @@ public class FlightCabinAncillaryServiceImpl implements FlightCabinAncillaryServ
             responses.add(FlightCabinAncillaryMapper.toResponse(entity, ancillaryResponse));
         }
         return responses;
+    }
+
+    // Không lưu airlineId: sở hữu suy từ ancillary (tạo đã kiểm chuyến cùng hãng; update không đổi chuyến).
+    private FlightCabinAncillary findOwned(final UUID userId, final UUID id) {
+        final FlightCabinAncillary entity = this.flightCabinAncillaryRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Flight Cabin Ancillary", "id", id));
+        final UUID ancillaryAirlineId = this.ancillaryRepository.findById(entity.getAncillaryId())
+                .map(Ancillary::getAirlineId).orElse(null);
+        this.ownershipGuard.requireSameAirline(this.ownershipGuard.writableAirlineIdOf(userId), ancillaryAirlineId,
+                "Flight Cabin Ancillary", id);
+        return entity;
     }
 }

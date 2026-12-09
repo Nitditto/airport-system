@@ -52,6 +52,10 @@ public class RouteConfig {
     // tiết booking nên cho user thường gọi qua gateway là lộ dữ liệu booking của người khác; qua gateway chỉ ADMIN.
     private static final List<String> INTERNAL_BOOKING_SEGMENTS = List.of("confirm-payment");
     private static final Pattern AIRLINE_LISTING_PATH = Pattern.compile("^/api/airlines/?$");
+    // Duyệt / tạm dừng / cấm hãng là quyết định quản trị: owner gọi được là tự duyệt hãng mình, cấm hãng khác.
+    private static final List<String> ADMIN_ONLY_AIRLINE_SEGMENTS = List.of("/approve", "/suspend", "/ban");
+    // Cabin của chuyến do seat-service tự sinh từ Kafka và không lưu hãng sở hữu: ghi tay qua gateway chỉ ADMIN.
+    private static final String FLIGHT_INSTANCE_CABINS = "/api/flight-instance-cabins";
 
     /**
      * Endpoint đọc dành cho khách chưa đăng nhập (tìm chuyến bay trên trang chủ). Danh sách này cố ý
@@ -215,17 +219,22 @@ public class RouteConfig {
     private ServerRequest seatAccess(final ServerRequest request) {
         final ServerRequest authenticated = this.secured(request, ADMIN_OR_OWNER);
         final String path = authenticated.path().toLowerCase(java.util.Locale.ROOT);
-        if (INTERNAL_SEAT_SEGMENTS.stream().anyMatch(path::contains)) {
+        if (INTERNAL_SEAT_SEGMENTS.stream().anyMatch(path::contains)
+                || (path.startsWith(FLIGHT_INSTANCE_CABINS) && this.isWrite(authenticated))) {
             return this.requireAnyRole(authenticated, ADMIN);
         }
         return authenticated;
     }
 
-    /** Danh sách toàn bộ hãng (kèm trạng thái quản trị) chỉ dành cho admin; còn lại theo quy tắc ghi chung. */
+    /** Danh sách toàn bộ hãng và đổi trạng thái hãng chỉ dành cho admin; còn lại theo quy tắc ghi chung. */
     private ServerRequest airlineCoreAccess(final ServerRequest request) {
         final ServerRequest authenticated = this.secured(request, ADMIN_OR_OWNER);
         if (HttpMethod.GET.equals(authenticated.method())
                 && AIRLINE_LISTING_PATH.matcher(authenticated.path()).matches()) {
+            return this.requireAnyRole(authenticated, ADMIN);
+        }
+        final String path = authenticated.path().toLowerCase(java.util.Locale.ROOT);
+        if (path.startsWith("/api/airlines/") && ADMIN_ONLY_AIRLINE_SEGMENTS.stream().anyMatch(path::contains)) {
             return this.requireAnyRole(authenticated, ADMIN);
         }
         return authenticated;

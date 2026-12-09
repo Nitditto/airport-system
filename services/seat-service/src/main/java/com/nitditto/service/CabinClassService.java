@@ -10,7 +10,7 @@ import java.util.UUID;
 
 public interface CabinClassService {
 
-    CabinClassResponse createCabinClass(CabinClassRequest cabinClassRequest);
+    CabinClassResponse createCabinClass(UUID userId, CabinClassRequest cabinClassRequest);
 
     CabinClassResponse getCabinClassById(UUID id);
 
@@ -21,7 +21,7 @@ public interface CabinClassService {
     /** Hạng ghế còn bán của mỗi máy bay theo loại; máy bay không có hạng đó thì vắng trong map. */
     Map<UUID, CabinClassResponse> getBookableByAircraftIds(List<UUID> aircraftIds, CabinClassType name);
 
-    CabinClassResponse updateCabinClass(UUID id, CabinClassRequest cabinClassRequest);
+    CabinClassResponse updateCabinClass(UUID userId, UUID id, CabinClassRequest cabinClassRequest);
 
-    void deleteCabinClass(UUID id);
+    void deleteCabinClass(UUID userId, UUID id);
 }

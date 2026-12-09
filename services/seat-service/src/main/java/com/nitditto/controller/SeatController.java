@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -35,8 +36,9 @@ public class SeatController {
      * SeatServiceImpl.generateSeats chặn bằng BusinessException -> 400.
      */
     @PostMapping("/seat-map/{seatMapId}/generate")
-    public ResponseEntity<Void> generateSeats(@PathVariable("seatMapId") final UUID seatMapId) {
-        this.seatService.generateSeats(seatMapId);
+    public ResponseEntity<Void> generateSeats(@RequestHeader("X-User-Id") final UUID userId,
+            @PathVariable("seatMapId") final UUID seatMapId) {
+        this.seatService.generateSeatsForOwner(userId, seatMapId);
         return ResponseEntity.status(HttpStatus.CREATED).build();
     }
 
@@ -54,9 +56,10 @@ public class SeatController {
 
     @PutMapping("/{id}")
     public ResponseEntity<ApiResponse<SeatResponse>> updateSeat(
+            @RequestHeader("X-User-Id") final UUID userId,
             @PathVariable("id") final UUID seatId,
             @Valid @RequestBody final SeatRequest seatRequest) {
-        return ResponseEntity.ok(ApiResponse.success(this.seatService.updateSeat(seatId, seatRequest)));
+        return ResponseEntity.ok(ApiResponse.success(this.seatService.updateSeat(userId, seatId, seatRequest)));
     }
 
 }

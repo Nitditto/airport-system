@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.UUID;
 
 public interface FlightMealService {
-    FlightMealResponse createFlightMeal(FlightMealRequest request);
+    FlightMealResponse createFlightMeal(UUID userId, FlightMealRequest request);
 
     FlightMealResponse getFlightMealById(UUID id);
 
@@ -15,11 +15,11 @@ public interface FlightMealService {
 
     List<FlightMealResponse> getAllByIds(List<UUID> ids);
 
-    FlightMealResponse updateFlightMeal(UUID id, FlightMealRequest request);
+    FlightMealResponse updateFlightMeal(UUID userId, UUID id, FlightMealRequest request);
 
-    void deleteFlightMealById(UUID id);
+    void deleteFlightMealById(UUID userId, UUID id);
 
-    FlightMealResponse updateFlightMealAvailability(UUID id, Boolean available);
+    FlightMealResponse updateFlightMealAvailability(UUID userId, UUID id, Boolean available);
 
     Double calculateMealPrice(List<UUID> mealIds);
 }

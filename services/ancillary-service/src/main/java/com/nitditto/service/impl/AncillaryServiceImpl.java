@@ -14,6 +14,7 @@ import com.nitditto.payload.response.InsuranceCoverageResponse;
 import com.nitditto.repository.AncillaryRepository;
 import com.nitditto.repository.FlightCabinAncillaryRepository;
 import com.nitditto.repository.InsuranceCoverageRepository;
+import com.nitditto.service.AirlineOwnershipGuard;
 import com.nitditto.service.AncillaryService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,6 +36,7 @@ public class AncillaryServiceImpl implements AncillaryService {
     private final InsuranceCoverageRepository insuranceCoverageRepository;
     private final FlightCabinAncillaryRepository flightCabinAncillaryRepository;
     private final AirlineClient airlineClient;
+    private final AirlineOwnershipGuard ownershipGuard;
 
     @Override
     @Transactional
@@ -91,9 +93,8 @@ public class AncillaryServiceImpl implements AncillaryService {
 
     @Override
     @Transactional
-    public AncillaryResponse updateAncillary(UUID id, AncillaryRequest request) {
-        Ancillary ancillary = ancillaryRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Ancillary", "id", id));
+    public AncillaryResponse updateAncillary(final UUID userId, UUID id, AncillaryRequest request) {
+        Ancillary ancillary = this.findOwnedAncillary(userId, id);
 
         ancillary.setType(request.getType());
         ancillary.setSubType(request.getSubType());
@@ -109,9 +110,8 @@ public class AncillaryServiceImpl implements AncillaryService {
 
     @Override
     @Transactional
-    public void deleteAncillary(UUID id) {
-        Ancillary ancillary = ancillaryRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Ancillary", "id", id));
+    public void deleteAncillary(final UUID userId, UUID id) {
+        Ancillary ancillary = this.findOwnedAncillary(userId, id);
         if (flightCabinAncillaryRepository.existsByAncillaryId(id)) {
             throw new BusinessException("Ancillary is still offered on flights and cannot be deleted");
         }
@@ -125,5 +125,13 @@ public class AncillaryServiceImpl implements AncillaryService {
                 .map(coverage -> InsuranceCoverageMapper.toResponse(coverage, ancillary))
                 .toList();
         return AncillaryMapper.toResponse(ancillary, coverages);
+    }
+
+    private Ancillary findOwnedAncillary(final UUID userId, final UUID id) {
+        final Ancillary ancillary = this.ancillaryRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Ancillary", "id", id));
+        this.ownershipGuard.requireSameAirline(this.ownershipGuard.writableAirlineIdOf(userId), ancillary.getAirlineId(),
+                "Ancillary", id);
+        return ancillary;
     }
 }

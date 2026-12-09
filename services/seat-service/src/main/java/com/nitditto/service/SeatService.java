@@ -12,9 +12,12 @@ public interface SeatService {
 
     void generateSeats(UUID seatMapId);
 
+    /** Đường gọi từ API của owner: kiểm seat map thuộc hãng của owner trước khi sinh ghế. */
+    void generateSeatsForOwner(UUID userId, UUID seatMapId);
+
     Page<SeatResponse> getSeatsBySeatMapId(UUID seatMapId, Pageable pageable);
 
     SeatResponse getSeatById(UUID seatId);
 
-    SeatResponse updateSeat(UUID seatId, SeatRequest seatRequest);
+    SeatResponse updateSeat(UUID userId, UUID seatId, SeatRequest seatRequest);
 }

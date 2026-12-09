@@ -14,8 +14,8 @@ public interface FlightScheduleService {
 
   List<FlightScheduleResponse> getFlightScheduleByAirline(UUID userId);
 
-  FlightScheduleResponse updateFlightSchedule(UUID id,
+  FlightScheduleResponse updateFlightSchedule(UUID userId, UUID id,
       FlightScheduleRequest flightScheduleRequest);
 
-  void deleteFlightScheduleById(UUID id);
+  void deleteFlightScheduleById(UUID userId, UUID id);
 }

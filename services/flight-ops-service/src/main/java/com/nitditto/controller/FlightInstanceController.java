@@ -83,15 +83,17 @@ public class FlightInstanceController {
 
   @PutMapping("/{id}")
   public ResponseEntity<ApiResponse<FlightInstanceResponse>> updateFlightInstance(
+      @RequestHeader("X-User-Id") final UUID userId,
       @PathVariable final UUID id,
       @Valid @RequestBody final FlightInstanceRequest flightInstanceRequest) {
-    return ResponseEntity.ok(
-        ApiResponse.success(this.flightInstanceService.updateFlightInstance(id, flightInstanceRequest)));
+    return ResponseEntity.ok(ApiResponse.success(
+        this.flightInstanceService.updateFlightInstance(userId, id, flightInstanceRequest)));
   }
 
   @DeleteMapping("/{id}")
-  public ResponseEntity<Void> deleteFlightInstance(@PathVariable final UUID id) {
-    this.flightInstanceService.deleteFlightInstance(id);
+  public ResponseEntity<Void> deleteFlightInstance(@RequestHeader("X-User-Id") final UUID userId,
+      @PathVariable final UUID id) {
+    this.flightInstanceService.deleteFlightInstance(userId, id);
     return ResponseEntity.noContent().build();
   }
 }

@@ -31,7 +31,6 @@ public class FlightScheduleController {
   public ResponseEntity<ApiResponse<FlightScheduleResponse>> createFlightSchedule(
       @RequestHeader("X-User-Id") final UUID userId,
       @Valid @RequestBody final FlightScheduleRequest flightScheduleRequest) {
-    // todo: watch for airline id
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(ApiResponse.success(
             this.flightScheduleService.createFlightSchedule(userId, flightScheduleRequest)));
@@ -52,15 +51,17 @@ public class FlightScheduleController {
 
   @PutMapping("/{id}")
   public ResponseEntity<ApiResponse<FlightScheduleResponse>> updateFlightSchedule(
+      @RequestHeader("X-User-Id") final UUID userId,
       @PathVariable final UUID id, @Valid @RequestBody final FlightScheduleRequest flightScheduleRequest
   ) {
-    return ResponseEntity.ok(
-        ApiResponse.success(this.flightScheduleService.updateFlightSchedule(id, flightScheduleRequest)));
+    return ResponseEntity.ok(ApiResponse.success(
+        this.flightScheduleService.updateFlightSchedule(userId, id, flightScheduleRequest)));
   }
 
   @DeleteMapping("/{id}")
-  public ResponseEntity<Void> deleteFlightSchedule(@PathVariable final UUID id) {
-    this.flightScheduleService.deleteFlightScheduleById(id);
+  public ResponseEntity<Void> deleteFlightSchedule(@RequestHeader("X-User-Id") final UUID userId,
+      @PathVariable final UUID id) {
+    this.flightScheduleService.deleteFlightScheduleById(userId, id);
     return ResponseEntity.noContent().build();
   }
 }

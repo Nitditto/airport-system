@@ -13,7 +13,7 @@ public interface AncillaryService {
 
   List<AncillaryResponse> getByAirlineId(UUID airlineId);
 
-  AncillaryResponse updateAncillary(UUID id, AncillaryRequest request);
+  AncillaryResponse updateAncillary(UUID userId, UUID id, AncillaryRequest request);
 
-  void deleteAncillary(UUID id);
+  void deleteAncillary(UUID userId, UUID id);
 }

@@ -12,11 +12,11 @@ import java.util.UUID;
 
 public interface InsuranceCoverageService {
 
-    InsuranceCoverageResponse createCoverage(InsuranceCoverageRequest request);
+    InsuranceCoverageResponse createCoverage(UUID userId, InsuranceCoverageRequest request);
 
-    InsuranceCoverageResponse updateCoverage(UUID id, InsuranceCoverageRequest request);
+    InsuranceCoverageResponse updateCoverage(UUID userId, UUID id, InsuranceCoverageRequest request);
 
-    void deleteCoverage(UUID id);
+    void deleteCoverage(UUID userId, UUID id);
 
     InsuranceCoverageResponse getCoverage(UUID id);
 

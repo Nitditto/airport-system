@@ -25,6 +25,7 @@ import com.nitditto.payload.response.ApiResponse;
 import com.nitditto.payload.response.FlightInstanceResponse;
 import com.nitditto.repository.FlightInstanceRepository;
 import com.nitditto.repository.FlightRepository;
+import com.nitditto.service.AirlineOwnershipGuard;
 import com.nitditto.service.impl.FlightInstanceServiceImpl;
 import com.nitditto.service.integration.FlightInstanceAssembler;
 import com.nitditto.service.integration.ReferenceDataLoader;
@@ -34,6 +35,7 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -75,7 +77,7 @@ class FlightInstanceServiceImplTest {
     this.service = new FlightInstanceServiceImpl(this.flightRepository, this.flightInstanceRepository,
         this.airlineClient, this.locationClient,
         new FlightInstanceAssembler(new ReferenceDataLoader(this.airlineClient, this.locationClient)),
-        this.eventPublisher);
+        this.eventPublisher, new AirlineOwnershipGuard(this.airlineClient));
   }
 
   @Test
@@ -262,5 +264,19 @@ class FlightInstanceServiceImplTest {
 
   private FlightInstanceRequest request(final UUID flightId) {
     return FlightInstanceRequest.builder().flightId(flightId).build();
+  }
+
+  @Test
+  void deleteFlightInstance_ofAnotherAirline_isNotFound_andNothingDeleted() {
+    final UUID ownerId = UUID.randomUUID();
+    final UUID foreignId = UUID.randomUUID();
+    when(this.airlineClient.getAirlineByOwner(ownerId)).thenReturn(
+        ApiResponse.success(AirlineResponse.builder().id(this.airlineId).build()));
+    when(this.flightInstanceRepository.findByAirlineIdAndId(this.airlineId, foreignId))
+        .thenReturn(Optional.empty());
+
+    assertThatThrownBy(() -> this.service.deleteFlightInstance(ownerId, foreignId))
+        .isInstanceOf(ResourceNotFoundException.class);
+    verify(this.flightInstanceRepository, never()).delete(any(FlightInstance.class));
   }
 }

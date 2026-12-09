@@ -69,8 +69,8 @@ public class AirlineServiceImpl implements AirlineService {
   @Override
   @Transactional
   public AirlineResponse updateAirline(final AirlineRequest airlineRequest, final UUID ownerId) {
-    final Airline airline = this.airlineRepository.findByOwnerId(ownerId)
-        .orElseThrow(() -> new ResourceNotFoundException("Airline", "ownerId", ownerId));
+    final Airline airline = AirlineWriteAccess.requireWritable(this.airlineRepository.findByOwnerId(ownerId)
+        .orElseThrow(() -> new ResourceNotFoundException("Airline", "ownerId", ownerId)));
 
     AirlineMapper.updateEntity(airline, airlineRequest);
     final Airline savedAirline = this.airlineRepository.save(airline);
@@ -81,7 +81,9 @@ public class AirlineServiceImpl implements AirlineService {
   @Transactional
   public void deleteAirline(final UUID id, final UUID ownerId) {
     final Airline airline = this.airlineRepository.findByOwnerId(ownerId)
-        .orElseThrow(() -> new ResourceNotFoundException("Airline", "ownerId", ownerId));
+        .filter(owned -> owned.getId().equals(id))
+        .map(AirlineWriteAccess::requireWritable)
+        .orElseThrow(() -> new ResourceNotFoundException("Airline", "id", id));
 
     // Gỡ @ManyToOne khỏi Aircraft đồng nghĩa mất luôn FK constraint thật ở MySQL từng chặn
     // việc này - phải tự kiểm tra để tránh Aircraft mồ côi trỏ vào airlineId không còn tồn tại.

@@ -1,6 +1,5 @@
 package com.nitditto.payload.request;
 
-import com.nitditto.enums.AirlineStatus;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.util.UUID;
@@ -31,8 +30,6 @@ public class AirlineRequest {
   private String logoUrl;
 
   private String website;
-
-  private AirlineStatus status;
 
   private String alliance;
 

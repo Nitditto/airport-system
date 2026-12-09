@@ -8,7 +8,7 @@ import java.util.UUID;
 
 public interface BaggagePolicyService {
 
-    BaggagePolicyResponse createBaggagePolicy(BaggagePolicyRequest baggagePolicyRequest);
+    BaggagePolicyResponse createBaggagePolicy(UUID userId, BaggagePolicyRequest baggagePolicyRequest);
 
     BaggagePolicyResponse getBaggagePolicyById(UUID id);
 
@@ -16,7 +16,7 @@ public interface BaggagePolicyService {
 
     List<BaggagePolicyResponse> getBaggagePoliciesByAirlineId(UUID airlineId);
 
-    BaggagePolicyResponse updateBaggagePolicy(UUID id, BaggagePolicyRequest baggagePolicyRequest);
+    BaggagePolicyResponse updateBaggagePolicy(UUID userId, UUID id, BaggagePolicyRequest baggagePolicyRequest);
 
-    void deleteBaggagePolicy(UUID id);
+    void deleteBaggagePolicy(UUID userId, UUID id);
 }

@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -36,9 +37,10 @@ public class CabinClassController {
 
     @PostMapping
     public ResponseEntity<ApiResponse<CabinClassResponse>> createCabinClass(
+            @RequestHeader("X-User-Id") final UUID userId,
             @Valid @RequestBody CabinClassRequest cabinClassRequest) {
         return ResponseEntity.status(HttpStatus.CREATED).body(
-                ApiResponse.success(this.cabinClassService.createCabinClass(cabinClassRequest)));
+                ApiResponse.success(this.cabinClassService.createCabinClass(userId, cabinClassRequest)));
     }
 
     @GetMapping("/{id}")
@@ -73,14 +75,17 @@ public class CabinClassController {
 
     @PutMapping("/{id}")
     public ResponseEntity<ApiResponse<CabinClassResponse>> updateCabinClass(
+            @RequestHeader("X-User-Id") final UUID userId,
             @PathVariable UUID id,
             @Valid @RequestBody CabinClassRequest cabinClassRequest) {
-        return ResponseEntity.ok(ApiResponse.success(this.cabinClassService.updateCabinClass(id, cabinClassRequest)));
+        return ResponseEntity.ok(ApiResponse.success(
+                this.cabinClassService.updateCabinClass(userId, id, cabinClassRequest)));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteCabinClass(@PathVariable UUID id) {
-        this.cabinClassService.deleteCabinClass(id);
+    public ResponseEntity<Void> deleteCabinClass(@RequestHeader("X-User-Id") final UUID userId,
+            @PathVariable UUID id) {
+        this.cabinClassService.deleteCabinClass(userId, id);
         return ResponseEntity.noContent().build();
     }
 

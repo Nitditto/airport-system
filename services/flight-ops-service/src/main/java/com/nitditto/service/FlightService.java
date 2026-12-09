@@ -16,9 +16,9 @@ public interface FlightService {
 
   FlightResponse getFlightById(UUID id);
 
-  FlightResponse updateFlight(UUID id, FlightRequest flightRequest);
+  FlightResponse updateFlight(UUID userId, UUID id, FlightRequest flightRequest);
 
-  FlightResponse changeStatus(UUID id, FlightStatus flightStatus);
+  FlightResponse changeStatus(UUID userId, UUID id, FlightStatus flightStatus);
 
   void deleteFlight(UUID userId, UUID id);
 }
