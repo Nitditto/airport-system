@@ -70,17 +70,21 @@ public class BookingRefundServiceImpl implements BookingRefundService {
   }
 
   @Override
-  public void refundUnfulfillablePayment(final UUID bookingId, final String reason) {
+  public Outcome refundUnfulfillablePayment(final UUID bookingId, final String reason) {
     final PaymentDTO payment = this.findPayment(bookingId);
+    if (payment != null && payment.getPaymentStatus() == PaymentStatus.REFUNDED) {
+      // Lần trước đã hoàn xong nhưng chưa kịp ghi trạng thái huỷ: không hoàn lần hai, vẫn báo khách đã hoàn.
+      return new Outcome(payment.getAmount(), RefundStatus.SUCCESS, "A refund was already issued for this booking");
+    }
     if (payment == null || payment.getPaymentStatus() != PaymentStatus.SUCCESS) {
       log.info("No refund needed for booking {}: payment is {}", bookingId,
           payment == null ? "missing" : payment.getPaymentStatus());
-      return;
+      return Outcome.notApplicable();
     }
     if (payment.getAmount() == null || payment.getAmount() <= 0) {
       log.error("Booking {} has a successful payment {} with no refundable amount; check it manually", bookingId,
           payment.getId());
-      return;
+      return Outcome.notApplicable();
     }
     final RefundResponse refund = this.paymentClient.requestRefund(RefundRequest.builder().bookingId(bookingId)
         .amount(payment.getAmount()).reason(truncate("Booking could not be fulfilled: " + reason, 255))
@@ -92,6 +96,8 @@ public class BookingRefundServiceImpl implements BookingRefundService {
       log.error("Refund for unfulfillable booking {} (payment {}) is {}: it needs manual follow-up", bookingId,
           payment.getId(), refund.getStatus());
     }
+    return new Outcome(payment.getAmount(), refund.getStatus(), "Refunded in full because the booking could not be "
+        + "fulfilled");
   }
 
   private static String truncate(final String text, final int max) {

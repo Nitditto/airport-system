@@ -92,12 +92,8 @@ public class FlightInstanceMapper {
     if (flightInstanceRequest.getArrivalDateTime() != null) {
       existing.setArrivalDateTime(flightInstanceRequest.getArrivalDateTime());
     }
-    if (flightInstanceRequest.getTotalSeats() != null) {
-      existing.setTotalSeats(flightInstanceRequest.getTotalSeats());
-    }
-    if (flightInstanceRequest.getAvailableSeats() != null) {
-      existing.setAvailableSeats(flightInstanceRequest.getAvailableSeats());
-    }
+    // Không nhận totalSeats/availableSeats từ client: tồn kho do máy bay và luồng đặt vé quyết định; cho owner ghi đè
+    // sẽ bán quá chỗ hoặc làm lệch số ghế đã bán.
     if (flightInstanceRequest.getStatus() != null) {
       existing.setStatus(flightInstanceRequest.getStatus());
     }

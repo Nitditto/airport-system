@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -14,6 +15,8 @@ import static org.mockito.Mockito.when;
 
 import com.nitditto.client.AirlineClient;
 import com.nitditto.enums.AirlineStatus;
+import com.nitditto.enums.FlightStatus;
+import com.nitditto.payload.event.FlightInstanceCancelledEvent;
 import com.nitditto.client.LocationClient;
 import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.model.Flight;
@@ -279,5 +282,64 @@ class FlightInstanceServiceImplTest {
     assertThatThrownBy(() -> this.service.deleteFlightInstance(ownerId, foreignId))
         .isInstanceOf(ResourceNotFoundException.class);
     verify(this.flightInstanceRepository, never()).delete(any(FlightInstance.class));
+  }
+
+  private FlightInstance stubOwnedInstance(final UUID ownerId, final FlightInstance existing) {
+    when(this.airlineClient.getAirlineByOwner(ownerId)).thenReturn(
+        ApiResponse.success(AirlineResponse.builder().id(this.airlineId).status(AirlineStatus.ACTIVE).build()));
+    when(this.flightInstanceRepository.findByAirlineIdAndId(this.airlineId, existing.getId()))
+        .thenReturn(Optional.of(existing));
+    when(this.flightInstanceRepository.save(any(FlightInstance.class))).thenAnswer(call -> call.getArgument(0));
+    // Phần dựng response không phải trọng tâm của các test này.
+    lenient().when(this.airlineClient.getAirlinesByIds(any())).thenReturn(ApiResponse.success(Map.of()));
+    lenient().when(this.airlineClient.getAircraftsByIds(any())).thenReturn(ApiResponse.success(Map.of()));
+    lenient().when(this.locationClient.getAirportsByIds(any())).thenReturn(ApiResponse.success(Map.of()));
+    return existing;
+  }
+
+  @Test
+  void updateFlightInstance_ignoresSeatCountsFromClient() {
+    final UUID ownerId = UUID.randomUUID();
+    final FlightInstance existing = this.stubOwnedInstance(ownerId,
+        withId(instance(flight(this.airlineId), UUID.randomUUID(), UUID.randomUUID())));
+    existing.setTotalSeats(180);
+    existing.setAvailableSeats(120);
+    final FlightInstanceRequest request = FlightInstanceRequest.builder().flightId(existing.getFlightId())
+        .totalSeats(999).availableSeats(999).build();
+
+    this.service.updateFlightInstance(ownerId, existing.getId(), request);
+
+    assertThat(existing.getTotalSeats()).isEqualTo(180);
+    assertThat(existing.getAvailableSeats()).isEqualTo(120);
+  }
+
+  @Test
+  void updateFlightInstance_toCancelled_publishesCancelledEvent_evenWhenAlreadyCancelled() {
+    final UUID ownerId = UUID.randomUUID();
+    final FlightInstance existing = this.stubOwnedInstance(ownerId,
+        withId(instance(flight(this.airlineId), UUID.randomUUID(), UUID.randomUUID())));
+    existing.setStatus(FlightStatus.CANCELLED);
+    final FlightInstanceRequest request = FlightInstanceRequest.builder().flightId(existing.getFlightId())
+        .status(FlightStatus.CANCELLED).build();
+
+    this.service.updateFlightInstance(ownerId, existing.getId(), request);
+
+    final ArgumentCaptor<Object> event = ArgumentCaptor.forClass(Object.class);
+    verify(this.eventPublisher).publishEvent(event.capture());
+    assertThat(event.getValue()).isInstanceOfSatisfying(FlightInstanceCancelledEvent.class,
+        e -> assertThat(e.flightInstanceId()).isEqualTo(existing.getId()));
+  }
+
+  @Test
+  void updateFlightInstance_toDelayed_doesNotPublishCancelledEvent() {
+    final UUID ownerId = UUID.randomUUID();
+    final FlightInstance existing = this.stubOwnedInstance(ownerId,
+        withId(instance(flight(this.airlineId), UUID.randomUUID(), UUID.randomUUID())));
+    final FlightInstanceRequest request = FlightInstanceRequest.builder().flightId(existing.getFlightId())
+        .status(FlightStatus.DELAYED).build();
+
+    this.service.updateFlightInstance(ownerId, existing.getId(), request);
+
+    verify(this.eventPublisher, never()).publishEvent(any(Object.class));
   }
 }

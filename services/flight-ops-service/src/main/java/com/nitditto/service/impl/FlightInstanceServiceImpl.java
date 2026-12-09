@@ -2,7 +2,9 @@ package com.nitditto.service.impl;
 
 import com.nitditto.client.AirlineClient;
 import com.nitditto.client.LocationClient;
+import com.nitditto.payload.event.FlightInstanceCancelledEvent;
 import com.nitditto.payload.event.FlightInstanceCreatedEvent;
+import com.nitditto.enums.FlightStatus;
 import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.mapper.FlightInstanceMapper;
 import com.nitditto.model.Flight;
@@ -203,6 +205,11 @@ public class FlightInstanceServiceImpl implements FlightInstanceService {
         final FlightInstance existing = this.findOwnedInstance(userId, id);
         FlightInstanceMapper.updateEntity(flightInstanceRequest, existing);
         final FlightInstance saved = this.flightInstanceRepository.save(existing);
+        // Phát cả khi chuyến đã ở CANCELLED: lưu lại lần nữa là cách chạy lại việc huỷ booking nếu lần trước dở dang.
+        // booking-service xử lý idempotent theo từng booking.
+        if (flightInstanceRequest.getStatus() == FlightStatus.CANCELLED) {
+            this.eventPublisher.publishEvent(FlightInstanceCancelledEvent.of(saved.getId(), saved.getFlightId()));
+        }
         final Flight flight = this.flightRepository.findById(saved.getFlightId()).orElse(null);
         return this.convertToFlightInstanceResponse(saved, flight);
     }

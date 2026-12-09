@@ -51,6 +51,11 @@ booking:
     enabled: ${BOOKING_EXPIRY_SWEEP_ENABLED:true}
     interval-ms: 60000
     batch-size: 50
+  # Job làm tiếp việc huỷ booking + hoàn tiền của chuyến bị hãng huỷ mà lần trước dở dang (FlightCancellationSweeper).
+  flight-cancellation-sweep:
+    enabled: ${BOOKING_FLIGHT_CANCELLATION_SWEEP_ENABLED:true}
+    interval-ms: 60000
+    batch-size: 20
   # Transactional outbox cho event booking.reservation.* (BookingOutboxWriter ghi, BookingOutboxRelay gửi Kafka).
   outbox:
     relay-enabled: ${BOOKING_OUTBOX_RELAY_ENABLED:true}
@@ -72,6 +77,7 @@ kafka:
   topics:
     payment-transaction-succeeded: payment.transaction.succeeded
     payment-transaction-failed: payment.transaction.failed
+    flight-instance-cancelled: flight.instance.cancelled
     booking-reservation-confirmed: booking.reservation.confirmed
     booking-reservation-cancelled: booking.reservation.cancelled
     booking-reservation-expired: booking.reservation.expired

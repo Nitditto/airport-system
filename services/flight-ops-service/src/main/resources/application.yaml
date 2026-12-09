@@ -34,6 +34,7 @@ spring:
 kafka:
   topics:
     flight-instance-created: flight.instance.created
+    flight-instance-cancelled: flight.instance.cancelled
 
 eureka:
   client:
