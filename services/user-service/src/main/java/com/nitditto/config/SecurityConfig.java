@@ -33,7 +33,8 @@ public class SecurityConfig {
             auth -> auth
                 .requestMatchers("/", "/auth/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/users").hasRole("SYSTEM_ADMIN")
-                .requestMatchers(HttpMethod.PATCH, "/api/users/*/status").hasRole("SYSTEM_ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/users/batch-by-ids").hasRole("SYSTEM_ADMIN")
+                .requestMatchers(HttpMethod.PATCH, "/api/users/*/status", "/api/users/*/role").hasRole("SYSTEM_ADMIN")
                 .anyRequest().authenticated()
         )
         .addFilterBefore(new JwtAuthenticationFilter(this.jwtProvider),

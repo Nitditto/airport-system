@@ -1,17 +1,24 @@
 package com.nitditto.service.impl;
 
 import com.nitditto.Mapper.UserMapper;
+import com.nitditto.enums.UserRole;
 import com.nitditto.enums.UserStatus;
 import com.nitditto.exception.BusinessException;
 import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.model.User;
 import com.nitditto.payload.dto.UserDTO;
 import com.nitditto.repository.UserRepository;
+import com.nitditto.repository.spec.UserSpecs;
 import com.nitditto.service.UserService;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,9 +51,34 @@ public class UserServiceImpl implements UserService {
   }
 
   @Override
-  public List<UserDTO> getAllUsers() {
-    final List<User> users = this.userRepository.findAll();
-    return UserMapper.toDTOList(users);
+  public Page<UserDTO> searchUsers(final String q, final UserRole role, final UserStatus status,
+      final Pageable pageable) {
+    return this.userRepository.findAll(
+        Specification.where(UserSpecs.matches(q)).and(UserSpecs.role(role)).and(UserSpecs.status(status)),
+        pageable).map(UserMapper::toDTO);
+  }
+
+  @Override
+  public Map<UUID, UserDTO> getUsersByIds(final List<UUID> ids) {
+    return this.userRepository.findAllById(ids).stream()
+        .collect(Collectors.toMap(User::getId, UserMapper::toDTO));
+  }
+
+  @Override
+  @Transactional
+  public UserDTO updateUserRole(final UUID actorId, final UUID targetId, final UserRole role) {
+    // Người gọi luôn là admin (gateway) khác đích, nên sau khi hạ quyền vẫn còn ít nhất một admin.
+    if (actorId.equals(targetId)) {
+      throw new BusinessException("You cannot change your own role");
+    }
+    final User user = this.userRepository.findById(targetId)
+        .orElseThrow(() -> new ResourceNotFoundException("User", "id", targetId));
+    if (user.getRole() != role) {
+      user.setRole(role);
+      user.setTokenVersion(user.getTokenVersion() + 1);
+      log.info("User role changed: userId={} role={} actorId={}", targetId, role, actorId);
+    }
+    return UserMapper.toDTO(this.userRepository.save(user));
   }
 
   @Override

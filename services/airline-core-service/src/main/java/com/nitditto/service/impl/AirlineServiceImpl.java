@@ -10,6 +10,7 @@ import com.nitditto.payload.response.AirlineDropDownItem;
 import com.nitditto.payload.response.AirlineResponse;
 import com.nitditto.repository.AircraftRepository;
 import com.nitditto.repository.AirlineRepository;
+import com.nitditto.repository.spec.AirlineSpecs;
 import com.nitditto.service.AirlineService;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +20,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -62,8 +64,9 @@ public class AirlineServiceImpl implements AirlineService {
   }
 
   @Override
-  public Page<AirlineResponse> getAllAirlines(final Pageable pageable) {
-    return this.airlineRepository.findAll(pageable).map(AirlineMapper::toResponse);
+  public Page<AirlineResponse> getAllAirlines(final AirlineStatus status, final String q, final Pageable pageable) {
+    return this.airlineRepository.findAll(Specification.where(AirlineSpecs.status(status)).and(AirlineSpecs.matches(q)),
+        pageable).map(AirlineMapper::toResponse);
   }
 
   @Override
