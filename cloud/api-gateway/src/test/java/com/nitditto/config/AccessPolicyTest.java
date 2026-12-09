@@ -53,18 +53,18 @@ class AccessPolicyTest {
       "POST,   /api/fares/batch-by-ids,                      AUTHENTICATED",
       "POST,   /api/airports/Batch-By-Ids/,                  AUTHENTICATED",
       // batch-by-ids ngoài allowlist rơi về luật nhóm của resource đó, không thành đọc tự do
-      "POST,   /api/meals/batch-by-ids,                      OWNER_OR_ADMIN",
+      "POST,   /api/meals/batch-by-ids,                      OWNER",
       "POST,   /api/cities/batch-by-ids,                     ADMIN",
       "POST,   /api/unknown/batch-by-ids,                    DENY",
       "POST,   /api/bookings,                                AUTHENTICATED",
       "GET,    /api/users/profile,                           AUTHENTICATED",
       // dữ liệu của hãng
       "GET,    /api/flights/" + ID + ",                      AUTHENTICATED",
-      "PUT,    /api/flights/" + ID + ",                      OWNER_OR_ADMIN",
-      "POST,   /api/meals,                                   OWNER_OR_ADMIN",
-      "DELETE, /api/aircrafts/" + ID + ",                    OWNER_OR_ADMIN",
-      "POST,   /api/seat-instances/price/price,              OWNER_OR_ADMIN",
-      "POST,   /api/fares/batch-by-ids/extra,                OWNER_OR_ADMIN",
+      "PUT,    /api/flights/" + ID + ",                      OWNER",
+      "POST,   /api/meals,                                   OWNER",
+      "DELETE, /api/aircrafts/" + ID + ",                    OWNER",
+      "POST,   /api/seat-instances/price/price,              OWNER",
+      "POST,   /api/fares/batch-by-ids/extra,                OWNER",
       // không luật nào khớp
       "GET,    /api/unknown,                                 DENY",
       "PUT,    /api/users-extra,                             DENY"
