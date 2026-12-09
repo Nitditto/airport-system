@@ -34,6 +34,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -41,6 +42,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -117,6 +119,15 @@ public class FlightInstanceServiceImpl implements FlightInstanceService {
         this.flightInstanceRepository.saveAll(flightInstances);
         for (final FlightInstance flightInstance : flightInstances) {
             this.publishCreated(flightInstance, flightById.get(flightInstance.getFlightId()));
+        }
+    }
+
+    @Override
+    @Transactional
+    public void syncBookedSeats(final UUID id, final int bookedSeats) {
+        if (this.flightInstanceRepository.syncAvailableSeats(id, bookedSeats) == 0) {
+            // Chuyến đã bị xoá (hoặc event tới trước khi chuyến commit): không có gì để cập nhật.
+            log.warn("Seat inventory changed for unknown flightInstanceId={}", id);
         }
     }
 

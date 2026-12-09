@@ -12,12 +12,16 @@ import jakarta.persistence.Transient;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.UUID;
+import org.hibernate.annotations.DynamicUpdate;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+// Chỉ ghi cột đã đổi: availableSeats do UPDATE nguyên tử từ seat-service cập nhật, lưu entity khi owner sửa chuyến
+// không được ghi đè nó bằng giá trị cũ đã đọc.
+@DynamicUpdate
 @Entity
 @Table(
         name = "flight_instances",

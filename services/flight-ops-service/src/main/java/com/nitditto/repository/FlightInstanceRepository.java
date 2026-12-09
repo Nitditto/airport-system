@@ -8,6 +8,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -51,6 +52,18 @@ public interface FlightInstanceRepository extends JpaRepository<FlightInstance, 
             @Param("now") LocalDateTime now,
             @Param("passengers") int passengers,
             Pageable pageable);
+
+    /**
+     * Đặt availableSeats = totalSeats - bookedSeats ngay trong UPDATE (kẹp về 0), không đọc-sửa-ghi ở Java: không ghi đè
+     * khi owner đang sửa cùng chuyến, và nhận trùng event vẫn ra cùng kết quả.
+     */
+    @Modifying(clearAutomatically = true)
+    @Query("""
+            update FlightInstance fi
+               set fi.availableSeats = case when fi.totalSeats - :bookedSeats < 0 then 0
+                                            else fi.totalSeats - :bookedSeats end
+             where fi.id = :id""")
+    int syncAvailableSeats(@Param("id") UUID id, @Param("bookedSeats") int bookedSeats);
 
     boolean existsByFlightId(UUID flightId);
 
