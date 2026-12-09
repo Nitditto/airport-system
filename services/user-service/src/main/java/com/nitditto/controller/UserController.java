@@ -1,23 +1,31 @@
 package com.nitditto.controller;
 
 import com.nitditto.enums.UserRole;
+import com.nitditto.enums.UserStatus;
 import com.nitditto.payload.dto.UserDTO;
+import com.nitditto.payload.request.UserRoleRequest;
 import com.nitditto.payload.request.UserStatusRequest;
 import com.nitditto.payload.response.ApiResponse;
 import com.nitditto.service.UserService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -49,8 +57,24 @@ public class UserController {
         this.userService.updateUserStatus(actorId, id, request.getStatus())));
   }
 
+  @PatchMapping("/{id}/role")
+  public ResponseEntity<ApiResponse<UserDTO>> updateRole(@PathVariable("id") final UUID id,
+      @RequestHeader("X-User-Id") final UUID actorId, @RequestBody @Valid final UserRoleRequest request) {
+    return ResponseEntity.ok(ApiResponse.success(
+        this.userService.updateUserRole(actorId, id, request.getRole())));
+  }
+
   @GetMapping
-  public ResponseEntity<ApiResponse<List<UserDTO>>> getAllUsers() {
-    return ResponseEntity.ok(ApiResponse.success(this.userService.getAllUsers()));
+  public ResponseEntity<ApiResponse<Page<UserDTO>>> searchUsers(
+      @RequestParam(required = false) final String q,
+      @RequestParam(required = false) final UserRole role,
+      @RequestParam(required = false) final UserStatus status, final Pageable pageable) {
+    return ResponseEntity.ok(ApiResponse.success(this.userService.searchUsers(q, role, status, pageable)));
+  }
+
+  @PostMapping("/batch-by-ids")
+  public ResponseEntity<ApiResponse<Map<UUID, UserDTO>>> getUsersByIds(
+      @RequestBody @Size(max = 200, message = "At most 200 ids per batch request") final List<UUID> ids) {
+    return ResponseEntity.ok(ApiResponse.success(this.userService.getUsersByIds(ids)));
   }
 }

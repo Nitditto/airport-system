@@ -1,9 +1,13 @@
 package com.nitditto.service;
 
+import com.nitditto.enums.UserRole;
 import com.nitditto.enums.UserStatus;
 import com.nitditto.payload.dto.UserDTO;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 public interface UserService {
 
@@ -15,7 +19,12 @@ public interface UserService {
    */
   UserDTO getUserById(UUID id, String requesterEmail, boolean requesterIsAdmin);
 
-  List<UserDTO> getAllUsers();
+  Page<UserDTO> searchUsers(String q, UserRole role, UserStatus status, Pageable pageable);
+
+  Map<UUID, UserDTO> getUsersByIds(List<UUID> ids);
+
+  /** Đổi vai trò (ADMIN). Tăng tokenVersion để mọi refresh token cũ mất hiệu lực; admin không tự đổi role của mình. */
+  UserDTO updateUserRole(UUID actorId, UUID targetId, UserRole role);
 
   /** Khoá/mở khoá tài khoản (ADMIN). Khoá tăng tokenVersion; admin không tự khoá chính mình. */
   UserDTO updateUserStatus(UUID actorId, UUID targetId, UserStatus status);
