@@ -11,6 +11,7 @@ import com.nitditto.config.JwtProvider;
 import com.nitditto.enums.UserRole;
 import com.nitditto.enums.UserStatus;
 import com.nitditto.model.User;
+import com.nitditto.repository.RefreshTokenRepository;
 import com.nitditto.repository.UserRepository;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -56,17 +57,21 @@ class AuthE2ETest {
   @Autowired
   private UserRepository userRepository;
   @Autowired
+  private RefreshTokenRepository refreshTokenRepository;
+  @Autowired
   private PasswordEncoder passwordEncoder;
   @Autowired
   private JwtProvider jwtProvider;
 
   @BeforeEach
   void cleanBefore() {
+    this.refreshTokenRepository.deleteAll();
     this.userRepository.deleteAll();
   }
 
   @AfterEach
   void cleanAfter() {
+    this.refreshTokenRepository.deleteAll();
     this.userRepository.deleteAll();
   }
 
@@ -316,6 +321,84 @@ class AuthE2ETest {
       mockMvc.perform(get("/api/users/{id}", UUID.randomUUID())
               .header("Authorization", "Bearer " + tokenFor(admin)))
           .andExpect(status().isNotFound());
+    }
+  }
+
+  @Nested
+  @DisplayName("refresh token")
+  class RefreshTokens {
+
+    @Test
+    void refresh_rotatesToken_andOldOneIsDead_andReuseRevokesEverySession() throws Exception {
+      saveUser("rot@test.com", UserRole.ROLE_USER, null);
+      final String first = loginRefreshToken("rot@test.com");
+
+      final ResultActions refreshed = postJson("/auth/refresh", refreshBody(first)).andExpect(status().isOk())
+          .andExpect(jsonPath("$.data.jwt").isNotEmpty());
+      final String second = jsonField(refreshed, "$.data.refreshToken");
+      assertThat(second).isNotEqualTo(first);
+
+      // dùng lại token cũ = nghi bị đánh cắp: 401 và token mới cũng bị thu hồi
+      postJson("/auth/refresh", refreshBody(first)).andExpect(status().isUnauthorized());
+      postJson("/auth/refresh", refreshBody(second)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void refresh_storesOnlyAHashOfTheToken() throws Exception {
+      saveUser("hash@test.com", UserRole.ROLE_USER, null);
+      final String raw = loginRefreshToken("hash@test.com");
+
+      assertThat(refreshTokenRepository.findAll()).allSatisfy(t -> assertThat(t.getTokenHash()).isNotEqualTo(raw));
+    }
+
+    @Test
+    void refresh_withUnknownToken_returns401() throws Exception {
+      postJson("/auth/refresh", refreshBody("not-a-real-token")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void refresh_afterAdminLocksUser_returns401() throws Exception {
+      final User user = saveUser("victim@test.com", UserRole.ROLE_USER, null);
+      final String refresh = loginRefreshToken("victim@test.com");
+      final User admin = saveUser("admin@test.com", UserRole.ROLE_SYSTEM_ADMIN, null);
+      mockMvc.perform(patch("/api/users/{id}/status", user.getId())
+          .header("Authorization", "Bearer " + tokenFor(admin)).header("X-User-Id", admin.getId())
+          .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"LOCKED\"}")).andExpect(status().isOk());
+
+      postJson("/auth/refresh", refreshBody(refresh)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void refresh_afterRoleChange_issuesNewRoleInJwt() throws Exception {
+      final User user = saveUser("promo@test.com", UserRole.ROLE_USER, null);
+      final String refresh = loginRefreshToken("promo@test.com");
+      user.setRole(UserRole.ROLE_AIRLINE_OWNER);
+      userRepository.save(user);
+
+      final String jwt = jsonField(postJson("/auth/refresh", refreshBody(refresh)).andExpect(status().isOk()),
+          "$.data.jwt");
+
+      assertThat(jwtProvider.parseClaims(jwt).get("authorities", String.class)).isEqualTo("ROLE_AIRLINE_OWNER");
+    }
+
+    @Test
+    void logout_revokesToken_andIsIdempotent() throws Exception {
+      saveUser("out@test.com", UserRole.ROLE_USER, null);
+      final String refresh = loginRefreshToken("out@test.com");
+
+      postJson("/auth/logout", refreshBody(refresh)).andExpect(status().isNoContent());
+      postJson("/auth/logout", refreshBody(refresh)).andExpect(status().isNoContent());
+      postJson("/auth/logout", refreshBody("unknown")).andExpect(status().isNoContent());
+      postJson("/auth/refresh", refreshBody(refresh)).andExpect(status().isUnauthorized());
+    }
+
+    private String loginRefreshToken(final String email) throws Exception {
+      return jsonField(postJson("/auth/login", loginBody(email, PASSWORD)).andExpect(status().isOk()),
+          "$.data.refreshToken");
+    }
+
+    private String refreshBody(final String token) {
+      return "{\"refreshToken\":\"%s\"}".formatted(token);
     }
   }
 

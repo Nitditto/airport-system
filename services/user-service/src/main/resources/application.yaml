@@ -3,8 +3,9 @@ server:
 
 jwt:
   secret: ${JWT_SECRET}
-  # Thời hạn JWT (phút). Token chưa thu hồi được, nên càng ngắn càng ít rủi ro khi bị lộ. Mặc định 24 giờ như trước.
-  ttl-minutes: ${JWT_TTL_MINUTES:1440}
+  # Access token ngắn: khoá tài khoản / đổi quyền có hiệu lực tối đa sau chừng này phút (refresh kiểm lại).
+  ttl-minutes: ${JWT_TTL_MINUTES:15}
+  refresh-ttl-days: ${JWT_REFRESH_TTL_DAYS:7}
 
 app:
   admin:
