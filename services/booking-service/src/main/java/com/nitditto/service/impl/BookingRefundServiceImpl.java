@@ -19,6 +19,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -32,6 +34,7 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class BookingRefundServiceImpl implements BookingRefundService {
 
+  private static final int PAYMENT_BATCH = 200;
   private static final ZoneId DEFAULT_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
   private final PaymentClient paymentClient;
@@ -71,7 +74,25 @@ public class BookingRefundServiceImpl implements BookingRefundService {
 
   @Override
   public Outcome refundUnfulfillablePayment(final UUID bookingId, final String reason) {
-    final PaymentDTO payment = this.findPayment(bookingId);
+    return this.refundUnfulfillablePayment(bookingId, this.findPayment(bookingId), reason);
+  }
+
+  @Override
+  public Map<UUID, PaymentDTO> findPayments(final Collection<UUID> bookingIds) {
+    final List<UUID> ids = bookingIds.stream().distinct().toList();
+    final Map<UUID, PaymentDTO> payments = new HashMap<>();
+    for (int from = 0; from < ids.size(); from += PAYMENT_BATCH) {
+      final ApiResponse<Map<UUID, PaymentDTO>> response = this.paymentClient
+          .getPaymentsByBookingIds(ids.subList(from, Math.min(from + PAYMENT_BATCH, ids.size())));
+      if (response != null && response.getData() != null) {
+        payments.putAll(response.getData());
+      }
+    }
+    return payments;
+  }
+
+  @Override
+  public Outcome refundUnfulfillablePayment(final UUID bookingId, final PaymentDTO payment, final String reason) {
     if (payment != null && payment.getPaymentStatus() == PaymentStatus.REFUNDED) {
       // Lần trước đã hoàn xong nhưng chưa kịp ghi trạng thái huỷ: không hoàn lần hai, vẫn báo khách đã hoàn.
       return new Outcome(payment.getAmount(), RefundStatus.SUCCESS, "A refund was already issued for this booking");

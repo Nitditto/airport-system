@@ -2,6 +2,9 @@ package com.nitditto.service;
 
 import com.nitditto.enums.RefundStatus;
 import com.nitditto.model.Booking;
+import com.nitditto.payload.dto.PaymentDTO;
+import java.util.Collection;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -34,4 +37,10 @@ public interface BookingRefundService {
    * mỗi payment); payment đã hoàn hoặc không phải SUCCESS thì bỏ qua. Lỗi gọi payment-service nổi lên để người gọi thử lại.
    */
   Outcome refundUnfulfillablePayment(UUID bookingId, String reason);
+
+  /** Như trên nhưng dùng payment đã tải sẵn (từ {@link #findPayments}) để huỷ hàng loạt không phải tra từng booking. */
+  Outcome refundUnfulfillablePayment(UUID bookingId, PaymentDTO payment, String reason);
+
+  /** Tải payment của nhiều booking: chia lô 200 theo giới hạn batch của payment-service. Booking không có payment thì vắng mặt. */
+  Map<UUID, PaymentDTO> findPayments(Collection<UUID> bookingIds);
 }

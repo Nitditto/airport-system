@@ -46,13 +46,15 @@ class FlightCancellationServiceImplTest {
     final Booking booking = Booking.builder().userId(UUID.randomUUID()).bookingStatus(status)
         .seatInstanceIds(List.of(UUID.randomUUID())).build();
     booking.setId(UUID.randomUUID());
-    when(this.bookingRepository.findById(booking.getId())).thenReturn(Optional.of(booking));
     return booking;
   }
 
   private void listOpen(final Booking... bookings) {
+    final List<UUID> ids = java.util.Arrays.stream(bookings).map(Booking::getId).toList();
     when(this.bookingRepository.findIdsByFlightInstanceIdAndStatusIn(eq(this.flightInstanceId), any()))
-        .thenReturn(java.util.Arrays.stream(bookings).map(Booking::getId).toList());
+        .thenReturn(ids);
+    when(this.bookingRepository.findAllById(ids)).thenReturn(List.of(bookings));
+    when(this.refundService.findPayments(any())).thenReturn(java.util.Map.of());
   }
 
   @Test
@@ -62,13 +64,13 @@ class FlightCancellationServiceImplTest {
     listOpen(paid, unpaid);
     final BookingRefundService.Outcome fullRefund = new BookingRefundService.Outcome(1_000_000.0,
         RefundStatus.SUCCESS, "full");
-    when(this.refundService.refundUnfulfillablePayment(eq(paid.getId()), any())).thenReturn(fullRefund);
+    when(this.refundService.refundUnfulfillablePayment(eq(paid.getId()), any(), any())).thenReturn(fullRefund);
 
     assertThat(this.service.process(this.flightInstanceId)).isTrue();
 
     verify(this.cancellationService).markCancelled(paid.getId(), fullRefund);
     verify(this.seatService).freeQuietly(paid.getSeatInstanceIds());
-    verify(this.refundService, never()).refundUnfulfillablePayment(eq(unpaid.getId()), any());
+    verify(this.refundService, never()).refundUnfulfillablePayment(eq(unpaid.getId()), any(), any());
     verify(this.cancellationService).markCancelled(eq(unpaid.getId()), any());
     verify(this.seatService).releaseQuietly(unpaid.getUserId(), unpaid.getSeatInstanceIds());
     verify(this.cancelledRepository).markCompleted(this.flightInstanceId, NOW);
@@ -79,9 +81,9 @@ class FlightCancellationServiceImplTest {
     final Booking broken = booking(BookingStatus.CONFIRMED);
     final Booking fine = booking(BookingStatus.CONFIRMED);
     listOpen(broken, fine);
-    when(this.refundService.refundUnfulfillablePayment(eq(broken.getId()), any()))
+    when(this.refundService.refundUnfulfillablePayment(eq(broken.getId()), any(), any()))
         .thenThrow(mock(FeignException.class));
-    when(this.refundService.refundUnfulfillablePayment(eq(fine.getId()), any()))
+    when(this.refundService.refundUnfulfillablePayment(eq(fine.getId()), any(), any()))
         .thenReturn(BookingRefundService.Outcome.notApplicable());
 
     assertThat(this.service.process(this.flightInstanceId)).isFalse();
@@ -89,6 +91,22 @@ class FlightCancellationServiceImplTest {
     verify(this.cancellationService, never()).markCancelled(eq(broken.getId()), any());
     verify(this.cancellationService).markCancelled(eq(fine.getId()), any());
     verify(this.cancelledRepository, never()).markCompleted(any(), any());
+    // Chuyến lỗi mãi được chạm updatedAt để rơi xuống cuối hàng của job quét.
+    verify(this.cancelledRepository).touch(this.flightInstanceId, NOW);
+  }
+
+  @Test
+  void process_loadsBookingsAndPaymentsInBatches_notPerBooking() {
+    final Booking first = booking(BookingStatus.CONFIRMED);
+    final Booking second = booking(BookingStatus.CONFIRMED);
+    listOpen(first, second);
+    when(this.refundService.refundUnfulfillablePayment(any(), any(), any()))
+        .thenReturn(BookingRefundService.Outcome.notApplicable());
+
+    this.service.process(this.flightInstanceId);
+
+    verify(this.bookingRepository, never()).findById(any());
+    verify(this.refundService, org.mockito.Mockito.times(1)).findPayments(any());
   }
 
   @Test
@@ -98,7 +116,7 @@ class FlightCancellationServiceImplTest {
 
     assertThat(this.service.process(this.flightInstanceId)).isTrue();
 
-    verify(this.refundService, never()).refundUnfulfillablePayment(any(), any());
+    verify(this.refundService, never()).refundUnfulfillablePayment(any(), any(), any());
     verify(this.cancellationService, never()).markCancelled(any(), any());
   }
 
@@ -112,13 +130,14 @@ class FlightCancellationServiceImplTest {
 
     assertThat(done.getCompletedAt()).isNull();
     verify(this.cancelledRepository).save(done);
+    verify(this.cancelledRepository).touch(this.flightInstanceId, NOW);
   }
 
   @Test
-  void retryPending_onlyPicksRecordsOlderThanTheGracePeriod_andCountsFinishedOnes() {
+  void retryPending_onlyPicksRecordsIdleLongerThanTheGracePeriod_andCountsFinishedOnes() {
     final CancelledFlightInstance pending = CancelledFlightInstance.builder().flightInstanceId(this.flightInstanceId)
         .build();
-    when(this.cancelledRepository.findByCompletedAtIsNullAndCreatedAtBeforeOrderByCreatedAt(
+    when(this.cancelledRepository.findByCompletedAtIsNullAndUpdatedAtBeforeOrderByUpdatedAt(
         eq(NOW.minusSeconds(120)), any())).thenReturn(List.of(pending));
     listOpen();
 

@@ -18,9 +18,15 @@ public interface CancelledFlightInstanceRepository extends JpaRepository<Cancell
 
   Optional<CancelledFlightInstance> findByFlightInstanceId(UUID flightInstanceId);
 
-  // Chỉ lấy bản ghi đủ cũ: bản ghi vừa tạo đang được consumer xử lý, job quét không giẫm lên.
-  List<CancelledFlightInstance> findByCompletedAtIsNullAndCreatedAtBeforeOrderByCreatedAt(Instant cutoff,
+  // Theo updatedAt (không phải createdAt): bản ghi vừa tạo/mở lại/vừa thất bại đã được chạm nên job quét không giẫm lên
+  // consumer, và bản ghi lỗi mãi xuống cuối hàng thay vì chặn các chuyến mới.
+  List<CancelledFlightInstance> findByCompletedAtIsNullAndUpdatedAtBeforeOrderByUpdatedAt(Instant cutoff,
       Pageable pageable);
+
+  @Modifying
+  @Transactional
+  @Query("update CancelledFlightInstance c set c.updatedAt = :now where c.flightInstanceId = :flightInstanceId")
+  int touch(@Param("flightInstanceId") UUID flightInstanceId, @Param("now") Instant now);
 
   @Modifying
   @Transactional
