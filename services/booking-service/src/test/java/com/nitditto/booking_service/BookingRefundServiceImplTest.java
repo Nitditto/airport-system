@@ -205,8 +205,11 @@ class BookingRefundServiceImplTest {
     this.givenPayment(PaymentStatus.SUCCESS);
     when(this.paymentClient.requestRefund(any())).thenReturn(ApiResponse.success(this.refund(RefundStatus.SUCCESS)));
 
-    this.service.refundUnfulfillablePayment(this.booking.getId(), "booking expired");
+    final BookingRefundService.Outcome outcome = this.service.refundUnfulfillablePayment(this.booking.getId(),
+        "booking expired");
 
+    assertThat(outcome.amount()).isEqualTo(PAID);
+    assertThat(outcome.status()).isEqualTo(RefundStatus.SUCCESS);
     final ArgumentCaptor<RefundRequest> sent = ArgumentCaptor.forClass(RefundRequest.class);
     verify(this.paymentClient).requestRefund(sent.capture());
     assertThat(sent.getValue().getBookingId()).isEqualTo(this.booking.getId());
@@ -224,6 +227,16 @@ class BookingRefundServiceImplTest {
       this.givenPayment(status);
       this.service.refundUnfulfillablePayment(this.booking.getId(), "x");
     }
+    verify(this.paymentClient, never()).requestRefund(any());
+  }
+
+  @Test
+  void unfulfillablePayment_alreadyRefunded_reportsTheEarlierRefund_withoutRefundingTwice() {
+    this.givenPayment(PaymentStatus.REFUNDED);
+
+    final BookingRefundService.Outcome outcome = this.service.refundUnfulfillablePayment(this.booking.getId(), "x");
+
+    assertThat(outcome.status()).isEqualTo(RefundStatus.SUCCESS);
     verify(this.paymentClient, never()).requestRefund(any());
   }
 
