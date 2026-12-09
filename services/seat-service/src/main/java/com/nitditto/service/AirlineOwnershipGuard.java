@@ -1,7 +1,6 @@
 package com.nitditto.service;
 
 import com.nitditto.client.AirlineClient;
-import com.nitditto.enums.AirlineStatus;
 import com.nitditto.exception.ForbiddenException;
 import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.payload.response.AirlineResponse;
@@ -25,9 +24,8 @@ public class AirlineOwnershipGuard {
         if (airline == null) {
             throw new ResourceNotFoundException("Airline", "ownerId", ownerId);
         }
-        // INACTIVE vẫn được ghi: hãng chờ duyệt cần dựng dữ liệu trước.
-        if (airline.getStatus() == AirlineStatus.BANNED) {
-            throw new ForbiddenException("Airline is banned and can no longer be modified");
+        if (airline.getStatus() == null || !airline.getStatus().canWrite()) {
+            throw new ForbiddenException("Airline is " + airline.getStatus() + " and cannot be modified");
         }
         return airline.getId();
     }

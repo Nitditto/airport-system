@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.nitditto.client.AirlineClient;
+import com.nitditto.enums.AirlineStatus;
 import com.nitditto.client.FlightClient;
 import com.nitditto.client.SeatClient;
 import com.nitditto.exception.ResourceNotFoundException;
@@ -56,7 +57,7 @@ class AncillaryOwnershipTest {
     this.mealService = new MealServiceImpl(this.mealRepository, this.airlineClient, guard);
     this.flightMealService = new FlightMealServiceImpl(this.flightMealRepository, this.mealRepository, guard);
     when(this.airlineClient.getAirlineByOwner(this.ownerId)).thenReturn(
-        ApiResponse.success(AirlineResponse.builder().id(this.ownAirlineId).build()));
+        ApiResponse.success(AirlineResponse.builder().id(this.ownAirlineId).status(AirlineStatus.ACTIVE).build()));
   }
 
   @Test

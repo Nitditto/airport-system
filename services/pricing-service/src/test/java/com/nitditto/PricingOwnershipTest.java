@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.nitditto.client.AirlineClient;
+import com.nitditto.enums.AirlineStatus;
 import com.nitditto.client.FlightClient;
 import com.nitditto.client.SeatClient;
 import com.nitditto.exception.ResourceNotFoundException;
@@ -61,7 +62,7 @@ class PricingOwnershipTest {
     this.fareService = new FareServiceImpl(this.fareRepository, this.fareRuleRepository,
         this.baggagePolicyRepository, guard);
     when(this.airlineClient.getAirlineByOwner(this.ownerId)).thenReturn(
-        ApiResponse.success(AirlineResponse.builder().id(this.ownAirlineId).build()));
+        ApiResponse.success(AirlineResponse.builder().id(this.ownAirlineId).status(AirlineStatus.ACTIVE).build()));
     lenient().when(this.flightClient.getFlightById(this.foreignFlightId)).thenReturn(ApiResponse.success(
         FlightResponse.builder().id(this.foreignFlightId)
             .airline(AirlineResponse.builder().id(UUID.randomUUID()).build()).build()));

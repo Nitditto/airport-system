@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.nitditto.client.AirlineClient;
+import com.nitditto.enums.AirlineStatus;
 import com.nitditto.client.LocationClient;
 import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.model.Flight;
@@ -179,7 +180,7 @@ class FlightInstanceServiceImplTest {
         withId(instance(flight, departureId, arrivalId)), withId(instance(flight, departureId, arrivalId)),
         withId(instance(flight, departureId, arrivalId)));
     when(this.airlineClient.getAirlineByOwner(ownerId)).thenReturn(
-        ApiResponse.success(AirlineResponse.builder().id(this.airlineId).build()));
+        ApiResponse.success(AirlineResponse.builder().id(this.airlineId).status(AirlineStatus.ACTIVE).build()));
     when(this.flightInstanceRepository.findByAirlineId(any(), any(), any(), any(), any(), any(), any()))
         .thenReturn(new PageImpl<>(instances));
     when(this.flightRepository.findAllById(any())).thenReturn(List.of(flight));
@@ -271,7 +272,7 @@ class FlightInstanceServiceImplTest {
     final UUID ownerId = UUID.randomUUID();
     final UUID foreignId = UUID.randomUUID();
     when(this.airlineClient.getAirlineByOwner(ownerId)).thenReturn(
-        ApiResponse.success(AirlineResponse.builder().id(this.airlineId).build()));
+        ApiResponse.success(AirlineResponse.builder().id(this.airlineId).status(AirlineStatus.ACTIVE).build()));
     when(this.flightInstanceRepository.findByAirlineIdAndId(this.airlineId, foreignId))
         .thenReturn(Optional.empty());
 
