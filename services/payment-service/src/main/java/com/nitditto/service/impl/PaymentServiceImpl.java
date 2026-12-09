@@ -87,7 +87,7 @@ public class PaymentServiceImpl implements PaymentService {
                         .enabled(this.vnPayService.isConfigured()).build());
     }
 
-    // KHÔNG chạy trong transaction DB (CLAUDE.md §8.5, §8.6): có gọi user-service và cổng thanh toán. Các bước ghi DB là
+    // KHÔNG chạy trong transaction DB (repository-transactions.md, feign-client.md): có gọi user-service và cổng thanh toán. Các bước ghi DB là
     // những transaction ngắn riêng ở PaymentRecordService, commit trước khi gọi mạng.
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -202,7 +202,7 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     /**
-     * KHÔNG bọc cả method trong transaction (CLAUDE.md §8.5): nhánh Razorpay phải gọi API Razorpay, nếu giữ DB connection
+     * KHÔNG bọc cả method trong transaction (repository-transactions.md): nhánh Razorpay phải gọi API Razorpay, nếu giữ DB connection
      * suốt lời gọi đó thì Razorpay chậm sẽ làm cạn pool. Gọi mạng trước, rồi ghi DB trong một transaction ngắn
      * (event PaymentSucceeded/Failed vẫn phát trong transaction đó nên listener AFTER_COMMIT chạy như cũ).
      */

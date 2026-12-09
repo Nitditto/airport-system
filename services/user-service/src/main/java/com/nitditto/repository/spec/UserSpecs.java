@@ -3,6 +3,7 @@ package com.nitditto.repository.spec;
 import com.nitditto.enums.UserRole;
 import com.nitditto.enums.UserStatus;
 import com.nitditto.model.User;
+import java.util.Locale;
 import org.springframework.data.jpa.domain.Specification;
 
 public final class UserSpecs {
@@ -23,7 +24,7 @@ public final class UserSpecs {
     if (q == null || q.isBlank()) {
       return (root, query, cb) -> null;
     }
-    final String pattern = "%" + q.trim().toLowerCase().replace("!", "!!").replace("%", "!%").replace("_", "!_")
+    final String pattern = "%" + q.trim().toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_")
         + "%";
     return (root, query, cb) -> cb.or(
         cb.like(cb.lower(root.get("fullName")), pattern, '!'),
