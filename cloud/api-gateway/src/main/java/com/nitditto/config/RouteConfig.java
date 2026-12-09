@@ -30,9 +30,12 @@ public class RouteConfig {
     private static final String USER_ID_HEADER = "X-User-Id";
     private static final String USER_EMAIL_HEADER = "X-User-Email";
     private static final String USER_ROLES_HEADER = "X-User-Roles";
+    private static final String OWNER_ROLE = UserRole.ROLE_AIRLINE_OWNER.name();
+    private static final String ADMIN_ROLE = UserRole.ROLE_SYSTEM_ADMIN.name();
 
 
     private final JwtUtil jwtUtil;
+    private final ActingAdmin actingAdmin;
 
     private static final String FORWARDED_FOR = "X-Forwarded-For";
 
@@ -40,10 +43,11 @@ public class RouteConfig {
     // client tự gửi (chống giả IP). true: gateway đứng sau reverse proxy tin cậy (nginx...) đã ghi X-Forwarded-For; lấy địa chỉ đầu.
     private final boolean trustForwardedFor;
 
-    public RouteConfig(final JwtUtil jwtUtil,
+    public RouteConfig(final JwtUtil jwtUtil, final ActingAdmin actingAdmin,
             @org.springframework.beans.factory.annotation.Value("${gateway.client-ip.trust-forwarded-for:false}")
             final boolean trustForwardedFor) {
         this.jwtUtil = jwtUtil;
+        this.actingAdmin = actingAdmin;
         this.trustForwardedFor = trustForwardedFor;
     }
 
@@ -131,7 +135,29 @@ public class RouteConfig {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "access denied");
         }
         final Set<UserRole> roles = access.get().roles();
-        return roles.isEmpty() ? authenticated : this.requireAnyRole(authenticated, roles);
+        if (roles.isEmpty()) {
+            return authenticated;
+        }
+        final ServerRequest permitted = this.requireAnyRole(authenticated, roles);
+        return access.get() == AccessPolicy.Access.OWNER_OR_ACTING_ADMIN ? this.actAsOwnerIfAdmin(request, permitted)
+                : permitted;
+    }
+
+    /** Admin (không phải chủ hãng) sửa/xoá hộ: đổi danh tính chuyển tiếp thành chủ hãng đích, giữ admin ở header riêng. */
+    private ServerRequest actAsOwnerIfAdmin(final ServerRequest original, final ServerRequest authenticated) {
+        final Set<String> roles = Set.copyOf(Arrays.stream(authenticated.headers().firstHeader(USER_ROLES_HEADER)
+                .split(",")).map(String::trim).toList());
+        if (!roles.contains(ADMIN_ROLE) || roles.contains(OWNER_ROLE)) {
+            return authenticated;
+        }
+        final UUID adminId = UUID.fromString(authenticated.headers().firstHeader(USER_ID_HEADER));
+        final UUID ownerId = this.actingAdmin.resolveOwner(adminId,
+                original.headers().firstHeader(ActingAdmin.AIRLINE_HEADER), original.method().name(), original.path());
+        return ServerRequest.from(authenticated).headers(headers -> {
+            headers.set(USER_ID_HEADER, ownerId.toString());
+            headers.set(USER_ROLES_HEADER, OWNER_ROLE);
+            headers.set(ActingAdmin.ADMIN_HEADER, adminId.toString());
+        }).build();
     }
 
     private ServerRequest jwtAuthFilter(final ServerRequest request) {
@@ -154,6 +180,9 @@ public class RouteConfig {
                     headers.set(USER_ID_HEADER, String.valueOf(userId));
                     headers.set(USER_EMAIL_HEADER, email);
                     headers.set(USER_ROLES_HEADER, authorities);
+                    // chỉ gateway được đặt X-Acting-Admin-Id (actAsOwnerIfAdmin); header client tự gửi không đi tiếp
+                    headers.remove(ActingAdmin.ADMIN_HEADER);
+                    headers.remove(ActingAdmin.AIRLINE_HEADER);
                 }).build();
     }
 
@@ -192,6 +221,8 @@ public class RouteConfig {
                     headers.remove(USER_ID_HEADER);
                     headers.remove(USER_EMAIL_HEADER);
                     headers.remove(USER_ROLES_HEADER);
+                    headers.remove(ActingAdmin.ADMIN_HEADER);
+                    headers.remove(ActingAdmin.AIRLINE_HEADER);
                 }).build();
     }
 

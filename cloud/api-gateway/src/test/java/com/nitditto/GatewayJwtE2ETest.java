@@ -53,6 +53,13 @@ class GatewayJwtE2ETest {
   private static final String ROLE_USER = "ROLE_USER";
   private static final String ROLE_OWNER = "ROLE_AIRLINE_OWNER";
 
+  // airline-core giả: GET /api/airlines/{id} trả chủ hãng cố định; hai id đặc biệt để thử 404 và lỗi tra cứu.
+  private static final UUID ACTING_AIRLINE = UUID.fromString("00000000-0000-0000-0000-00000000a111");
+  private static final UUID ACTING_OWNER = UUID.fromString("00000000-0000-0000-0000-00000000b222");
+  private static final UUID MISSING_AIRLINE = UUID.fromString("00000000-0000-0000-0000-00000000a404");
+  private static final UUID BROKEN_AIRLINE = UUID.fromString("00000000-0000-0000-0000-00000000a500");
+  private static final String SPOOFED = "00000000-0000-0000-0000-0000000000aa";
+
   private static final List<StubRequest> RECEIVED = new CopyOnWriteArrayList<>();
   private static final HttpServer DOWNSTREAM = startDownstream();
 
@@ -393,15 +400,70 @@ class GatewayJwtE2ETest {
     }
 
     @Test
-    void admin_canUpdateCities_butNotWriteAirlineData() throws Exception {
+    void admin_canUpdateCities_butCannotCreateAirlineData() throws Exception {
       final String token = token(UUID.randomUUID(), ROLE_ADMIN, SECRET, 60_000);
 
       assertThat(send("PUT", "/api/cities/" + UUID.randomUUID(), token, Map.of(), "{}").statusCode())
           .isEqualTo(200);
-      // Dữ liệu hãng chỉ chủ hãng ghi được (admin không có hãng để các service đối chiếu sở hữu).
-      assertThat(send("DELETE", "/api/aircrafts/" + UUID.randomUUID(), token, Map.of(), null).statusCode())
-          .isEqualTo(403);
+      // Tạo mới dữ liệu hãng chỉ chủ hãng làm được, kể cả khi admin khai hãng đích.
+      assertThat(send("POST", "/api/meals", token, Map.of("X-Acting-Airline-Id", ACTING_AIRLINE.toString()), "{}")
+          .statusCode()).isEqualTo(403);
       assertThat(RECEIVED).hasSize(1);
+    }
+
+    @Test
+    void admin_deletesAirlineData_asTheOwnerOfTheNamedAirline_andAdminIsKeptForAudit() throws Exception {
+      final UUID adminId = UUID.randomUUID();
+      final String token = token(adminId, ROLE_ADMIN, SECRET, 60_000);
+
+      final HttpResponse<String> response = send("DELETE", "/api/aircrafts/" + UUID.randomUUID(), token,
+          Map.of("X-Acting-Airline-Id", ACTING_AIRLINE.toString(), "X-User-Id", SPOOFED), null);
+
+      assertThat(response.statusCode()).isEqualTo(200);
+      final StubRequest forwarded = RECEIVED.get(RECEIVED.size() - 1);
+      assertThat(forwarded.method()).isEqualTo("DELETE");
+      assertThat(forwarded.headers("X-User-Id")).containsExactly(ACTING_OWNER.toString());
+      assertThat(forwarded.headers("X-User-Roles")).containsExactly(ROLE_OWNER);
+      assertThat(forwarded.headers("X-Acting-Admin-Id")).containsExactly(adminId.toString());
+      assertThat(forwarded.headers("X-Acting-Airline-Id")).isEmpty();
+    }
+
+    @Test
+    void admin_withoutNamingAnAirline_isRejectedBeforeReachingTheService() throws Exception {
+      final String token = token(UUID.randomUUID(), ROLE_ADMIN, SECRET, 60_000);
+
+      assertThat(send("PUT", "/api/flights/" + UUID.randomUUID(), token, Map.of(), "{}").statusCode())
+          .isEqualTo(400);
+      assertThat(send("PUT", "/api/flights/" + UUID.randomUUID(), token,
+          Map.of("X-Acting-Airline-Id", "not-a-uuid"), "{}").statusCode()).isEqualTo(400);
+      assertThat(RECEIVED).isEmpty();
+    }
+
+    @Test
+    void admin_actingOnUnknownAirline_gets404_andLookupFailureFailsClosed() throws Exception {
+      final String token = token(UUID.randomUUID(), ROLE_ADMIN, SECRET, 60_000);
+
+      assertThat(send("PUT", "/api/flights/" + UUID.randomUUID(), token,
+          Map.of("X-Acting-Airline-Id", MISSING_AIRLINE.toString()), "{}").statusCode()).isEqualTo(404);
+      assertThat(send("PUT", "/api/flights/" + UUID.randomUUID(), token,
+          Map.of("X-Acting-Airline-Id", BROKEN_AIRLINE.toString()), "{}").statusCode()).isEqualTo(503);
+      // chỉ có hai lời gọi tra cứu, không request ghi nào tới service
+      assertThat(RECEIVED).allMatch(request -> request.method().equals("GET"));
+    }
+
+    @Test
+    void owner_cannotUseTheActingHeaders() throws Exception {
+      final UUID ownerId = UUID.randomUUID();
+      final String token = token(ownerId, ROLE_OWNER, SECRET, 60_000);
+
+      send("PUT", "/api/flights/" + UUID.randomUUID(), token,
+          Map.of("X-Acting-Airline-Id", ACTING_AIRLINE.toString(), "X-Acting-Admin-Id", SPOOFED), "{}");
+
+      assertThat(RECEIVED).hasSize(1);
+      final StubRequest forwarded = RECEIVED.get(0);
+      assertThat(forwarded.headers("X-User-Id")).containsExactly(ownerId.toString());
+      assertThat(forwarded.headers("X-Acting-Airline-Id")).isEmpty();
+      assertThat(forwarded.headers("X-Acting-Admin-Id")).isEmpty();
     }
 
     @Test
@@ -744,9 +806,22 @@ class GatewayJwtE2ETest {
     RECEIVED.add(new StubRequest(exchange.getRequestMethod(), exchange.getRequestURI().getPath(), headers));
     exchange.getRequestBody().readAllBytes();
 
-    final byte[] body = "{\"success\":true}".getBytes(StandardCharsets.UTF_8);
+    int status = 200;
+    String json = "{\"success\":true}";
+    final String path = exchange.getRequestURI().getPath();
+    if ("GET".equals(exchange.getRequestMethod()) && path.startsWith("/api/airlines/")) {
+      final String id = path.substring("/api/airlines/".length());
+      if (id.equals(ACTING_AIRLINE.toString())) {
+        json = "{\"success\":true,\"data\":{\"id\":\"" + id + "\",\"ownerId\":\"" + ACTING_OWNER + "\"}}";
+      } else if (id.equals(MISSING_AIRLINE.toString())) {
+        status = 404;
+      } else if (id.equals(BROKEN_AIRLINE.toString())) {
+        status = 500;
+      }
+    }
+    final byte[] body = json.getBytes(StandardCharsets.UTF_8);
     exchange.getResponseHeaders().add("Content-Type", "application/json");
-    exchange.sendResponseHeaders(200, body.length);
+    exchange.sendResponseHeaders(status, body.length);
     exchange.getResponseBody().write(body);
     exchange.close();
   }
