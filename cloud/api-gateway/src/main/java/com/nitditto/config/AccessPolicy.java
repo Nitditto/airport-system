@@ -21,6 +21,8 @@ final class AccessPolicy {
         AUTHENTICATED(),
         OWNER(UserRole.ROLE_AIRLINE_OWNER),
         OWNER_OR_ADMIN(UserRole.ROLE_AIRLINE_OWNER, UserRole.ROLE_SYSTEM_ADMIN),
+        /** Admin phải khai {@code X-Acting-Airline-Id}; gateway đóng vai chủ hãng đó (xem {@link ActingAdmin}). */
+        OWNER_OR_ACTING_ADMIN(UserRole.ROLE_AIRLINE_OWNER, UserRole.ROLE_SYSTEM_ADMIN),
         ADMIN(UserRole.ROLE_SYSTEM_ADMIN);
 
         private final Set<UserRole> roles;
@@ -45,13 +47,13 @@ final class AccessPolicy {
     private static final Set<HttpMethod> GET = Set.of(HttpMethod.GET);
     private static final Set<HttpMethod> POST = Set.of(HttpMethod.POST);
     private static final Set<HttpMethod> PATCH = Set.of(HttpMethod.PATCH);
+    private static final Set<HttpMethod> EDIT = Set.of(HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE);
     private static final Set<HttpMethod> READ = Set.of(HttpMethod.GET, HttpMethod.HEAD, HttpMethod.OPTIONS);
     private static final Set<HttpMethod> WRITE =
             Set.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE);
 
-    // Dữ liệu cấu hình của hãng: đọc cần đăng nhập, ghi chỉ OWNER. Mọi service xác định hãng từ X-User-Id của chủ hãng nên
-// admin không có hãng để ghi: chặn ở đây (403 rõ ràng) thay vì để service từ chối bằng 404. Cho admin ghi hộ là việc
-// riêng (cần nhật ký kiểm toán và cách khai báo hãng đích).
+    // Dữ liệu cấu hình của hãng: đọc cần đăng nhập, tạo mới chỉ OWNER, sửa/xoá OWNER hoặc admin đóng vai chủ hãng
+// (ActingAdmin): mọi service xác định hãng từ X-User-Id của chủ hãng nên gateway đổi X-User-Id sang chủ hãng đích.
     private static final String AIRLINE_DATA = "/api/(airlines|aircrafts|cabin-classes|seat-maps|seats|seat-instances"
             + "|flight-instance-cabins|flights|flight-instances|flight-schedules|fares|fare-rules|baggage-policies"
             + "|meals|ancillaries|insurance-coverages|flight-meals|flight-cabin-ancillaries)(/.*)?";
@@ -101,6 +103,8 @@ final class AccessPolicy {
             rule(ANY, "/api/(users|bookings|payments)(/.*)?", Access.AUTHENTICATED),
             rule(READ, "/api/(cities|airports)(/.*)?", Access.AUTHENTICATED),
             rule(READ, AIRLINE_DATA, Access.AUTHENTICATED),
+            // Admin chỉ sửa/xoá hộ hãng (khai hãng đích); tạo mới vẫn chỉ chủ hãng.
+            rule(EDIT, AIRLINE_DATA, Access.OWNER_OR_ACTING_ADMIN),
             rule(WRITE, AIRLINE_DATA, Access.OWNER));
 
     private AccessPolicy() {

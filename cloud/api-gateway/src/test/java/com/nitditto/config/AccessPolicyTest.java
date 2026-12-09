@@ -60,9 +60,10 @@ class AccessPolicyTest {
       "GET,    /api/users/profile,                           AUTHENTICATED",
       // dữ liệu của hãng
       "GET,    /api/flights/" + ID + ",                      AUTHENTICATED",
-      "PUT,    /api/flights/" + ID + ",                      OWNER",
+      "PUT,    /api/flights/" + ID + ",                      OWNER_OR_ACTING_ADMIN",
       "POST,   /api/meals,                                   OWNER",
-      "DELETE, /api/aircrafts/" + ID + ",                    OWNER",
+      "PATCH,  /api/fares/" + ID + ",                       OWNER_OR_ACTING_ADMIN",
+      "DELETE, /api/aircrafts/" + ID + ",                    OWNER_OR_ACTING_ADMIN",
       "POST,   /api/seat-instances/price/price,              OWNER",
       "POST,   /api/fares/batch-by-ids/extra,                OWNER",
       // không luật nào khớp
