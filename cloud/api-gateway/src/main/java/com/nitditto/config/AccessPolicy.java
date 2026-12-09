@@ -86,7 +86,6 @@ final class AccessPolicy {
 
             // --- Quản trị.
             rule(GET, "/api/airlines", Access.ADMIN),
-            // Hãng của chính owner đang đăng nhập: khách thường không có hãng, không cần gọi.
             rule(GET, "/api/airlines/admin", Access.OWNER_OR_ADMIN),
             rule(ANY, "/api/airlines/[^/]+/(approve|suspend|ban)", Access.ADMIN),
             // Cabin của chuyến do seat-service tự sinh từ Kafka, không lưu hãng sở hữu.
