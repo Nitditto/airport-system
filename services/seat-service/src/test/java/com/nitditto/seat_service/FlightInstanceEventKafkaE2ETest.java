@@ -48,7 +48,7 @@ class FlightInstanceEventKafkaE2ETest {
   private static final Duration TIMEOUT = Duration.ofSeconds(20);
 
   @Autowired
-  private KafkaTemplate<Object, Object> kafkaTemplate;
+  private KafkaTemplate<String, Object> kafkaTemplate;
   @Autowired
   private CabinClassRepository cabinClassRepository;
   @Autowired

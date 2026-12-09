@@ -299,6 +299,17 @@ class FlightInstanceServiceImplTest {
   }
 
   @Test
+  void syncBookedSeats_delegatesToAtomicUpdate_andToleratesUnknownInstance() {
+    final UUID id = UUID.randomUUID();
+    when(this.flightInstanceRepository.syncAvailableSeats(id, 12)).thenReturn(0);
+
+    this.service.syncBookedSeats(id, 12);
+
+    verify(this.flightInstanceRepository).syncAvailableSeats(id, 12);
+    verify(this.flightInstanceRepository, never()).save(any());
+  }
+
+  @Test
   void updateFlightInstance_ignoresSeatCountsFromClient() {
     final UUID ownerId = UUID.randomUUID();
     final FlightInstance existing = this.stubOwnedInstance(ownerId,

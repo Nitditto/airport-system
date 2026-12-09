@@ -21,11 +21,13 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.springframework.context.ApplicationEventPublisher;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
@@ -37,6 +39,8 @@ class SeatHoldServiceImplTest {
   private SeatInstanceRepository seatRepository;
   @Mock
   private FlightInstanceCabinRepository cabinRepository;
+  @Mock
+  private ApplicationEventPublisher eventPublisher;
 
   private SeatHoldServiceImpl service;
 
@@ -48,7 +52,7 @@ class SeatHoldServiceImplTest {
   @BeforeEach
   void setUp() {
     this.service = new SeatHoldServiceImpl(this.seatRepository, this.cabinRepository,
-        Clock.fixed(NOW, ZoneOffset.UTC), 15);
+        this.eventPublisher, Clock.fixed(NOW, ZoneOffset.UTC), 15);
   }
 
   @Test
@@ -201,6 +205,8 @@ class SeatHoldServiceImplTest {
     // Một câu UPDATE nguyên tử cho cả cabin, không đọc-sửa-ghi entity.
     verify(this.cabinRepository).adjustBookedSeats(this.cabinId, 2, NOW);
     verify(this.cabinRepository, never()).saveAll(any());
+    // flight-ops-service cần biết số ghế đã bán đổi để cập nhật availableSeats.
+    verify(this.eventPublisher).publishEvent(new com.nitditto.event.SeatInventoryChanged(Set.of(this.flightInstanceId)));
   }
 
   @Test
@@ -232,6 +238,7 @@ class SeatHoldServiceImplTest {
     assertThat(seat.isAvailable()).isTrue();
     // Chỉ ghế từng BOOKED mới trừ bộ đếm.
     verify(this.cabinRepository).adjustBookedSeats(this.cabinId, -1, NOW);
+    verify(this.eventPublisher).publishEvent(new com.nitditto.event.SeatInventoryChanged(Set.of(this.flightInstanceId)));
   }
 
   @Test
@@ -242,6 +249,7 @@ class SeatHoldServiceImplTest {
     this.service.free(List.of(seat.getId()));
 
     verify(this.cabinRepository, never()).adjustBookedSeats(any(), org.mockito.ArgumentMatchers.anyInt(), any());
+    verify(this.eventPublisher, never()).publishEvent(any(Object.class));
   }
 
   private com.nitditto.model.FlightInstanceCabin cabinOfClass(final UUID cabinClassId) {

@@ -10,6 +10,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -26,6 +28,15 @@ public interface FlightInstanceCabinRepository extends JpaRepository<FlightInsta
                    c.updatedAt = :now
              where c.id = :id""")
     int adjustBookedSeats(@Param("id") UUID id, @Param("delta") int delta, @Param("now") Instant now);
+
+    /** Tổng ghế đã bán theo chuyến, một câu group by cho cả lô (không truy vấn từng chuyến). */
+    @Query("""
+            select new com.nitditto.repository.FlightInstanceBookedSeats(c.flightInstanceId, sum(c.bookedSeats))
+              from FlightInstanceCabin c
+             where c.flightInstanceId in :flightInstanceIds
+             group by c.flightInstanceId""")
+    List<FlightInstanceBookedSeats> sumBookedSeatsByFlightInstanceIds(
+            @Param("flightInstanceIds") Collection<UUID> flightInstanceIds);
 
     Page<FlightInstanceCabin> findByFlightInstanceId(UUID flightInstanceId, Pageable pageable);
 

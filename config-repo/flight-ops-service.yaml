@@ -3,3 +3,4 @@ kafka:
   topics:
     flight-instance-created: flight.instance.created
     flight-instance-cancelled: flight.instance.cancelled
+    seat-inventory-changed: seat.inventory.changed

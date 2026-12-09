@@ -1,6 +1,7 @@
 package com.nitditto.service.impl;
 
 import com.nitditto.enums.SeatAvailabilityStatus;
+import com.nitditto.event.SeatInventoryChanged;
 import com.nitditto.exception.BusinessException;
 import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.model.FlightInstanceCabin;
@@ -23,6 +24,7 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,14 +38,17 @@ public class SeatHoldServiceImpl implements SeatHoldService {
 
   private final SeatInstanceRepository seatInstanceRepository;
   private final FlightInstanceCabinRepository flightInstanceCabinRepository;
+  private final ApplicationEventPublisher eventPublisher;
   private final Clock clock;
   private final Duration holdTtl;
 
   public SeatHoldServiceImpl(final SeatInstanceRepository seatInstanceRepository,
-      final FlightInstanceCabinRepository flightInstanceCabinRepository, final Clock clock,
+      final FlightInstanceCabinRepository flightInstanceCabinRepository, final ApplicationEventPublisher eventPublisher,
+      final Clock clock,
       @Value("${seat.hold.ttl-minutes:15}") final long ttlMinutes) {
     this.seatInstanceRepository = seatInstanceRepository;
     this.flightInstanceCabinRepository = flightInstanceCabinRepository;
+    this.eventPublisher = eventPublisher;
     this.clock = clock;
     this.holdTtl = Duration.ofMinutes(ttlMinutes);
   }
@@ -172,5 +177,8 @@ public class SeatHoldServiceImpl implements SeatHoldService {
     final Instant now = this.clock.instant();
     countByCabin.forEach((cabinId, count) ->
         this.flightInstanceCabinRepository.adjustBookedSeats(cabinId, delta * count.intValue(), now));
+    // flight-ops-service giữ availableSeats để tìm chuyến: báo sau commit (SeatInventoryEventProducer).
+    this.eventPublisher.publishEvent(new SeatInventoryChanged(
+        seats.stream().map(SeatInstance::getFlightInstanceId).collect(Collectors.toSet())));
   }
 }
