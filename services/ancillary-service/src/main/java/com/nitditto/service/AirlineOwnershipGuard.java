@@ -25,13 +25,12 @@ public class AirlineOwnershipGuard {
     private final FlightClient flightClient;
     private final SeatClient seatClient;
 
-    /** Hãng của owner cho thao tác ghi: hãng bị cấm (BANNED) chỉ còn đọc. */
     public UUID writableAirlineIdOf(final UUID ownerId) {
         final AirlineResponse airline = this.airlineClient.getAirlineByOwner(ownerId).getData();
         if (airline == null) {
             throw new ResourceNotFoundException("Airline", "ownerId", ownerId);
         }
-        // INACTIVE vẫn được ghi: hãng mới chờ duyệt cần dựng dữ liệu trước (enum chưa tách "chờ duyệt" / "tạm dừng").
+        // INACTIVE vẫn được ghi: hãng chờ duyệt cần dựng dữ liệu trước.
         if (airline.getStatus() == AirlineStatus.BANNED) {
             throw new ForbiddenException("Airline is banned and can no longer be modified");
         }
@@ -45,8 +44,7 @@ public class AirlineOwnershipGuard {
         }
     }
 
-    // Không xác định được hãng của chuyến (vd. airline-core lỗi nên flight-ops trả airline null) thì từ chối:
-    // gắn nhầm dịch vụ vào chuyến hãng khác là bán hàng dưới tên hãng khác.
+    // Không biết hãng của chuyến (airline-core lỗi) thì từ chối.
     public FlightResponse requireFlightOwned(final UUID airlineId, final UUID flightId) {
         final FlightResponse flight = this.flightClient.getFlightById(flightId).getData();
         if (flight == null || flight.getAirline() == null || !airlineId.equals(flight.getAirline().getId())) {
@@ -55,14 +53,10 @@ public class AirlineOwnershipGuard {
         return flight;
     }
 
-    /**
-     * Chuyến thuộc hãng của owner và hạng ghế thuộc đúng máy bay của chuyến đó: không gắn giá/dịch vụ
-     * vào hạng ghế của máy bay khác (có thể của hãng khác).
-     */
+    // Hạng ghế phải thuộc máy bay của chuyến, không thì gắn được vào máy bay hãng khác.
     public void requireFlightCabinOwned(final UUID airlineId, final UUID flightId, final UUID cabinClassId) {
         final FlightResponse flight = this.requireFlightOwned(airlineId, flightId);
         final CabinClassResponse cabin = this.seatClient.getCabinClassById(cabinClassId).getData();
-        // Không biết máy bay của chuyến (airline-core lỗi) thì từ chối, cùng lý do với requireFlightOwned.
         if (cabin == null || flight.getAircraft() == null
                 || !flight.getAircraft().getId().equals(cabin.getAircraftId())) {
             throw new ResourceNotFoundException("CabinClass", "id", cabinClassId);

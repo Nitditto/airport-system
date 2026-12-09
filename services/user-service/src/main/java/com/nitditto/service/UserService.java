@@ -1,5 +1,6 @@
 package com.nitditto.service;
 
+import com.nitditto.enums.UserStatus;
 import com.nitditto.payload.dto.UserDTO;
 import java.util.List;
 import java.util.UUID;
@@ -15,4 +16,7 @@ public interface UserService {
   UserDTO getUserById(UUID id, String requesterEmail, boolean requesterIsAdmin);
 
   List<UserDTO> getAllUsers();
+
+  /** Khoá/mở khoá tài khoản (ADMIN). Khoá tăng tokenVersion; admin không tự khoá chính mình. */
+  UserDTO updateUserStatus(UUID actorId, UUID targetId, UserStatus status);
 }

@@ -27,9 +27,9 @@ public interface SeatClient {
   @PostMapping("/api/seat-instances/release")
   ApiResponse<Void> release(@RequestHeader("X-User-Id") UUID userId, @RequestBody SeatHoldRequest request);
 
-  @PostMapping("/api/seat-instances/confirm-booked")
+  @PostMapping("/internal/seat-instances/confirm-booked")
   ApiResponse<Void> confirmBooked(@RequestHeader("X-User-Id") UUID userId, @RequestBody SeatHoldRequest request);
 
-  @PostMapping("/api/seat-instances/free")
+  @PostMapping("/internal/seat-instances/free")
   ApiResponse<Void> free(@RequestBody SeatHoldRequest request);
 }

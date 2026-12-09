@@ -1,0 +1,91 @@
+package com.nitditto.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.nitditto.config.AccessPolicy.Access;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.http.HttpMethod;
+
+/**
+ * Bảng quyền của gateway dạng bảng: thêm luật ở AccessPolicy thì thêm dòng ở đây (một ca khớp, một ca biến thể path).
+ * DENY = không luật nào khớp, gateway trả 403 sau khi xác thực.
+ */
+class AccessPolicyTest {
+
+  private static final String ID = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
+
+  @ParameterizedTest(name = "{0} {1} -> {2}")
+  @CsvSource({
+      // công khai
+      "GET,    /api/airports,                                PUBLIC",
+      "GET,    /api/airports/city/" + ID + ",                PUBLIC",
+      "GET,    /api/flights/search,                          PUBLIC",
+      "POST,   /api/fares/search,                            PUBLIC",
+      "GET,    /api/payments/vnpay-ipn,                      PUBLIC",
+      "POST,   /api/payments/vnpay-ipn,                      AUTHENTICATED",
+      "POST,   /api/airports,                                ADMIN",
+      // hoàn tiền: chỉ ADMIN
+      "GET,    /api/payments/refunds,                        ADMIN",
+      "POST,   /api/payments/Refunds/" + ID + "/retry/,      ADMIN",
+      // lệnh nội bộ đã chuyển sang /internal/**: gateway không có luật nào cho chúng
+      "POST,   /internal/seat-instances/free,                DENY",
+      "POST,   /internal/payments/initiate,                  DENY",
+      "PATCH,  /internal/bookings/" + ID + "/confirm-payment, DENY",
+      // quản trị
+      "GET,    /api/airlines,                                ADMIN",
+      "GET,    /api/airlines/admin,                          OWNER_OR_ADMIN",
+      "POST,   /api/airlines/" + ID + "/approve,             ADMIN",
+      "POST,   /api/airlines/" + ID + "/BAN;x=1,             ADMIN",
+      "PATCH,  /api/users/" + ID + "/Status/,               ADMIN",
+      "GET,    /api/users/" + ID + ",                        AUTHENTICATED",
+      "PUT,    /api/flight-instance-cabins/" + ID + ",       ADMIN",
+      "GET,    /api/flight-instance-cabins/" + ID + ",       AUTHENTICATED",
+      "PUT,    /api/cities/" + ID + ",                       ADMIN",
+      "GET,    /api/cities,                                  AUTHENTICATED",
+      // ghi của khách
+      "POST,   /api/seat-instances/hold,                     AUTHENTICATED",
+      "POST,   /api/seat-instances/release/,                 AUTHENTICATED",
+      "POST,   /api/fares/batch-by-ids,                      AUTHENTICATED",
+      "POST,   /api/airports/Batch-By-Ids/,                  AUTHENTICATED",
+      // batch-by-ids ngoài allowlist rơi về luật nhóm của resource đó, không thành đọc tự do
+      "POST,   /api/meals/batch-by-ids,                      OWNER_OR_ADMIN",
+      "POST,   /api/cities/batch-by-ids,                     ADMIN",
+      "POST,   /api/unknown/batch-by-ids,                    DENY",
+      "POST,   /api/bookings,                                AUTHENTICATED",
+      "GET,    /api/users/profile,                           AUTHENTICATED",
+      // dữ liệu của hãng
+      "GET,    /api/flights/" + ID + ",                      AUTHENTICATED",
+      "PUT,    /api/flights/" + ID + ",                      OWNER_OR_ADMIN",
+      "POST,   /api/meals,                                   OWNER_OR_ADMIN",
+      "DELETE, /api/aircrafts/" + ID + ",                    OWNER_OR_ADMIN",
+      "POST,   /api/seat-instances/price/price,              OWNER_OR_ADMIN",
+      "POST,   /api/fares/batch-by-ids/extra,                OWNER_OR_ADMIN",
+      // không luật nào khớp
+      "GET,    /api/unknown,                                 DENY",
+      "PUT,    /api/users-extra,                             DENY"
+  })
+  void resolvesAccess(final String method, final String path, final String expected) {
+    final var actual = AccessPolicy.resolve(HttpMethod.valueOf(method), path);
+
+    if ("DENY".equals(expected)) {
+      assertThat(actual).isEmpty();
+    } else {
+      assertThat(actual).contains(Access.valueOf(expected));
+    }
+  }
+
+  @ParameterizedTest
+  @CsvSource({"/api/payments/vnpay-ipn/../initiate", "/api//flights", "/api/flights/%2e%2e", "/api/./flights",
+      "/api/flights/."})
+  void nonCanonicalPaths_neverMatchAnyRule(final String path) {
+    assertThat(AccessPolicy.resolve(HttpMethod.GET, path)).isEmpty();
+  }
+
+  @Test
+  void publicRules_matchTheRawPathOnly_soMatrixOrCaseVariantsAreNotPublic() {
+    assertThat(AccessPolicy.resolve(HttpMethod.GET, "/api/airports;x=1")).contains(Access.AUTHENTICATED);
+    assertThat(AccessPolicy.resolve(HttpMethod.GET, "/API/airports")).contains(Access.AUTHENTICATED);
+  }
+}

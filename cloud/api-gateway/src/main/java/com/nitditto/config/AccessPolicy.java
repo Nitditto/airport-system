@@ -1,0 +1,141 @@
+package com.nitditto.config;
+
+import com.nitditto.enums.UserRole;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
+import org.springframework.http.HttpMethod;
+
+/**
+ * Bảng quyền duy nhất của gateway: luật khai báo theo thứ tự, luật đầu tiên khớp thắng, không khớp luật nào = từ chối.
+ * Thêm endpoint/role mới = thêm dòng ở đây (kèm ca allow/deny trong AccessPolicyTest), không viết thêm nhánh if.
+ * Gateway chỉ quyết định role; quyền sở hữu bản ghi vẫn ở *ServiceImpl (X-User-Id).
+ */
+final class AccessPolicy {
+
+    /** Ai được gọi. {@link #roles} rỗng = mọi người dùng đã đăng nhập. */
+    enum Access {
+        PUBLIC(),
+        AUTHENTICATED(),
+        OWNER_OR_ADMIN(UserRole.ROLE_AIRLINE_OWNER, UserRole.ROLE_SYSTEM_ADMIN),
+        ADMIN(UserRole.ROLE_SYSTEM_ADMIN);
+
+        private final Set<UserRole> roles;
+
+        Access(final UserRole... roles) {
+            this.roles = Set.of(roles);
+        }
+
+        Set<UserRole> roles() {
+            return this.roles;
+        }
+    }
+
+    record Rule(Set<HttpMethod> methods, Pattern path, Access access) {
+
+        boolean matches(final HttpMethod method, final String path) {
+            return (this.methods.isEmpty() || this.methods.contains(method)) && this.path.matcher(path).matches();
+        }
+    }
+
+    private static final Set<HttpMethod> ANY = Set.of();
+    private static final Set<HttpMethod> GET = Set.of(HttpMethod.GET);
+    private static final Set<HttpMethod> POST = Set.of(HttpMethod.POST);
+    private static final Set<HttpMethod> PATCH = Set.of(HttpMethod.PATCH);
+    private static final Set<HttpMethod> READ = Set.of(HttpMethod.GET, HttpMethod.HEAD, HttpMethod.OPTIONS);
+    private static final Set<HttpMethod> WRITE =
+            Set.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE);
+
+    // Dữ liệu cấu hình của hãng: đọc cần đăng nhập, ghi cần OWNER/ADMIN (sở hữu kiểm ở service).
+    private static final String AIRLINE_DATA = "/api/(airlines|aircrafts|cabin-classes|seat-maps|seats|seat-instances"
+            + "|flight-instance-cabins|flights|flight-instances|flight-schedules|fares|fare-rules|baggage-policies"
+            + "|meals|ancillaries|insurance-coverages|flight-meals|flight-cabin-ancillaries)(/.*)?";
+
+    /**
+     * Thứ tự quan trọng: ngoại lệ hẹp (công khai, nội bộ chỉ ADMIN, ghi của khách) đứng trước luật chung của từng nhóm.
+     * PUBLIC so trên path GỐC (xem {@link #resolve}); còn lại so trên path đã chuẩn hoá.
+     */
+    static final List<Rule> RULES = List.of(
+            // --- Công khai: khách chưa đăng nhập tìm chuyến. Thêm dòng ở đây là quyết định bảo mật.
+            rule(GET, "/api/airports(/[^/]+|/city/[^/]+)?/?", Access.PUBLIC),
+            rule(GET, "/api/flight-instances/search/?", Access.PUBLIC),
+            rule(GET, "/api/flights/search/?", Access.PUBLIC),
+            rule(GET, "/api/cabin-classes/aircraft/[^/]+/?", Access.PUBLIC),
+            rule(POST, "/api/fares/search/?", Access.PUBLIC),
+            rule(GET, "/api/payments/check-payment-vnpay/?", Access.PUBLIC),
+            // IPN của VNPay (server gọi server, không có JWT): payment-service kiểm chữ ký trước khi làm gì.
+            rule(GET, "/api/payments/vnpay-ipn/?", Access.PUBLIC),
+
+            // --- Hoàn tiền (mọi method, kể cả GET danh sách: lộ hoàn tiền của người khác). Lệnh service-to-service
+            // nằm ở /internal/** và không có route nào ở gateway, nên không có luật nào cho chúng ở đây.
+            rule(ANY, "/api/payments/refunds(/.*)?", Access.ADMIN),
+
+            // --- Đọc theo lô.
+            // POST nhưng bản chất là đọc (n-plus-one-batching.md); đứng trước luật ghi quản trị (airports).
+            // Liệt kê từng resource: wildcard sẽ mở batch-by-ids của service sau này
+            // mà chưa ai xét dữ liệu trả về có được lộ cho khách không.
+            rule(POST, "/api/(airlines|aircrafts|airports|flight-instances|fares|seat-instances|flight-meals"
+                    + "|flight-cabin-ancillaries)/batch-by-ids", Access.AUTHENTICATED),
+
+            // --- Quản trị.
+            rule(GET, "/api/airlines", Access.ADMIN),
+            rule(GET, "/api/airlines/admin", Access.OWNER_OR_ADMIN),
+            rule(ANY, "/api/airlines/[^/]+/(approve|suspend|ban)", Access.ADMIN),
+            // Khoá/mở khoá tài khoản; phải đứng trước luật chung /api/users (AUTHENTICATED).
+            rule(PATCH, "/api/users/[^/]+/status", Access.ADMIN),
+            // Cabin của chuyến do seat-service tự sinh từ Kafka, không lưu hãng sở hữu.
+            rule(WRITE, "/api/flight-instance-cabins(/.*)?", Access.ADMIN),
+            rule(WRITE, "/api/(cities|airports)(/.*)?", Access.ADMIN),
+
+            // --- Ghi của khách (ownership kiểm ở service).
+            rule(POST, "/api/seat-instances/(hold|release)", Access.AUTHENTICATED),
+
+            // --- Luật chung theo nhóm.
+            rule(ANY, "/api/(users|bookings|payments)(/.*)?", Access.AUTHENTICATED),
+            rule(READ, "/api/(cities|airports)(/.*)?", Access.AUTHENTICATED),
+            rule(READ, AIRLINE_DATA, Access.AUTHENTICATED),
+            rule(WRITE, AIRLINE_DATA, Access.OWNER_OR_ADMIN));
+
+    private AccessPolicy() {
+    }
+
+    private static Rule rule(final Set<HttpMethod> methods, final String regex, final Access access) {
+        return new Rule(methods, Pattern.compile("^" + regex + "$"), access);
+    }
+
+    /**
+     * Quyền của request; rỗng = không luật nào cho phép (từ chối). Path bất thường ({@code ..}, {@code //}, {@code %},
+     * {@code /./}) có thể được service phía sau hiểu thành đường dẫn khác nên không bao giờ khớp luật nào.
+     */
+    static Optional<Access> resolve(final HttpMethod method, final String rawPath) {
+        if (isNonCanonical(rawPath)) {
+            return Optional.empty();
+        }
+        final String path = canonical(rawPath);
+        for (final Rule rule : RULES) {
+            final boolean matched = rule.access() == Access.PUBLIC
+                    ? rule.matches(method, rawPath)
+                    : rule.matches(method, path);
+            if (matched) {
+                return Optional.of(rule.access());
+            }
+        }
+        return Optional.empty();
+    }
+
+    static boolean isNonCanonical(final String rawPath) {
+        return rawPath.contains("..") || rawPath.contains("//") || rawPath.contains("%")
+                || rawPath.contains("/./") || rawPath.endsWith("/.");
+    }
+
+    /** Chuẩn hoá như Spring MVC phía sau: bỏ ;matrix, bỏ / cuối; chữ thường để biến thể hoa không lọt. */
+    static String canonical(final String rawPath) {
+        String path = rawPath.replaceAll(";[^/]*", "").toLowerCase(Locale.ROOT);
+        while (path.length() > 1 && path.endsWith("/")) {
+            path = path.substring(0, path.length() - 1);
+        }
+        return path;
+    }
+}

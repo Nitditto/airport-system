@@ -23,7 +23,6 @@ public class GlobalExceptionHandler {
     return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error(ex.getMessage()));
   }
 
-  // Hãng của owner bị cấm (BANNED): chỉ còn đọc.
   @ExceptionHandler(ForbiddenException.class)
   public ResponseEntity<ApiResponse<Void>> handleForbidden(final ForbiddenException ex) {
     return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(ex.getMessage()));

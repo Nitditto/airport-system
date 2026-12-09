@@ -38,7 +38,7 @@ public class JwtProvider {
         .getPayload();
   }
 
-  public String generateToken(final Authentication auth, final UUID userId) {
+  public String generateToken(final Authentication auth, final UUID userId, final int tokenVersion) {
     Collection<? extends GrantedAuthority> authorities = auth.getAuthorities();
     String roles = populateAuthorities(authorities);
     String jwt = Jwts.builder()
@@ -47,6 +47,7 @@ public class JwtProvider {
         .claim("email", auth.getName())
         .claim("authorities", roles)
         .claim("userId", userId)
+        .claim("tv", tokenVersion)
         .signWith(key)
         .compact();
     return jwt;
