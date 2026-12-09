@@ -89,7 +89,7 @@ public class AirlineController {
 
   @PostMapping("/{id}/suspend")
   public ResponseEntity<ApiResponse<AirlineResponse>> suspendAirline(@PathVariable final UUID id) {
-    return ResponseEntity.ok(ApiResponse.success(this.airlineService.changeStatusByAdmin(id, AirlineStatus.INACTIVE)));
+    return ResponseEntity.ok(ApiResponse.success(this.airlineService.changeStatusByAdmin(id, AirlineStatus.SUSPENDED)));
   }
 
   @PostMapping("/{id}/ban")

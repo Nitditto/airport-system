@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.nitditto.client.AirlineClient;
+import com.nitditto.enums.AirlineStatus;
 import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.model.CabinClass;
 import com.nitditto.model.Seat;
@@ -58,7 +59,7 @@ class SeatOwnershipTest {
     this.cabinClassService = new CabinClassServiceImpl(this.cabinClassRepository, this.seatMapRepository,
         this.seatRepository, guard);
     when(this.airlineClient.getAirlineByOwner(this.ownerId)).thenReturn(
-        ApiResponse.success(AirlineResponse.builder().id(this.ownAirlineId).build()));
+        ApiResponse.success(AirlineResponse.builder().id(this.ownAirlineId).status(AirlineStatus.ACTIVE).build()));
   }
 
   @Test
