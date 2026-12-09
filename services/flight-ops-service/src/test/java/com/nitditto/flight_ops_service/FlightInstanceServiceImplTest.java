@@ -18,6 +18,7 @@ import com.nitditto.enums.AirlineStatus;
 import com.nitditto.enums.FlightStatus;
 import com.nitditto.payload.event.FlightInstanceCancelledEvent;
 import com.nitditto.client.LocationClient;
+import com.nitditto.exception.BusinessException;
 import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.model.Flight;
 import com.nitditto.model.FlightInstance;
@@ -289,7 +290,7 @@ class FlightInstanceServiceImplTest {
         ApiResponse.success(AirlineResponse.builder().id(this.airlineId).status(AirlineStatus.ACTIVE).build()));
     when(this.flightInstanceRepository.findByAirlineIdAndId(this.airlineId, existing.getId()))
         .thenReturn(Optional.of(existing));
-    when(this.flightInstanceRepository.save(any(FlightInstance.class))).thenAnswer(call -> call.getArgument(0));
+    lenient().when(this.flightInstanceRepository.save(any(FlightInstance.class))).thenAnswer(call -> call.getArgument(0));
     // Phần dựng response không phải trọng tâm của các test này.
     lenient().when(this.airlineClient.getAirlinesByIds(any())).thenReturn(ApiResponse.success(Map.of()));
     lenient().when(this.airlineClient.getAircraftsByIds(any())).thenReturn(ApiResponse.success(Map.of()));
@@ -328,6 +329,22 @@ class FlightInstanceServiceImplTest {
     verify(this.eventPublisher).publishEvent(event.capture());
     assertThat(event.getValue()).isInstanceOfSatisfying(FlightInstanceCancelledEvent.class,
         e -> assertThat(e.flightInstanceId()).isEqualTo(existing.getId()));
+  }
+
+  @Test
+  void updateFlightInstance_toCancelled_isRejectedOnceTheFlightHasDeparted() {
+    final UUID ownerId = UUID.randomUUID();
+    final FlightInstance existing = this.stubOwnedInstance(ownerId,
+        withId(instance(flight(this.airlineId), UUID.randomUUID(), UUID.randomUUID())));
+    existing.setStatus(FlightStatus.COMPLETED);
+    final FlightInstanceRequest request = FlightInstanceRequest.builder().flightId(existing.getFlightId())
+        .status(FlightStatus.CANCELLED).build();
+
+    assertThatThrownBy(() -> this.service.updateFlightInstance(ownerId, existing.getId(), request))
+        .isInstanceOf(BusinessException.class);
+
+    verify(this.eventPublisher, never()).publishEvent(any(Object.class));
+    assertThat(existing.getStatus()).isEqualTo(FlightStatus.COMPLETED);
   }
 
   @Test
