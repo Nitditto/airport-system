@@ -54,19 +54,4 @@ public class SeatInstanceController {
     this.seatHoldService.release(userId, request.getSeatInstanceIds());
     return ResponseEntity.ok(ApiResponse.success(null));
   }
-
-  // Nội bộ (booking-service qua Feign, không qua gateway): gateway chỉ cho ADMIN/OWNER ghi vào route seat-service,
-  // nên khách hàng không gọi được hai endpoint dưới đây từ bên ngoài.
-  @PostMapping("/confirm-booked")
-  public ResponseEntity<ApiResponse<Void>> confirmBooked(
-      @RequestHeader("X-User-Id") final UUID userId, @Valid @RequestBody final SeatHoldRequest request) {
-    this.seatHoldService.confirmBooked(userId, request.getSeatInstanceIds());
-    return ResponseEntity.ok(ApiResponse.success(null));
-  }
-
-  @PostMapping("/free")
-  public ResponseEntity<ApiResponse<Void>> free(@Valid @RequestBody final SeatHoldRequest request) {
-    this.seatHoldService.free(request.getSeatInstanceIds());
-    return ResponseEntity.ok(ApiResponse.success(null));
-  }
 }

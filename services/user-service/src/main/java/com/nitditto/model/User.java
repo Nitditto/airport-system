@@ -2,8 +2,11 @@ package com.nitditto.model;
 
 import com.nitditto.entity.BaseEntity;
 import com.nitditto.enums.UserRole;
+import com.nitditto.enums.UserStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import java.time.LocalDateTime;
 import lombok.AllArgsConstructor;
@@ -36,5 +39,16 @@ public class User extends BaseEntity {
   private UserRole role;
 
   private LocalDateTime lastLogin;
+
+  // columnDefinition có default để ddl-auto: update thêm được cột vào bảng users đã có dữ liệu.
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, columnDefinition = "varchar(16) default 'ACTIVE'")
+  @Builder.Default
+  private UserStatus status = UserStatus.ACTIVE;
+
+  // Tăng khi khoá tài khoản / đổi role: token mang tv cũ nhận ra là đã bị thu hồi (kiểm ở lúc refresh).
+  @Column(nullable = false, columnDefinition = "int default 0")
+  @Builder.Default
+  private int tokenVersion = 0;
 
 }

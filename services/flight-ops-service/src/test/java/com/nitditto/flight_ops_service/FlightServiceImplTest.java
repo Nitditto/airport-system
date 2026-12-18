@@ -35,6 +35,8 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -75,7 +77,7 @@ class FlightServiceImplTest {
   void getFlightsByAirline_usesFixedNumberOfRemoteCalls_regardlessOfPageSize() {
     final List<Flight> flights = IntStream.range(0, 20).mapToObj(i -> this.flight()).toList();
     when(this.airlineClient.getAirlineByOwner(this.ownerId)).thenReturn(
-        ApiResponse.success(AirlineResponse.builder().id(this.airlineId).build()));
+        ApiResponse.success(AirlineResponse.builder().id(this.airlineId).status(AirlineStatus.ACTIVE).build()));
     when(this.flightRepository.findByAirlineId(any(), any(), any(), any())).thenReturn(new PageImpl<>(flights));
     when(this.airlineClient.getAirlinesByIds(anyList())).thenReturn(ApiResponse.success(
         Map.of(this.airlineId, AirlineResponse.builder().id(this.airlineId).name("SkyAir").build())));
@@ -105,7 +107,7 @@ class FlightServiceImplTest {
   @Test
   void getFlightsByAirline_doesNotCallReferenceServices_whenPageIsEmpty() {
     when(this.airlineClient.getAirlineByOwner(this.ownerId)).thenReturn(
-        ApiResponse.success(AirlineResponse.builder().id(this.airlineId).build()));
+        ApiResponse.success(AirlineResponse.builder().id(this.airlineId).status(AirlineStatus.ACTIVE).build()));
     when(this.flightRepository.findByAirlineId(any(), any(), any(), any())).thenReturn(Page.empty());
 
     final Page<FlightResponse> result = this.service.getFlightsByAirline(
@@ -121,7 +123,7 @@ class FlightServiceImplTest {
   void updateFlight_ofAnotherAirline_isNotFound_andNothingSaved() {
     final UUID foreignFlightId = UUID.randomUUID();
     when(this.airlineClient.getAirlineByOwner(this.ownerId)).thenReturn(
-        ApiResponse.success(AirlineResponse.builder().id(this.airlineId).build()));
+        ApiResponse.success(AirlineResponse.builder().id(this.airlineId).status(AirlineStatus.ACTIVE).build()));
     when(this.flightRepository.findByAirlineIdAndId(this.airlineId, foreignFlightId)).thenReturn(Optional.empty());
 
     assertThatThrownBy(() -> this.service.updateFlight(this.ownerId, foreignFlightId, new FlightRequest()))
@@ -133,7 +135,7 @@ class FlightServiceImplTest {
   void changeStatus_ofAnotherAirline_isNotFound_andNothingSaved() {
     final UUID foreignFlightId = UUID.randomUUID();
     when(this.airlineClient.getAirlineByOwner(this.ownerId)).thenReturn(
-        ApiResponse.success(AirlineResponse.builder().id(this.airlineId).build()));
+        ApiResponse.success(AirlineResponse.builder().id(this.airlineId).status(AirlineStatus.ACTIVE).build()));
     when(this.flightRepository.findByAirlineIdAndId(this.airlineId, foreignFlightId)).thenReturn(Optional.empty());
 
     assertThatThrownBy(() -> this.service.changeStatus(this.ownerId, foreignFlightId, FlightStatus.CANCELLED))
@@ -146,7 +148,7 @@ class FlightServiceImplTest {
     final Flight own = this.flight();
     final UUID foreignAircraftId = UUID.randomUUID();
     when(this.airlineClient.getAirlineByOwner(this.ownerId)).thenReturn(
-        ApiResponse.success(AirlineResponse.builder().id(this.airlineId).build()));
+        ApiResponse.success(AirlineResponse.builder().id(this.airlineId).status(AirlineStatus.ACTIVE).build()));
     when(this.flightRepository.findByAirlineIdAndId(this.airlineId, own.getId())).thenReturn(Optional.of(own));
     when(this.airlineClient.getAircraftById(foreignAircraftId)).thenReturn(ApiResponse.success(
         AircraftResponse.builder().id(foreignAircraftId).airlineId(UUID.randomUUID()).build()));
@@ -158,10 +160,11 @@ class FlightServiceImplTest {
     verify(this.flightRepository, never()).save(any());
   }
 
-  @Test
-  void changeStatus_byBannedAirline_isForbidden_andNothingSaved() {
+  @ParameterizedTest
+  @EnumSource(value = AirlineStatus.class, names = {"BANNED", "SUSPENDED"})
+  void changeStatus_byReadOnlyAirline_isForbidden_andNothingSaved(final AirlineStatus status) {
     when(this.airlineClient.getAirlineByOwner(this.ownerId)).thenReturn(ApiResponse.success(
-        AirlineResponse.builder().id(this.airlineId).status(AirlineStatus.BANNED).build()));
+        AirlineResponse.builder().id(this.airlineId).status(status).build()));
 
     assertThatThrownBy(() -> this.service.changeStatus(this.ownerId, UUID.randomUUID(), FlightStatus.CANCELLED))
         .isInstanceOf(ForbiddenException.class);

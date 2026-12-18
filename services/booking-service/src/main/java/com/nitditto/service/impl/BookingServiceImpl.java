@@ -89,7 +89,7 @@ public class BookingServiceImpl implements BookingService {
     private final BookingCancellationService bookingCancellationService;
 
     /**
-     * Điều phối đặt vé qua nhiều service — cố ý KHÔNG chạy trong transaction (CLAUDE.md §8): không giữ DB connection
+     * Điều phối đặt vé qua nhiều service — cố ý KHÔNG chạy trong transaction (repository-transactions.md): không giữ DB connection
      * trong lúc gọi HTTP, và payment chỉ được tạo SAU KHI booking đã commit.
      *
      * <ol>
@@ -228,7 +228,7 @@ public class BookingServiceImpl implements BookingService {
     }
 
     /**
-     * Huỷ booking — cố ý KHÔNG chạy trong transaction (CLAUDE.md §8): có lời gọi HTTP sang pricing/flight/payment/seat.
+     * Huỷ booking — cố ý KHÔNG chạy trong transaction (repository-transactions.md): có lời gọi HTTP sang pricing/flight/payment/seat.
      *
      * <ol>
      *   <li>Booking đã xác nhận (đã trả tiền): quyết định số hoàn theo chính sách và nhờ payment-service ghi nhận hoàn

@@ -7,4 +7,8 @@ public interface AuthService {
 
   AuthResponse login(String email, String password);
   AuthResponse signup(UserDTO request);
+
+  AuthResponse refresh(String refreshToken);
+
+  void logout(String refreshToken);
 }

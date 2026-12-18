@@ -4,6 +4,7 @@ import com.nitditto.enums.BookingStatus;
 import com.nitditto.model.Booking;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,6 +28,12 @@ public interface BookingRepository extends JpaRepository<Booking, UUID>, JpaSpec
     @Query("select b.id from Booking b where b.bookingStatus = :status and b.createdAt < :cutoff order by b.createdAt")
     List<UUID> findIdsByStatusCreatedBefore(@Param("status") BookingStatus status, @Param("cutoff") Instant cutoff,
             Pageable pageable);
+
+    // Id các booking của một chuyến theo trạng thái (không phân trang: bị chặn bởi số ghế của chuyến).
+    @Query("select b.id from Booking b where b.flightInstanceId = :flightInstanceId and b.bookingStatus in :statuses "
+            + "order by b.createdAt")
+    List<UUID> findIdsByFlightInstanceIdAndStatusIn(@Param("flightInstanceId") UUID flightInstanceId,
+            @Param("statuses") Collection<BookingStatus> statuses);
 
     // Khoá hàng để hai luồng xác nhận (webhook từ payment-service và tự đối soát khi đọc danh sách) xếp hàng, không xác nhận hai lần.
     @Lock(LockModeType.PESSIMISTIC_WRITE)

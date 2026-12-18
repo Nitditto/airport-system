@@ -20,7 +20,7 @@ public interface AirlineService {
 
   Map<UUID, AirlineResponse> getAirlinesByIds(List<UUID> ids);
 
-  Page<AirlineResponse> getAllAirlines(Pageable pageable);
+  Page<AirlineResponse> getAllAirlines(AirlineStatus status, String q, Pageable pageable);
 
   AirlineResponse updateAirline(AirlineRequest airlineRequest, UUID ownerId);
 

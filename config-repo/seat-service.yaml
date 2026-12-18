@@ -2,6 +2,7 @@
 kafka:
   topics:
     flight-instance-created: flight.instance.created
+    seat-inventory-changed: seat.inventory.changed
 
 # Phụ thu chọn chỗ mặc định (VND) cho cabin sinh tự động khi có chuyến mới (flight.instance.created).
 # Chỉ dùng khi ghế mẫu không có giá riêng; khớp với mức trong docker/mysql/seed/001-sample-data.sql.

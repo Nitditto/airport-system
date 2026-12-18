@@ -20,7 +20,10 @@ import lombok.Setter;
 @Entity
 @Table(
         name = "airlines",
-        indexes = @Index(name = "idx_airline_owner", columnList = "owner_id")
+        indexes = {
+                @Index(name = "idx_airline_owner", columnList = "owner_id"),
+                @Index(name = "idx_airline_status", columnList = "status")
+        }
 )
 @Getter
 @Setter

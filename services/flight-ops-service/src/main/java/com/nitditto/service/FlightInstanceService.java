@@ -36,4 +36,7 @@ public interface FlightInstanceService {
       FlightInstanceRequest flightInstanceRequest);
 
   void deleteFlightInstance(UUID userId, UUID id);
+
+  /** seat-service báo số ghế đã bán đổi: đặt lại availableSeats = totalSeats - bookedSeats. Idempotent. */
+  void syncBookedSeats(UUID id, int bookedSeats);
 }

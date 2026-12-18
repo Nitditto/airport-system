@@ -3,13 +3,16 @@ package com.nitditto.service.impl;
 import com.nitditto.Mapper.UserMapper;
 import com.nitditto.config.JwtProvider;
 import com.nitditto.enums.UserRole;
+import com.nitditto.enums.UserStatus;
 import com.nitditto.exception.BusinessException;
+import com.nitditto.exception.ForbiddenException;
 import com.nitditto.model.User;
 import com.nitditto.payload.dto.UserDTO;
 import com.nitditto.payload.response.AuthResponse;
 import com.nitditto.repository.UserRepository;
 import com.nitditto.service.AuthService;
 import com.nitditto.service.CustomUserDetailsService;
+import com.nitditto.service.RefreshTokenService;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -23,6 +26,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -34,6 +38,7 @@ public class AuthServiceImpl implements AuthService {
   private final PasswordEncoder passwordEncoder;
   private final JwtProvider jwtProvider;
   private final CustomUserDetailsService customUserDetailsService;
+  private final RefreshTokenService refreshTokenService;
 
   private static final String INVALID_CREDENTIALS = "Invalid email or password";
   // Hash giả để email không tồn tại vẫn tốn một lần BCrypt như email có thật (tạo lười, một lần).
@@ -74,10 +79,11 @@ public class AuthServiceImpl implements AuthService {
         savedUser.getEmail(), savedUser.getPassword(), List.of(authority));
 
     final String jwt = this.jwtProvider.generateToken(
-        authentication, savedUser.getId());
+        authentication, savedUser.getId(), savedUser.getTokenVersion());
 
     final AuthResponse authResponse = new AuthResponse();
     authResponse.setJwt(jwt);
+    authResponse.setRefreshToken(this.refreshTokenService.issue(savedUser));
     authResponse.setUser(UserMapper.toDTO(savedUser));
     authResponse.setTitle("Welcome " + savedUser.getFullName());
     authResponse.setMessage("Registered Successfully");
@@ -98,17 +104,43 @@ public class AuthServiceImpl implements AuthService {
     final Authentication authentication = this.authenticate(email, password);
 
     final User user = this.userRepository.findByEmail(email);
+    // Sau khi mật khẩu đúng mới báo khoá: sai mật khẩu vẫn nhận lỗi chung, không lộ tài khoản có tồn tại/bị khoá.
+    if (user.getStatus() == UserStatus.LOCKED) {
+      throw new ForbiddenException("Account is locked");
+    }
     user.setLastLogin(LocalDateTime.now());
     this.userRepository.save(user);
 
-    final String jwt = this.jwtProvider.generateToken(authentication, user.getId());
+    final String jwt = this.jwtProvider.generateToken(authentication, user.getId(), user.getTokenVersion());
     final AuthResponse authResponse = new AuthResponse();
     authResponse.setJwt(jwt);
+    authResponse.setRefreshToken(this.refreshTokenService.issue(user));
     authResponse.setUser(UserMapper.toDTO(user));
     authResponse.setTitle("Welcome back " + user.getFullName());
     authResponse.setMessage("Login Successfully");
     return authResponse;
 
+  }
+
+  // NOT_SUPPORTED: consume() và issue() tự mở transaction riêng, nên việc thu hồi khi token bị dùng lại vẫn commit.
+  @Override
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  public AuthResponse refresh(final String refreshToken) {
+    final User user = this.refreshTokenService.consume(refreshToken);
+    final Authentication authentication = new UsernamePasswordAuthenticationToken(
+        user.getEmail(), null, List.of(new SimpleGrantedAuthority(user.getRole().toString())));
+    final AuthResponse authResponse = new AuthResponse();
+    authResponse.setJwt(this.jwtProvider.generateToken(authentication, user.getId(), user.getTokenVersion()));
+    authResponse.setRefreshToken(this.refreshTokenService.issue(user));
+    authResponse.setUser(UserMapper.toDTO(user));
+    authResponse.setMessage("Token refreshed");
+    return authResponse;
+  }
+
+  @Override
+  @Transactional
+  public void logout(final String refreshToken) {
+    this.refreshTokenService.revoke(refreshToken);
   }
 
   // Email không tồn tại và sai mật khẩu trả CÙNG một lỗi (401), và cả hai đều chạy BCrypt: khác mã lỗi hay khác thời

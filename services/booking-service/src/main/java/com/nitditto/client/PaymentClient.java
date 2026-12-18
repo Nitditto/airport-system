@@ -18,15 +18,15 @@ import org.springframework.web.bind.annotation.RequestBody;
 @FeignClient(name = "payment-service")
 public interface PaymentClient {
 
-  @PostMapping("/api/payments/initiate")
+  @PostMapping("/internal/payments/initiate")
   ResponseEntity<ApiResponse<PaymentInitiateResponse>> initiatePayment(
       @Valid @RequestBody final PaymentInitiateRequest request);
 
   // Map<bookingId, payment>; nếu một booking có nhiều lần thanh toán thì payment SUCCESS được ưu tiên.
-  // Ghi nhận + thực hiện hoàn tiền (idempotent theo payment). Chỉ gọi nội bộ, qua gateway chỉ ADMIN.
-  @PostMapping("/api/payments/refund")
+  // Ghi nhận + thực hiện hoàn tiền (idempotent theo payment). Chỉ gọi nội bộ.
+  @PostMapping("/internal/payments/refund")
   ApiResponse<RefundResponse> requestRefund(@RequestBody RefundRequest request);
 
-  @PostMapping("/api/payments/batch-by-ids")
+  @PostMapping("/internal/payments/batch-by-ids")
   ApiResponse<Map<UUID, PaymentDTO>> getPaymentsByBookingIds(@RequestBody List<UUID> bookingIds);
 }

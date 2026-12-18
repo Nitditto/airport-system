@@ -2,7 +2,10 @@ package com.nitditto.service.impl;
 
 import com.nitditto.client.AirlineClient;
 import com.nitditto.client.LocationClient;
+import com.nitditto.payload.event.FlightInstanceCancelledEvent;
 import com.nitditto.payload.event.FlightInstanceCreatedEvent;
+import com.nitditto.enums.FlightStatus;
+import com.nitditto.exception.BusinessException;
 import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.mapper.FlightInstanceMapper;
 import com.nitditto.model.Flight;
@@ -22,13 +25,16 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -36,10 +42,15 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class FlightInstanceServiceImpl implements FlightInstanceService {
+
+    // CANCELLED nằm trong tập này để lưu lại lần nữa phát lại sự kiện huỷ khi lần trước dở dang.
+    private static final Set<FlightStatus> CANCELLABLE = EnumSet.of(FlightStatus.SCHEDULED, FlightStatus.BOARDING,
+            FlightStatus.DELAYED, FlightStatus.CANCELLED);
 
     private static final int MAX_PUBLIC_PAGE_SIZE = 100;
 
@@ -108,6 +119,15 @@ public class FlightInstanceServiceImpl implements FlightInstanceService {
         this.flightInstanceRepository.saveAll(flightInstances);
         for (final FlightInstance flightInstance : flightInstances) {
             this.publishCreated(flightInstance, flightById.get(flightInstance.getFlightId()));
+        }
+    }
+
+    @Override
+    @Transactional
+    public void syncBookedSeats(final UUID id, final int bookedSeats) {
+        if (this.flightInstanceRepository.syncAvailableSeats(id, bookedSeats) == 0) {
+            // Chuyến đã bị xoá (hoặc event tới trước khi chuyến commit): không có gì để cập nhật.
+            log.warn("Seat inventory changed for unknown flightInstanceId={}", id);
         }
     }
 
@@ -201,8 +221,18 @@ public class FlightInstanceServiceImpl implements FlightInstanceService {
     public FlightInstanceResponse updateFlightInstance(final UUID userId, final UUID id,
             final FlightInstanceRequest flightInstanceRequest) {
         final FlightInstance existing = this.findOwnedInstance(userId, id);
+        if (flightInstanceRequest.getStatus() == FlightStatus.CANCELLED && !CANCELLABLE.contains(existing.getStatus())) {
+            // Huỷ chuyến kéo theo huỷ và hoàn 100% mọi booking: không cho áp lên chuyến đã bay/xong (lách chính sách hoàn).
+            throw new BusinessException("A flight instance that is already " + existing.getStatus()
+                    + " can no longer be cancelled");
+        }
         FlightInstanceMapper.updateEntity(flightInstanceRequest, existing);
         final FlightInstance saved = this.flightInstanceRepository.save(existing);
+        // Phát cả khi chuyến đã ở CANCELLED: lưu lại lần nữa là cách chạy lại việc huỷ booking nếu lần trước dở dang.
+        // booking-service xử lý idempotent theo từng booking.
+        if (flightInstanceRequest.getStatus() == FlightStatus.CANCELLED) {
+            this.eventPublisher.publishEvent(FlightInstanceCancelledEvent.of(saved.getId(), saved.getFlightId()));
+        }
         final Flight flight = this.flightRepository.findById(saved.getFlightId()).orElse(null);
         return this.convertToFlightInstanceResponse(saved, flight);
     }

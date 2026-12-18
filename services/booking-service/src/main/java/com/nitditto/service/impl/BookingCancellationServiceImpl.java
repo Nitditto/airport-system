@@ -26,8 +26,12 @@ public class BookingCancellationServiceImpl implements BookingCancellationServic
   @Override
   @Transactional(propagation = Propagation.REQUIRES_NEW)
   public Booking markCancelled(final UUID bookingId, final BookingRefundService.Outcome refund) {
-    final Booking booking = this.bookingRepository.findById(bookingId)
+    // Khoá hàng: hai luồng huỷ cùng lúc (khách bấm hai lần, consumer và job quét) xếp hàng, người sau thấy đã huỷ.
+    final Booking booking = this.bookingRepository.findByIdForUpdate(bookingId)
         .orElseThrow(() -> new ResourceNotFoundException("Booking", "id", bookingId));
+    if (booking.getBookingStatus() == BookingStatus.CANCELLED) {
+      return booking;
+    }
     booking.setBookingStatus(BookingStatus.CANCELLED);
     final Booking saved = this.bookingRepository.save(booking);
     this.ticketService.cancelTicketsForBooking(bookingId);

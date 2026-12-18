@@ -17,6 +17,7 @@ public class UserMapper {
         .email(user.getEmail())
         .role(user.getRole())
         .lastLogin(user.getLastLogin())
+        .status(user.getStatus())
         .phone(user.getPhone())
         .build();
   }

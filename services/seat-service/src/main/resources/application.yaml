@@ -65,3 +65,4 @@ eureka:
 kafka:
   topics:
     flight-instance-created: flight.instance.created
+    seat-inventory-changed: seat.inventory.changed

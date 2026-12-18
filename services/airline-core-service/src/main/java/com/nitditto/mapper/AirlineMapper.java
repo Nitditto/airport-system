@@ -24,7 +24,7 @@ public class AirlineMapper {
         .logoUrl(airlineRequest.getLogoUrl())
         .website(airlineRequest.getWebsite())
         // Hãng mới chờ admin duyệt (POST /{id}/approve); trạng thái không bao giờ lấy từ body của owner.
-        .status(AirlineStatus.INACTIVE)
+        .status(AirlineStatus.PENDING)
         .alliance(airlineRequest.getAlliance())
         .headquartersCityId(airlineRequest.getHeadquartersCityId())
         .ownerId(ownerId)

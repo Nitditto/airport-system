@@ -9,7 +9,7 @@ import java.util.UUID;
 /**
  * Các bước GHI DB ngắn của luồng tạo thanh toán, mỗi bước một transaction riêng và commit ngay. Tách khỏi
  * {@code PaymentService.initiatePayment} để lời gọi mạng (user-service, cổng thanh toán) chạy NGOÀI mọi transaction DB
- * (CLAUDE.md §8.5, §8.6): bean riêng vì gọi {@code this.method()} trong cùng class bỏ qua proxy {@code @Transactional}.
+ * (repository-transactions.md, feign-client.md): bean riêng vì gọi {@code this.method()} trong cùng class bỏ qua proxy {@code @Transactional}.
  */
 public interface PaymentRecordService {
 
