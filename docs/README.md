@@ -20,7 +20,7 @@ endpoint batch-fetch. Cấu hình dùng chung do `config-server` (native, thư m
 
 ## Các service
 
-Reactor 3 cấp: `root pom` → (`common-lib`, `cloud`, `services`) → `services/pom.xml` → 7 service.
+Reactor 3 cấp: `root pom` → (`common-lib`, `cloud`, `services`) → `services/pom.xml` → 10 service.
 
 | Service | Port | Domain (entity chính) |
 |---|---|---|
@@ -31,6 +31,9 @@ Reactor 3 cấp: `root pom` → (`common-lib`, `cloud`, `services`) → `service
 | `pricing-service` | 5005 | `Fare`, `FareRules`, `BaggagePolicy` |
 | `seat-service` | 5006 | `CabinClass`, `SeatMap`, `Seat`, `SeatInstance`, `FlightInstanceCabin` |
 | `ancillary-service` | 5008 | `Ancillary`, `InsuranceCoverage`, `Meal`, `FlightMeal`, `FlightCabinAncillary` |
+| `booking-service` | 5009 | `Booking`, `Passenger`, `Ticket`, `IdempotencyRecord`, `BookingOutboxEvent` — điều phối đặt vé, huỷ, hết hạn |
+| `payment-service` | 5010 | `Payment`, `Refund` — VNPay + Razorpay, IPN, đối soát, hoàn tiền |
+| `notification-service` | 5011 | Email xác nhận/huỷ/hết hạn booking (consume Kafka, không có API vào) |
 
 `common-lib` là jar dùng chung: DTO (`payload/request`, `payload/response`), enum nghiệp vụ,
 `@Embeddable` value object, `BaseEntity`, exception dùng chung. **Không** chứa `@Entity`,
@@ -50,7 +53,9 @@ com.nitditto
 ├── model/         @Entity (extends BaseEntity)
 ├── mapper/        static mapper Entity <-> DTO (viết tay)
 ├── exception/     GlobalExceptionHandler riêng (@RestControllerAdvice)
-└── config/        (hiện chỉ user-service: SecurityConfig, Jwt*)
+├── client/        @FeignClient gọi service khác
+├── event/         Kafka producer/consumer
+└── config/
 ```
 
 Luồng xử lý: `Request → Controller → Service → ServiceImpl → Repository → MySQL`,
@@ -108,17 +113,17 @@ Tài liệu theo từng mảng kiến trúc/tính năng — mỗi file có phầ
 |---|---|---|
 | [spring-cloud-service-discovery.md](features/spring-cloud-service-discovery.md) | 🟢 Đã có | Vì sao cần Eureka, cơ chế đăng ký/tra cứu/load balancing, Eureka vs Consul |
 | [eureka-service-registry.md](features/eureka-service-registry.md) | 🟢 Đã có | Hướng dẫn cài đặt Eureka Server/Client từng bước |
-| [openfeign-client.md](features/openfeign-client.md) | 🟡 Có hạ tầng, chưa dùng thật | `@FeignClient`, timeout/retry/logging/interceptor, nợ kỹ thuật cần dọn |
+| [openfeign-client.md](features/openfeign-client.md) | 🟢 Đã có | Hiện trạng Feign: client của từng service, truyền danh tính, lỗi/timeout, `/internal/**` |
 | [flight-search.md](features/flight-search.md) | 🟢 Đã có | `GET /api/flights/search`: lọc DB + giá/sort/phân trang trong bộ nhớ, số lời gọi cố định, giới hạn và hướng CQRS |
 | [docker-compose.md](features/docker-compose.md) | 🟡 Đã có, chưa chạy thử đầy đủ | Build image bằng Jib, chạy full stack bằng Docker Compose, env ghi đè, xử lý sự cố |
-| [inter-service-communication.md](features/inter-service-communication.md) | 🟢 Đã có | `RestTemplate` + Eureka giữa `flight-ops-service` ↔ `airline-core-service`, chống N+1 qua HTTP |
+| [inter-service-communication.md](features/inter-service-communication.md) | 🟢 Đã có | Feign vs Kafka đang dùng ở đâu, làm giàu dữ liệu bằng batch, giá do server tính |
 | [resilience-fault-tolerance.md](features/resilience-fault-tolerance.md) | ⬜ Chưa làm | Circuit Breaker/Retry/Fallback/Bulkhead với Resilience4j |
-| [api-gateway-routing.md](features/api-gateway-routing.md) | ⬜ Chưa làm | Spring Cloud Gateway, routing theo tên service, JWT tập trung, rate limiting |
-| [communication-patterns.md](features/communication-patterns.md) | 🟢/⬜ Một phần | Khi nào chọn Sync (REST/Feign) vs Async (Kafka), áp vào luồng Booking/Payment |
+| [api-gateway-routing.md](features/api-gateway-routing.md) | 🟢 Đã có | Gateway Server MVC: route, JWT tập trung, bảng `AccessPolicy`, admin sửa hộ hãng (`ActingAdmin`), IP khách |
+| [communication-patterns.md](features/communication-patterns.md) | 🟢 Đã có | Khi nào chọn Sync (Feign) vs Async (Kafka), áp vào luồng Booking/Payment, kèm hiện trạng thật |
 | [observability.md](features/observability.md) | ⬜ Chưa làm | Correlation ID/Tracing (Zipkin), structured logging, metrics (Prometheus/Grafana) |
-| [booking-service.md](features/booking-service.md) | ⬜ Thiết kế | Domain Booking — service điều phối trung tâm |
-| [payment-service.md](features/payment-service.md) | 🟢 Đã có | Domain Payment — tích hợp Razorpay |
-| [refund.md](features/refund.md) | 🟡 Có code, chưa kiểm chứng với VNPay thật | Hoàn tiền khi huỷ booking: chính sách theo FareRules, thiết kế an toàn cho tiền, vận hành refund thất bại |
+| [booking-service.md](features/booking-service.md) | 🟢 Đã có | Booking: entity, API, luồng tạo/xác nhận/huỷ/hết hạn, idempotency, outbox, huỷ chuyến |
+| [payment-service.md](features/payment-service.md) | 🟢 Đã có | Payment: VNPay + Razorpay, `initiate` idempotent, IPN, đối soát, quy đổi VND→INR, hạn link |
+| [refund.md](features/refund.md) | 🟡 Có code, chưa kiểm chứng với cổng thật | Hoàn tiền: huỷ do khách, thanh toán đến muộn, hãng huỷ chuyến; VNPay + Razorpay; vận hành refund thất bại |
 | [notification-service.md](features/notification-service.md) | 🟢 Đã có | Email xác nhận/huỷ/hết hạn booking qua Kafka: event, chống gửi trùng theo eventId, thử lại, Mailpit, SMTP thật |
 | [redis-cache.md](features/redis-cache.md) | 🟢 Đã có | Redis cache-aside cho Airport/City ở `location-service`: cache nào, key/TTL/serializer, batch MGET, evict, chịu lỗi khi Redis chết, debug |
 | [config-server.md](features/config-server.md) | 🟢 Đã có | Spring Cloud Config Server (native): `config-repo/`, client `optional:` khi chạy IDE và bắt buộc trong compose, quy tắc nội dung, healthcheck |

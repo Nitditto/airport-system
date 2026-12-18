@@ -1,6 +1,6 @@
 # Service Discovery với Netflix Eureka (Eureka Server & Client)
 
-> **Trạng thái**: 🟢 **Đã khởi tạo hạ tầng Eureka** | 🟡 **Chuẩn bị tích hợp OpenFeign**  
+> **Trạng thái**: 🟢 **Eureka đã chạy** (`cloud/service-registry` :8761; gateway và mọi service nghiệp vụ đều là client) | 🟢 **OpenFeign đã dùng** qua tên Eureka ([`openfeign-client.md`](openfeign-client.md))  
 > **Tài liệu liên quan**: Bám theo [`ROADMAP.md`](../ROADMAP.md) Section 14 (Eureka Service Discovery) và [`CLAUDE.md`](../../CLAUDE.md).
 
 ---

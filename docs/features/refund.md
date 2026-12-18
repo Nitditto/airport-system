@@ -1,7 +1,7 @@
 # Hoàn tiền khi huỷ booking
 
 > Phạm vi: khách huỷ một booking **đã thanh toán** (`CONFIRMED`). Hiện thực: `booking-service` (quyết định số tiền) +
-> `payment-service` (ghi nhận và thực hiện với cổng thanh toán). Chỉ hỗ trợ **VNPay**.
+> `payment-service` (ghi nhận và thực hiện với cổng thanh toán). Hỗ trợ **VNPay** và **Razorpay** (mục 8).
 
 ## 1. Luồng
 
@@ -10,7 +10,7 @@ Khách ──PATCH /api/bookings/{id}/cancel──► booking-service (KHÔNG ch
    1. Chỉ chủ booking được huỷ.
    2. Booking CONFIRMED: lấy payment (payment-service), FareRules (pricing-service), giờ bay (flight-ops-service)
       → RefundPolicy quyết định số tiền hoàn.
-   3. Số tiền > 0: POST /api/payments/refund (payment-service, Feign nội bộ)
+   3. Số tiền > 0: POST /internal/payments/refund (payment-service, Feign nội bộ, không có route ở gateway)
         payment-service: ghi Refund PENDING (commit) → gọi API hoàn tiền VNPay → ghi SUCCESS/FAILED (commit)
    4. Đổi booking CANCELLED + huỷ vé (transaction riêng) → nhả ghế → trả response kèm refundAmount/refundStatus/refundNote.
 ```
@@ -92,10 +92,23 @@ Khách có thể trả tiền thành công **sau khi** booking đã `CANCELLED`/
   và cách xử lý yêu cầu trùng đều lấy từ tài liệu/thư viện công khai. Sandbox của VNPay **hạn chế hoàn tiền** và cần VNPay mở
   cho merchant. Test hiện có (và E2E với cổng VNPay giả) chứng minh code nhất quán với tài liệu, không chứng minh VNPay thật chấp nhận.
 - Hỗ trợ **VNPay** và **Razorpay** (xem phần "Hoàn tiền Razorpay" cuối tài liệu). Payment Razorpay tạo trước khi có số quy đổi tiền tệ: refund ghi nhận rồi `FAILED`, hoàn tay.
-- Chỉ tự hoàn khi **khách huỷ** và khi **thanh toán không thể thực hiện** (mục 6). Chưa tự hoàn khi hãng huỷ chuyến hoặc đổi vé.
-- Chưa gửi thông báo cho khách khi hoàn tiền; chưa có audit log riêng ngoài bảng `refunds`.
+- Tự hoàn khi **khách huỷ**, khi **thanh toán không thể thực hiện** (mục 6) và khi **hãng huỷ chuyến** (mục 9). Chưa tự hoàn khi đổi vé.
+- Email huỷ booking (kèm số tiền hoàn) do notification-service gửi, xem `notification-service.md`; chưa có audit log riêng ngoài bảng `refunds`.
 - Số tiền dùng `Double` (VND nguyên) theo quyết định hiện tại của dự án.
 
 ## 8. Hoàn tiền Razorpay
 
 Payment Razorpay thu INR (số đã quy đổi từ VND lúc tạo link, xem `docs/features/payment-service.md`), nên hoàn **theo tỷ lệ trên số INR đã thu** chứ không quy đổi lại theo tỷ giá hôm nay: hoàn toàn bộ trả đúng số INR đã thu, hoàn một phần trả `đã thu × (VND hoàn / VND đã trả)`. Phân loại kết quả như VNPay: HTTP 4xx (kể cả `BAD_REQUEST_ERROR`) là `REJECTED` (chưa hoàn, retry tự do); 5xx/timeout/lỗi mạng là `UNKNOWN` (tiền có thể đã hoàn: admin xác nhận ở cổng rồi retry với `confirmNotRefunded=true`). Đã thử với Razorpay test mode: payment không tồn tại trả 404 và được xếp `REJECTED`; chưa thử hoàn một payment đã capture thật.
+
+## 9. Hãng huỷ chuyến: huỷ booking và hoàn toàn bộ tự động
+
+Khi owner/admin đặt trạng thái một chuyến (`FlightInstance`) sang `CANCELLED`, flight-ops-service phát `flight.instance.cancelled` (cả khi chuyến đã `CANCELLED` mà được lưu lại, để chạy lại việc dọn dở). Chuyến đã khởi hành thì bị từ chối huỷ.
+
+booking-service (`FlightEventConsumer` → `FlightCancellationService`):
+
+1. `register`: ghi bản ghi `cancelled_flight_instances` (bền vững, idempotent) trước khi làm gì khác.
+2. `process`: lấy mọi booking `PENDING`/`CONFIRMED` của chuyến, nạp payment theo lô, rồi từng booking một: booking `CONFIRMED` được **hoàn toàn bộ số đã trả** (`refundUnfulfillablePayment`, `requestedBy = system`, **không** áp `RefundPolicy` vì lỗi không thuộc về khách), sau đó huỷ booking + vé và nhả ghế; booking `PENDING` chỉ huỷ và nhả ghế. Khách nhận email huỷ (kèm hoàn tiền).
+3. Hoàn tiền **trước**, huỷ **sau**, giống huỷ do khách. Một booking lỗi không chặn các booking khác; còn booking lỗi thì bản ghi chuyến chưa đánh dấu xong.
+4. `FlightCancellationSweeper` (mặc định mỗi 60s, lô 20 chuyến, `BOOKING_FLIGHT_CANCELLATION_SWEEP_ENABLED`) làm tiếp các chuyến còn dở và im lặng quá 2 phút, nên consumer không phải ném lỗi ra Kafka.
+- Nếu hoàn tiền trả `FAILED`/`PENDING` thì booking **vẫn bị huỷ** (khách không được còn vé hiệu lực); khoản hoàn dở đã có bản ghi ở payment-service để admin retry theo mục 4.
+- Cần chạy migration `docker/mysql/migrations/008-cancelled-flight-instances.sql` trên DB đã có.
