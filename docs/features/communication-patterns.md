@@ -1,8 +1,9 @@
 # Communication Patterns — Synchronous vs Asynchronous
 
-> **Trạng thái**: 🟢 **Synchronous (REST) đã dùng** (`RestTemplate` + Eureka, xem
-> [`inter-service-communication.md`](inter-service-communication.md)) | ⬜ **Asynchronous (Kafka)
-> chưa triển khai** — chưa có dependency `spring-kafka` ở service nào trong repo.
+> **Trạng thái**: 🟢 **Synchronous: OpenFeign + Eureka** (xem [`openfeign-client.md`](openfeign-client.md),
+> [`inter-service-communication.md`](inter-service-communication.md)) | 🟢 **Asynchronous: Kafka đã dùng** ở booking,
+> payment, flight-ops, seat, notification (danh sách topic ở `inter-service-communication.md` mục 2).
+> Các ví dụ code bên dưới là minh hoạ nguyên tắc, không phải code thật; hiện trạng từng luồng ghi ở mục "Hiện trạng".
 > **Tài liệu liên quan**: [`ROADMAP.md`](../ROADMAP.md) Section 17 (Kafka) ·
 > [`booking-service.md`](booking-service.md) · [`payment-service.md`](payment-service.md) ·
 > [`../../CLAUDE.md`](../../CLAUDE.md).
@@ -140,3 +141,12 @@ chỉ publish 1 lần, không cần biết ai đang lắng nghe, không cần bi
    không đặt theo hành động tương lai (`confirm-booking`) — sự kiện mô tả *điều đã xảy ra*, không
    phải *lệnh cần thực thi*; nhầm lẫn này dễ khiến một service vô tình dùng Kafka như một hàng đợi
    RPC (gọi lệnh rồi chờ), đánh mất toàn bộ lý do chọn bất đồng bộ.
+
+---
+
+## Hiện trạng trong code (đối chiếu với các ví dụ ở trên)
+
+- **Booking → notification (mục 3.2):** đúng hướng bất đồng bộ nhưng qua **transactional outbox**: `BookingOutboxWriter` ghi event cùng transaction đổi trạng thái, `BookingOutboxRelay` gửi Kafka (`booking.reservation.confirmed|cancelled|expired`), notification-service tiêu thụ và gửi email ([`notification-service.md`](notification-service.md)). Không có `NotificationClient` đồng bộ.
+- **Payment → booking (mục 3.3):** kết quả về qua redirect của trình duyệt, **IPN** (VNPay) hoặc job đối soát chứ không chỉ webhook. Sau khi ghi kết quả, payment-service gửi Kafka `payment.transaction.succeeded` / `.failed` rồi (với thành công) gọi thêm HTTP `confirm-payment` để khách thấy `CONFIRMED` ngay; `confirmPayment` idempotent nên nhận cả hai đường. Tên event thật là `PaymentTransactionSucceededEvent` / `PaymentTransactionFailedEvent`, không phải `PaymentCompletedEvent`. Xem [`payment-service.md`](payment-service.md) mục 4.
+- **Tên topic:** quy ước hiện hành là `<domain>.<entity>.<action>` (vd. `payment.transaction.succeeded`, `flight.instance.cancelled`), xem [`kafka-events.md`](../../.claude/rules/kafka-events.md); nó thay cho ví dụ `booking.confirmed` ở mục 4.
+- **Consumer lỗi:** thử lại 3 lần cách nhau 2s rồi log và bỏ qua message; lỗi nghiệp vụ không retry (`KafkaConsumerConfig`). notification-service có Dead Letter Topic.

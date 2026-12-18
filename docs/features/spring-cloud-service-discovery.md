@@ -1,7 +1,7 @@
 # Spring Cloud & Service Discovery (Eureka/Consul)
 
-> **Trạng thái**: 🟢 **Eureka đã chạy** (`cloud/service-registry` + client ở `airline-core-service`,
-> `flight-ops-service`) | ⬜ **Consul chưa triển khai** — chỉ nêu ở đây để so sánh khái niệm.
+> **Trạng thái**: 🟢 **Eureka đã chạy** (`cloud/service-registry`; gateway và mọi service nghiệp vụ đều đăng ký) |
+> ⬜ **Consul chưa triển khai** — chỉ nêu ở đây để so sánh khái niệm.
 > **Tài liệu liên quan**: [`ROADMAP.md`](../ROADMAP.md) Section 13 · [`eureka-service-registry.md`](eureka-service-registry.md)
 > (hướng dẫn cài đặt từng bước) · [`inter-service-communication.md`](inter-service-communication.md) ·
 > [`../../CLAUDE.md`](../../CLAUDE.md).

@@ -46,7 +46,7 @@ Số lời gọi sang service khác là hằng số theo số loại dữ liệu
 
 - Tối đa 200 chuyến ứng viên mỗi ngày mỗi tuyến; vượt thì cắt theo giờ khởi hành và ghi `warn`.
 - Giá/sort/phân trang trong bộ nhớ, nên chi phí tăng theo số ứng viên, không theo `size`.
-- Lọc ghế theo `availableSeats` tổng của chuyến, chưa theo từng hạng ghế.
+- Lọc ghế theo `availableSeats` tổng của chuyến (seat-service đồng bộ con số này sang flight-ops qua Kafka `seat.inventory.changed`), chưa theo từng hạng ghế.
 - Chưa có cache. Hướng mở rộng (cần hỏi trước, CLAUDE.md §2): CQRS + search engine (Elasticsearch/Redis) với read model đồng bộ qua Kafka (`flight.instance.created`, đổi giá vé), search thẳng vào index — bỏ giới hạn 200 và phân trang trong bộ nhớ.
 
 ## Kiểm thử

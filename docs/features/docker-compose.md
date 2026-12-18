@@ -19,9 +19,9 @@ Trang này mô tả cách đóng gói toàn bộ hệ thống thành container v
                   └─────────────────────────────────────────────────────────────┘
 ```
 
-- **11 container BE + 1 MySQL + 1 Kafka** (+ `frontend` nginx khi bật profile `full`): `service-registry`, `api-gateway` và 9 service nghiệp vụ (`user`, `airline-core`, `flight-ops`, `location`, `pricing`, `seat`, `ancillary`, `booking`, `payment`).
+- **13 container BE + MySQL + Kafka + Redis + Mailpit** (+ `frontend` nginx khi bật profile `full`): `service-registry`, `config-server`, `api-gateway` và 10 service nghiệp vụ (`user`, `airline-core`, `flight-ops`, `location`, `pricing`, `seat`, `ancillary`, `booking`, `notification`, `payment`). Redis chỉ `location-service` dùng; Mailpit là SMTP giả cho dev của notification-service.
 - Image **không viết Dockerfile** — build bằng [Jib](https://github.com/GoogleContainerTools/jib) trực tiếp từ Maven. Chỉ goal `jib:dockerBuild` cần Docker daemon.
-- Chỉ `api-gateway`, `service-registry`, `mysql` và `kafka` (`127.0.0.1:9092`) publish port ra máy host (thêm `frontend` :5173 nếu bật profile `full`; nginx của nó proxy `/auth`, `/api` sang gateway nên không cần CORS). Các service nghiệp vụ chỉ truy cập được trong mạng compose (qua gateway hoặc Feign + Eureka).
+- Chỉ `api-gateway`, `service-registry`, `mysql`, `kafka` (`127.0.0.1:9092`) và UI Mailpit (`127.0.0.1:8025`) publish port ra máy host (thêm `frontend` :5173 nếu bật profile `full`; nginx của nó proxy `/auth`, `/api` sang gateway nên không cần CORS). Các service nghiệp vụ chỉ truy cập được trong mạng compose (qua gateway hoặc Feign + Eureka).
 
 ## 2. Điều kiện cần
 
@@ -120,7 +120,7 @@ Biến điều khiển chính compose (đặt trong `.env` hoặc shell):
 
 ## 6. MySQL
 
-- Image `mysql:8.4`, một instance chứa **9 database** (database-per-service vẫn giữ nguyên về mặt logic): `airline`, `airline_user`, `airline_flight`, `airline_location`, `airline_pricing`, `airline_seat`, `airline_ancillary`, `airline_booking`, `airline_payment`.
+- Image `mysql:8.4`, một instance chứa **10 database** (database-per-service vẫn giữ nguyên về mặt logic): `airline`, `airline_user`, `airline_flight`, `airline_location`, `airline_pricing`, `airline_seat`, `airline_ancillary`, `airline_booking`, `airline_payment`, `airline_notification`.
 - [`docker/mysql/init.sql`](../../docker/mysql/init.sql) tạo database bằng `CREATE DATABASE IF NOT EXISTS`. Hibernate (`ddl-auto: update`) chỉ tạo **bảng**, không tạo database.
 - Script trong `docker-entrypoint-initdb.d` **chỉ chạy lần đầu** khi volume trống. Thêm service mới có database mới → sửa `init.sql` rồi `docker compose down -v` (mất dữ liệu), hoặc tạo database thủ công qua `docker compose exec mysql mysql -uroot -p`.
 - Dữ liệu lưu ở volume `mysql-data`, sống sót qua `down` (không kèm `-v`).
