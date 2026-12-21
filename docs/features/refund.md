@@ -82,7 +82,7 @@ Khách có thể trả tiền thành công **sau khi** booking đã `CANCELLED`/
 - `PaymentSettlementService.settle` (không trong transaction DB) bắt lỗi đó và gọi `BookingRefundService.refundUnfulfillablePayment`: **hoàn toàn bộ** số đã trả, không áp chính sách hoàn vé (lỗi không thuộc về khách), `requestedBy = system`. Cả đường Kafka (`PaymentEventConsumer`), đường HTTP `confirm-payment` của payment-service và việc tự đối soát khi đọc booking đều đi qua `settle`.
 - **Idempotent:** payment-service chỉ nhận một refund cho mỗi payment, nên Kafka + HTTP gọi lặp không hoàn hai lần. Payment đã `REFUNDED` hoặc không phải `SUCCESS` thì bỏ qua.
 - **Không hoàn nhầm:** booking đã được xác nhận rồi mới huỷ (có `paymentId`) và đã xử lý hoàn vé theo chính sách thì event gửi lại **không** bị hoàn thêm. Hai trường hợp này phân biệt bằng `paymentId`.
-- Lỗi gọi payment-service nổi lên: Kafka retry (3 lần, rồi chỉ còn log do chưa có Dead Letter Topic); refund `FAILED`/`PENDING` được log `ERROR` và xử lý theo mục 4.
+- Lỗi gọi payment-service nổi lên: Kafka retry (3 lần, rồi message sang dead letter topic `payment.transaction.succeeded.dlt`); refund `FAILED`/`PENDING` được log `ERROR` và xử lý theo mục 4.
 - Booking mất ghế vẫn `PENDING` cho đến hết hạn (không còn `SUCCESS` nên `expireIfStale` xử lý được, nhả ghế).
 - Chưa kiểm chứng với VNPay thật, giống mục 7 bên dưới.
 
