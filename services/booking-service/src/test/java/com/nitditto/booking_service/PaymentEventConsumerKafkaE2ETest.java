@@ -1,5 +1,6 @@
 package com.nitditto.booking_service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.timeout;
@@ -12,27 +13,35 @@ import com.nitditto.payload.event.PaymentTransactionFailedEvent;
 import com.nitditto.payload.event.PaymentTransactionSucceededEvent;
 import com.nitditto.exception.BusinessException;
 import com.nitditto.service.PaymentSettlementService;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.apache.kafka.clients.consumer.Consumer;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.kafka.support.serializer.JsonSerializer;
 import org.springframework.kafka.test.EmbeddedKafkaBroker;
 import org.springframework.kafka.test.context.EmbeddedKafka;
+import org.springframework.kafka.test.utils.KafkaTestUtils;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
  * Tích hợp thật phía consumer: broker Kafka nhúng → ErrorHandlingDeserializer/JsonDeserializer (cấu hình yaml) →
- * PaymentEventConsumer → DefaultErrorHandler (KafkaConsumerConfig). PaymentSettlementService được mock để quan sát
+ * PaymentEventConsumer → DefaultErrorHandler + DLT (KafkaConsumerConfig). PaymentSettlementService được mock để quan sát
  * số lần gọi (retry / không retry).
  */
 @SpringBootTest(properties = {
@@ -104,6 +113,48 @@ class PaymentEventConsumerKafkaE2ETest {
     verify(this.paymentSettlementService, timeout(15_000)).settle(bookingId);
     // chờ lâu hơn một chu kỳ backoff (2s) để chắc chắn không có lần gọi thứ hai
     verify(this.paymentSettlementService, after(5_000).times(1)).settle(bookingId);
+  }
+
+  @Test
+  void businessError_isMovedToTheDeadLetterTopic() throws Exception {
+    final UUID bookingId = UUID.randomUUID();
+    when(this.paymentSettlementService.settle(bookingId))
+        .thenThrow(new BusinessException("Booking is EXPIRED and cannot be confirmed"));
+
+    this.send(SUCCEEDED, completed(bookingId));
+
+    final ConsumerRecord<String, String> dead = this.awaitDeadLetter(SUCCEEDED + ".dlt", bookingId.toString());
+    assertThat(dead.value()).contains(bookingId.toString());
+    assertThat(dead.headers().lastHeader(KafkaHeaders.DLT_EXCEPTION_MESSAGE)).isNotNull();
+  }
+
+  @Test
+  void unreadablePayload_isMovedToTheDeadLetterTopic() throws Exception {
+    final String key = UUID.randomUUID().toString();
+    final KafkaTemplate<String, String> raw = new KafkaTemplate<>(new DefaultKafkaProducerFactory<>(
+        Map.of(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, this.broker.getBrokersAsString()),
+        new StringSerializer(), new StringSerializer()));
+    raw.send(SUCCEEDED, key, "not-json").get();
+
+    final ConsumerRecord<String, String> dead = this.awaitDeadLetter(SUCCEEDED + ".dlt", key);
+    assertThat(dead.value()).contains("not-json");
+  }
+
+  private ConsumerRecord<String, String> awaitDeadLetter(final String topic, final String key) {
+    final Map<String, Object> props = KafkaTestUtils.consumerProps(this.broker, "dlt-test-" + UUID.randomUUID(), true);
+    try (Consumer<String, String> consumer = new DefaultKafkaConsumerFactory<>(props, new StringDeserializer(),
+        new StringDeserializer()).createConsumer()) {
+      consumer.subscribe(List.of(topic));
+      final long deadline = System.currentTimeMillis() + 30_000;
+      while (System.currentTimeMillis() < deadline) {
+        for (final ConsumerRecord<String, String> record : consumer.poll(Duration.ofMillis(500))) {
+          if (key.equals(record.key())) {
+            return record;
+          }
+        }
+      }
+    }
+    throw new AssertionError("No message with key " + key + " reached " + topic);
   }
 
   @Test

@@ -63,7 +63,7 @@ POST /api/bookings  (Idempotency-Key: cùng key + cùng body → trả lại k�
 | Consume | `flight.instance.cancelled` | Từ flight-ops-service |
 | Publish | `booking.reservation.confirmed` / `.cancelled` / `.expired` | Qua **outbox**: `BookingOutboxWriter` ghi cùng transaction đổi trạng thái, `BookingOutboxRelay` (1s, lô 50, giữ 7 ngày) gửi Kafka; notification-service gửi email |
 
-Lỗi tạm thời của consumer: thử lại 3 lần cách nhau 2s, rồi log lỗi và bỏ qua message; `BusinessException` / `ResourceNotFoundException` không retry (`KafkaConsumerConfig`).
+Lỗi tạm thời của consumer: thử lại 3 lần cách nhau 2s; hết lượt, lỗi nghiệp vụ (`BusinessException` / `ResourceNotFoundException`, không retry) hoặc payload không đọc được thì message sang **dead letter topic** `<topic gốc>.dlt` (`kafka.dead-letter-suffix`, mặc định `.dlt`, 1 partition) kèm header lý do lỗi, thay vì bị bỏ (`KafkaConsumerConfig`). Xem lại bằng `kafka-console-consumer`; chưa có endpoint replay.
 
 ## 6. Giao tiếp cross-service (Feign, theo tên Eureka)
 

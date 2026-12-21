@@ -18,14 +18,24 @@ import com.nitditto.repository.SeatRepository;
 import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import org.apache.kafka.clients.consumer.Consumer;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.common.serialization.StringDeserializer;
+import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
+import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.test.EmbeddedKafkaBroker;
 import org.springframework.kafka.test.context.EmbeddedKafka;
+import org.springframework.kafka.test.utils.KafkaTestUtils;
 
 /**
  * Tích hợp thật: broker Kafka nhúng → @KafkaListener (deserializer, error handler của Boot) → MySQL schema
@@ -49,6 +59,8 @@ class FlightInstanceEventKafkaE2ETest {
 
   @Autowired
   private KafkaTemplate<String, Object> kafkaTemplate;
+  @Autowired
+  private EmbeddedKafkaBroker broker;
   @Autowired
   private CabinClassRepository cabinClassRepository;
   @Autowired
@@ -86,6 +98,31 @@ class FlightInstanceEventKafkaE2ETest {
     this.seatRepository.deleteAll();
     this.seatMapRepository.deleteAll();
     this.cabinClassRepository.deleteAll();
+  }
+
+  @Test
+  void unreadablePayload_isMovedToTheDeadLetterTopic() throws Exception {
+    final String key = UUID.randomUUID().toString();
+    final KafkaTemplate<String, String> raw = new KafkaTemplate<>(new DefaultKafkaProducerFactory<>(
+        Map.of(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, this.broker.getBrokersAsString()),
+        new StringSerializer(), new StringSerializer()));
+    raw.send(TOPIC, key, "not-json").get();
+
+    final Map<String, Object> props = KafkaTestUtils.consumerProps(this.broker, "dlt-test-" + UUID.randomUUID(), true);
+    try (Consumer<String, String> consumer = new DefaultKafkaConsumerFactory<>(props, new StringDeserializer(),
+        new StringDeserializer()).createConsumer()) {
+      consumer.subscribe(List.of(TOPIC + ".dlt"));
+      final long deadline = System.currentTimeMillis() + 30_000;
+      while (System.currentTimeMillis() < deadline) {
+        for (final ConsumerRecord<String, String> record : consumer.poll(Duration.ofMillis(500))) {
+          if (key.equals(record.key())) {
+            assertThat(record.value()).contains("not-json");
+            return;
+          }
+        }
+      }
+    }
+    throw new AssertionError("No message with key " + key + " reached " + TOPIC + ".dlt");
   }
 
   @Test
