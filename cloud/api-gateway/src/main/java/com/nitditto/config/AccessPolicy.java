@@ -90,6 +90,7 @@ final class AccessPolicy {
             rule(ANY, "/api/airlines/[^/]+/(approve|suspend|ban)", Access.ADMIN),
             // Quản lý tài khoản; phải đứng trước luật chung /api/users (AUTHENTICATED).
             rule(GET, "/api/users", Access.ADMIN),
+            rule(POST, "/api/users", Access.ADMIN),
             rule(POST, "/api/users/batch-by-ids", Access.ADMIN),
             rule(PATCH, "/api/users/[^/]+/(status|role)", Access.ADMIN),
             // Cabin của chuyến do seat-service tự sinh từ Kafka, không lưu hãng sở hữu.

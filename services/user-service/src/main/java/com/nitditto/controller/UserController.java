@@ -3,6 +3,8 @@ package com.nitditto.controller;
 import com.nitditto.enums.UserRole;
 import com.nitditto.enums.UserStatus;
 import com.nitditto.payload.dto.UserDTO;
+import com.nitditto.payload.request.CreateUserRequest;
+import com.nitditto.payload.response.CreatedUserResponse;
 import com.nitditto.payload.request.UserRoleRequest;
 import com.nitditto.payload.request.UserStatusRequest;
 import com.nitditto.payload.response.ApiResponse;
@@ -15,6 +17,8 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -62,6 +66,14 @@ public class UserController {
       @RequestHeader("X-User-Id") final UUID actorId, @RequestBody @Valid final UserRoleRequest request) {
     return ResponseEntity.ok(ApiResponse.success(
         this.userService.updateUserRole(actorId, id, request.getRole())));
+  }
+
+  @PostMapping
+  public ResponseEntity<ApiResponse<CreatedUserResponse>> createUser(
+      @RequestHeader("X-User-Id") final UUID actorId, @RequestBody @Valid final CreateUserRequest request) {
+    // no-store: response chứa mật khẩu tạm, không để proxy/trình duyệt cache lại.
+    return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
+        .body(ApiResponse.success(this.userService.createUser(actorId, request)));
   }
 
   @GetMapping
