@@ -6,6 +6,7 @@ import com.nitditto.enums.UserRole;
 import com.nitditto.enums.UserStatus;
 import com.nitditto.exception.BusinessException;
 import com.nitditto.exception.ForbiddenException;
+import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.model.User;
 import com.nitditto.payload.dto.UserDTO;
 import com.nitditto.payload.response.AuthResponse;
@@ -17,6 +18,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -29,6 +31,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -167,5 +170,32 @@ public class AuthServiceImpl implements AuthService {
       this.dummyHash = hash;
     }
     return hash;
+  }
+
+  @Override
+  @Transactional
+  public AuthResponse changePassword(final UUID userId, final String currentPassword, final String newPassword) {
+    final User user = this.userRepository.findById(userId)
+        .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
+    if (!this.passwordEncoder.matches(currentPassword, user.getPassword())) {
+      throw new BusinessException("Current password is incorrect");
+    }
+    if (currentPassword.equals(newPassword)) {
+      throw new BusinessException("New password must be different from the current password");
+    }
+    user.setPassword(this.passwordEncoder.encode(newPassword));
+    user.setMustChangePassword(false);
+    user.setTokenVersion(user.getTokenVersion() + 1);
+    this.userRepository.save(user);
+    log.info("Password changed: userId={}", userId);
+
+    final Authentication authentication = new UsernamePasswordAuthenticationToken(
+        user.getEmail(), null, List.of(new SimpleGrantedAuthority(user.getRole().toString())));
+    final AuthResponse response = new AuthResponse();
+    response.setJwt(this.jwtProvider.generateToken(authentication, user.getId(), user.getTokenVersion()));
+    response.setRefreshToken(this.refreshTokenService.issue(user));
+    response.setUser(UserMapper.toDTO(user));
+    response.setMessage("Password changed");
+    return response;
   }
 }

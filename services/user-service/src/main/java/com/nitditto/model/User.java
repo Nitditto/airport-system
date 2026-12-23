@@ -51,4 +51,9 @@ public class User extends BaseEntity {
   @Builder.Default
   private int tokenVersion = 0;
 
+  // Tài khoản do admin tạo hoặc cấp lại mật khẩu: người dùng phải tự đặt mật khẩu mới trước khi dùng tiếp.
+  @Column(nullable = false, columnDefinition = "boolean default false")
+  @Builder.Default
+  private boolean mustChangePassword = false;
+
 }

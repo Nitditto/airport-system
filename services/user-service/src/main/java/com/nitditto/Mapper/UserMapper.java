@@ -18,6 +18,7 @@ public class UserMapper {
         .role(user.getRole())
         .lastLogin(user.getLastLogin())
         .status(user.getStatus())
+        .mustChangePassword(user.isMustChangePassword())
         .phone(user.getPhone())
         .build();
   }

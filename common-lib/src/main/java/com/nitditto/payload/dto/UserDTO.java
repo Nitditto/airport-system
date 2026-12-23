@@ -31,4 +31,6 @@ public class UserDTO {
   private LocalDateTime lastLogin;
   // Chỉ server điền (response); đăng ký công khai không đọc field này.
   private UserStatus status;
+
+  private Boolean mustChangePassword;
 }

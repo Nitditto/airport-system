@@ -126,10 +126,27 @@ public class UserServiceImpl implements UserService {
         .phone(request.getPhone())
         .password(this.passwordEncoder.encode(temporaryPassword))
         .role(request.getRole())
+        .mustChangePassword(true)
         .build());
     // Không log mật khẩu tạm.
     log.info("User created by admin: userId={} role={} actorId={}", saved.getId(), saved.getRole(), actorId);
     return new CreatedUserResponse(UserMapper.toDTO(saved), temporaryPassword);
+  }
+
+  @Override
+  @Transactional
+  public CreatedUserResponse resetPassword(final UUID actorId, final UUID targetId) {
+    if (actorId.equals(targetId)) {
+      throw new BusinessException("Use change password to update your own password");
+    }
+    final User user = this.userRepository.findById(targetId)
+        .orElseThrow(() -> new ResourceNotFoundException("User", "id", targetId));
+    final String temporaryPassword = generateTemporaryPassword();
+    user.setPassword(this.passwordEncoder.encode(temporaryPassword));
+    user.setMustChangePassword(true);
+    user.setTokenVersion(user.getTokenVersion() + 1);
+    log.info("User password reset by admin: userId={} actorId={}", targetId, actorId);
+    return new CreatedUserResponse(UserMapper.toDTO(this.userRepository.save(user)), temporaryPassword);
   }
 
   private static String generateTemporaryPassword() {
