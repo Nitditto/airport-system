@@ -7,9 +7,12 @@ import com.nitditto.exception.BusinessException;
 import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.model.User;
 import com.nitditto.payload.dto.UserDTO;
+import com.nitditto.payload.request.CreateUserRequest;
+import com.nitditto.payload.response.CreatedUserResponse;
 import com.nitditto.repository.UserRepository;
 import com.nitditto.repository.spec.UserSpecs;
 import com.nitditto.service.UserService;
+import java.security.SecureRandom;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -21,6 +24,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
@@ -29,7 +33,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class UserServiceImpl implements UserService {
 
+  // Bỏ ký tự dễ nhầm (0/O, 1/l/I) vì mật khẩu tạm được đọc/gõ lại bằng tay.
+  private static final String PASSWORD_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789@#$%&*";
+  private static final int PASSWORD_LENGTH = 16;
+  private static final SecureRandom RANDOM = new SecureRandom();
+
   private final UserRepository userRepository;
+  private final PasswordEncoder passwordEncoder;
 
   @Override
   public UserDTO getUserByEmail(final String email) {
@@ -97,5 +107,36 @@ public class UserServiceImpl implements UserService {
       log.info("User status changed: userId={} status={} actorId={}", targetId, status, actorId);
     }
     return UserMapper.toDTO(this.userRepository.save(user));
+  }
+
+  @Override
+  @Transactional
+  public CreatedUserResponse createUser(final UUID actorId, final CreateUserRequest request) {
+    if (request.getRole() == UserRole.ROLE_USER) {
+      throw new BusinessException("Customers register themselves; only owner or admin accounts can be created here");
+    }
+    final String email = request.getEmail().trim();
+    if (this.userRepository.existsByEmail(email)) {
+      throw new BusinessException("Email already registered");
+    }
+    final String temporaryPassword = generateTemporaryPassword();
+    final User saved = this.userRepository.save(User.builder()
+        .email(email)
+        .fullName(request.getFullName().trim())
+        .phone(request.getPhone())
+        .password(this.passwordEncoder.encode(temporaryPassword))
+        .role(request.getRole())
+        .build());
+    // Không log mật khẩu tạm.
+    log.info("User created by admin: userId={} role={} actorId={}", saved.getId(), saved.getRole(), actorId);
+    return new CreatedUserResponse(UserMapper.toDTO(saved), temporaryPassword);
+  }
+
+  private static String generateTemporaryPassword() {
+    final StringBuilder password = new StringBuilder(PASSWORD_LENGTH);
+    for (int i = 0; i < PASSWORD_LENGTH; i++) {
+      password.append(PASSWORD_ALPHABET.charAt(RANDOM.nextInt(PASSWORD_ALPHABET.length())));
+    }
+    return password.toString();
   }
 }

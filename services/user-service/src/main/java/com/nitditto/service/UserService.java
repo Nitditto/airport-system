@@ -3,6 +3,8 @@ package com.nitditto.service;
 import com.nitditto.enums.UserRole;
 import com.nitditto.enums.UserStatus;
 import com.nitditto.payload.dto.UserDTO;
+import com.nitditto.payload.request.CreateUserRequest;
+import com.nitditto.payload.response.CreatedUserResponse;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -22,6 +24,9 @@ public interface UserService {
   Page<UserDTO> searchUsers(String q, UserRole role, UserStatus status, Pageable pageable);
 
   Map<UUID, UserDTO> getUsersByIds(List<UUID> ids);
+
+  /** Tạo tài khoản owner/admin (ADMIN). Mật khẩu tạm do server sinh, trả đúng một lần. Khách tự đăng ký, không qua đây. */
+  CreatedUserResponse createUser(UUID actorId, CreateUserRequest request);
 
   /** Đổi vai trò (ADMIN). Tăng tokenVersion để mọi refresh token cũ mất hiệu lực; admin không tự đổi role của mình. */
   UserDTO updateUserRole(UUID actorId, UUID targetId, UserRole role);
