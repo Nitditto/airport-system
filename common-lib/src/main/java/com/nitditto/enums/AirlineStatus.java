@@ -8,6 +8,11 @@ public enum AirlineStatus {
   SUSPENDED,
   BANNED;
 
+  /** Hãng bị khoá: chuyến không hiện ở tìm kiếm và không nhận đặt chỗ mới. */
+  public boolean isLocked() {
+    return this == SUSPENDED || this == BANNED;
+  }
+
   public boolean canWrite() {
     return this == PENDING || this == ACTIVE;
   }

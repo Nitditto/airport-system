@@ -123,6 +123,7 @@ public class FlightSearchServiceImpl implements FlightSearchService {
         .and(FlightInstanceSpecs.route(request.getDepartureAirportId(), request.getArrivalAirportId()))
         .and(FlightInstanceSpecs.departsOnDateAfter(request.getDepartureDate(), now))
         .and(FlightInstanceSpecs.hasSeats(request.getPassengers()))
+        .and(FlightInstanceSpecs.airlineNotIn(this.referenceDataLoader.lockedAirlineIds()))
         .and(FlightInstanceSpecs.airlineIn(request.getAirlines()))
         .and(FlightInstanceSpecs.hourRange("departureDateTime", request.getDepartureTimeRange()))
         .and(FlightInstanceSpecs.hourRange("arrivalDateTime", request.getArrivalTimeRange()));

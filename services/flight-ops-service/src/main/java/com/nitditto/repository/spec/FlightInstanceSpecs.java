@@ -41,6 +41,11 @@ public final class FlightInstanceSpecs {
         : cb.greaterThanOrEqualTo(root.get("availableSeats"), passengers);
   }
 
+  public static Specification<FlightInstance> airlineNotIn(final Collection<UUID> airlineIds) {
+    return (root, query, cb) -> airlineIds == null || airlineIds.isEmpty() ? null
+        : cb.not(root.get("airlineId").in(airlineIds));
+  }
+
   public static Specification<FlightInstance> airlineIn(final Collection<UUID> airlineIds) {
     return (root, query, cb) -> airlineIds == null || airlineIds.isEmpty() ? null
         : root.get("airlineId").in(airlineIds);

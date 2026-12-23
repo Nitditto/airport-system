@@ -2,6 +2,7 @@ package com.nitditto.repository;
 
 import com.nitditto.model.FlightInstance;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -45,6 +46,7 @@ public interface FlightInstanceRepository extends JpaRepository<FlightInstance, 
                 and fi.status = com.nitditto.enums.FlightStatus.SCHEDULED
                 and fi.isActive = true
                 and fi.availableSeats >= :passengers
+                and fi.airlineId not in :lockedAirlineIds
             """)
     Page<FlightInstance> searchOpenForSale(@Param("departureAirportId") UUID departureAirportId,
             @Param("arrivalAirportId") UUID arrivalAirportId,
@@ -52,6 +54,7 @@ public interface FlightInstanceRepository extends JpaRepository<FlightInstance, 
             @Param("dayEnd") LocalDateTime dayEnd,
             @Param("now") LocalDateTime now,
             @Param("passengers") int passengers,
+            @Param("lockedAirlineIds") Collection<UUID> lockedAirlineIds,
             Pageable pageable);
 
     /**

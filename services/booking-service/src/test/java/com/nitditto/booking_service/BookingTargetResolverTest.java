@@ -2,8 +2,10 @@ package com.nitditto.booking_service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.nitditto.client.AirlineClient;
 import com.nitditto.client.FlightClient;
 import com.nitditto.client.PricingClient;
 import com.nitditto.enums.CabinClassType;
@@ -16,6 +18,7 @@ import com.nitditto.payload.response.FareResponse;
 import com.nitditto.payload.response.FlightInstanceResponse;
 import com.nitditto.service.integration.BookingTargetResolver;
 import com.nitditto.service.integration.BookingTargetResolver.BookingTarget;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,6 +30,8 @@ import org.springframework.http.ResponseEntity;
 @ExtendWith(MockitoExtension.class)
 class BookingTargetResolverTest {
 
+  @Mock
+  private AirlineClient airlineClient;
   @Mock
   private FlightClient flightClient;
   @Mock
@@ -42,12 +47,13 @@ class BookingTargetResolverTest {
 
   @BeforeEach
   void setUp() {
-    this.resolver = new BookingTargetResolver(this.flightClient, this.pricingClient);
+    this.resolver = new BookingTargetResolver(this.airlineClient, this.flightClient, this.pricingClient);
   }
 
   @Test
   void consistentRequest_resolvesAirlineFromTheFlightInstance_andKeepsTheFare() {
     this.givenInstance(this.flightId, FlightStatus.SCHEDULED);
+    this.givenLockedAirlines();
     this.givenFare(this.flightId, CabinClassType.ECONOMY);
 
     final BookingTarget target = this.resolver.resolve(this.request());
@@ -76,6 +82,7 @@ class BookingTargetResolverTest {
   @Test
   void fareOfAnotherFlight_isRejected() {
     this.givenInstance(this.flightId, FlightStatus.SCHEDULED);
+    this.givenLockedAirlines();
     this.givenFare(UUID.randomUUID(), CabinClassType.ECONOMY);
 
     assertThatThrownBy(() -> this.resolver.resolve(this.request()))
@@ -85,10 +92,21 @@ class BookingTargetResolverTest {
   @Test
   void fareOfAnotherCabinClass_isRejected() {
     this.givenInstance(this.flightId, FlightStatus.SCHEDULED);
+    this.givenLockedAirlines();
     this.givenFare(this.flightId, CabinClassType.BUSINESS);
 
     assertThatThrownBy(() -> this.resolver.resolve(this.request()))
         .isInstanceOf(BusinessException.class).hasMessageContaining("different cabin class");
+  }
+
+  @Test
+  void lockedAirline_isRejectedBeforeLookingUpTheFare() {
+    this.givenInstance(this.flightId, FlightStatus.SCHEDULED);
+    this.givenLockedAirlines(UUID.randomUUID(), this.airlineId);
+
+    assertThatThrownBy(() -> this.resolver.resolve(this.request()))
+        .isInstanceOf(BusinessException.class).hasMessageContaining("not accepting new bookings");
+    verifyNoInteractions(this.pricingClient);
   }
 
   @Test
@@ -101,6 +119,10 @@ class BookingTargetResolverTest {
   private BookingRequest request() {
     return BookingRequest.builder().flightId(this.flightId).flightInstanceId(this.instanceId).fareId(this.fareId)
         .cabinClassType(CabinClassType.ECONOMY).build();
+  }
+
+  private void givenLockedAirlines(final UUID... airlineIds) {
+    when(this.airlineClient.getLockedAirlineIds()).thenReturn(ApiResponse.success(List.of(airlineIds)));
   }
 
   private void givenInstance(final UUID ofFlight, final FlightStatus status) {

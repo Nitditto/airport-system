@@ -78,6 +78,7 @@ class FlightInstanceServiceImplTest {
 
   @BeforeEach
   void setUp() {
+    lenient().when(this.airlineClient.getLockedAirlineIds()).thenReturn(ApiResponse.success(List.of()));
     // Loader thật bọc quanh client mock: test đếm đúng số lời gọi HTTP mà service gây ra.
     this.service = new FlightInstanceServiceImpl(this.flightRepository, this.flightInstanceRepository,
         this.airlineClient, this.locationClient,
@@ -145,7 +146,7 @@ class FlightInstanceServiceImplTest {
     final List<FlightInstance> instances = List.of(
         instance(flight, departureId, arrivalId), instance(flight, departureId, arrivalId),
         instance(flight, departureId, arrivalId));
-    when(this.flightInstanceRepository.searchOpenForSale(any(), any(), any(), any(), any(), anyInt(), any()))
+    when(this.flightInstanceRepository.searchOpenForSale(any(), any(), any(), any(), any(), anyInt(), any(), any()))
         .thenReturn(new PageImpl<>(instances));
     when(this.flightRepository.findAllById(any())).thenReturn(List.of(flight));
     when(this.airlineClient.getAirlinesByIds(any())).thenReturn(ApiResponse.success(
@@ -207,7 +208,7 @@ class FlightInstanceServiceImplTest {
 
   @Test
   void searchPublic_returnsEmptyWithoutCallingOtherServices_whenNothingMatches() {
-    when(this.flightInstanceRepository.searchOpenForSale(any(), any(), any(), any(), any(), anyInt(), any()))
+    when(this.flightInstanceRepository.searchOpenForSale(any(), any(), any(), any(), any(), anyInt(), any(), any()))
         .thenReturn(Page.empty());
     when(this.locationClient.getAirportById(any())).thenReturn(
         ApiResponse.success(AirportResponse.builder().build()));
@@ -216,7 +217,26 @@ class FlightInstanceServiceImplTest {
         UUID.randomUUID(), UUID.randomUUID(), LocalDate.now(), 1, PageRequest.of(0, 50));
 
     assertThat(result.getContent()).isEmpty();
-    verifyNoInteractions(this.airlineClient);
+    verify(this.airlineClient, never()).getAirlinesByIds(any());
+    verify(this.airlineClient, never()).getAircraftsByIds(any());
+  }
+
+  @Test
+  void searchPublic_excludesLockedAirlines_andNeverPassesAnEmptyList() {
+    final UUID locked = UUID.randomUUID();
+    when(this.airlineClient.getLockedAirlineIds()).thenReturn(ApiResponse.success(List.of(locked)));
+    when(this.locationClient.getAirportById(any())).thenReturn(
+        ApiResponse.success(AirportResponse.builder().build()));
+    when(this.flightInstanceRepository.searchOpenForSale(any(), any(), any(), any(), any(), anyInt(), any(), any()))
+        .thenReturn(Page.empty());
+
+    this.service.searchPublic(UUID.randomUUID(), UUID.randomUUID(), LocalDate.now(), 1, PageRequest.of(0, 50));
+
+    @SuppressWarnings("unchecked")
+    final ArgumentCaptor<java.util.Collection<UUID>> excluded = ArgumentCaptor.forClass(java.util.Collection.class);
+    verify(this.flightInstanceRepository).searchOpenForSale(any(), any(), any(), any(), any(), anyInt(),
+        excluded.capture(), any());
+    assertThat(excluded.getValue()).contains(locked).hasSize(2);
   }
 
   @Test
@@ -224,14 +244,14 @@ class FlightInstanceServiceImplTest {
     final ZoneId farAhead = ZoneId.of("Pacific/Kiritimati"); // UTC+14, lệch xa mọi múi giờ server
     when(this.locationClient.getAirportById(any())).thenReturn(
         ApiResponse.success(AirportResponse.builder().timeZone(farAhead).build()));
-    when(this.flightInstanceRepository.searchOpenForSale(any(), any(), any(), any(), any(), anyInt(), any()))
+    when(this.flightInstanceRepository.searchOpenForSale(any(), any(), any(), any(), any(), anyInt(), any(), any()))
         .thenReturn(Page.empty());
 
     this.service.searchPublic(UUID.randomUUID(), UUID.randomUUID(), LocalDate.now(), 1, PageRequest.of(0, 50));
 
     final ArgumentCaptor<LocalDateTime> now = ArgumentCaptor.forClass(LocalDateTime.class);
     verify(this.flightInstanceRepository).searchOpenForSale(any(), any(), any(), any(), now.capture(),
-        anyInt(), any());
+        anyInt(), any(), any());
     assertThat(now.getValue()).isCloseTo(LocalDateTime.now(farAhead), within(1, ChronoUnit.MINUTES));
   }
 
@@ -239,7 +259,7 @@ class FlightInstanceServiceImplTest {
   void searchPublic_passesPassengerCount_andCapsPageSize() {
     when(this.locationClient.getAirportById(any())).thenReturn(
         ApiResponse.success(AirportResponse.builder().build()));
-    when(this.flightInstanceRepository.searchOpenForSale(any(), any(), any(), any(), any(), anyInt(), any()))
+    when(this.flightInstanceRepository.searchOpenForSale(any(), any(), any(), any(), any(), anyInt(), any(), any()))
         .thenReturn(Page.empty());
 
     this.service.searchPublic(UUID.randomUUID(), UUID.randomUUID(), LocalDate.now(), 3,
@@ -247,7 +267,7 @@ class FlightInstanceServiceImplTest {
 
     final ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
     verify(this.flightInstanceRepository).searchOpenForSale(any(), any(), any(), any(), any(), eq(3),
-        pageable.capture());
+        any(), pageable.capture());
     assertThat(pageable.getValue().getPageSize()).isEqualTo(100);
   }
 
