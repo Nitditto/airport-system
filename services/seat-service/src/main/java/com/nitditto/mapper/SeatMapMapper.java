@@ -18,10 +18,19 @@ public class SeatMapMapper {
                 .leftSeatsPerRow(seatMapRequest.getLeftSeatsPerRow())
                 .rightSeatsPerRow(seatMapRequest.getRightSeatsPerRow())
                 .cabinClassId(cabinClass != null ? cabinClass.getId() : null)
+                .windowSurcharge(seatMapRequest.getWindowSurcharge())
+                .aisleSurcharge(seatMapRequest.getAisleSurcharge())
+                .frontRows(seatMapRequest.getFrontRows())
+                .frontRowSurcharge(seatMapRequest.getFrontRowSurcharge())
                 .build();
     }
 
     public static void updateEntity(SeatMapRequest seatMapRequest, SeatMap seatMap) {
+        // Ghi đè cả khi null: owner xoá ô nào thì ô đó trở về mặc định.
+        seatMap.setWindowSurcharge(seatMapRequest.getWindowSurcharge());
+        seatMap.setAisleSurcharge(seatMapRequest.getAisleSurcharge());
+        seatMap.setFrontRows(seatMapRequest.getFrontRows());
+        seatMap.setFrontRowSurcharge(seatMapRequest.getFrontRowSurcharge());
         seatMap.setName(seatMapRequest.getName());
         seatMap.setTotalRows(seatMapRequest.getTotalRows());
         seatMap.setLeftSeatsPerRow(seatMapRequest.getLeftSeatsPerRow());
@@ -74,6 +83,10 @@ public class SeatMapMapper {
                 .totalRows(seatMap.getTotalRows())
                 .leftSeatsPerRow(seatMap.getLeftSeatsPerRow())
                 .rightSeatsPerRow(seatMap.getRightSeatsPerRow())
+                .windowSurcharge(seatMap.getWindowSurcharge())
+                .aisleSurcharge(seatMap.getAisleSurcharge())
+                .frontRows(seatMap.getFrontRows())
+                .frontRowSurcharge(seatMap.getFrontRowSurcharge())
                 .airlineId(seatMap.getAirlineId())
                 .cabinClassId(seatMap.getCabinClassId())
                 .cabinClassName(cabinClass != null ? cabinClass.getName().toString() : null)
@@ -103,6 +116,10 @@ public class SeatMapMapper {
                 .totalRows(seatMap.getTotalRows())
                 .leftSeatsPerRow(seatMap.getLeftSeatsPerRow())
                 .rightSeatsPerRow(seatMap.getRightSeatsPerRow())
+                .windowSurcharge(seatMap.getWindowSurcharge())
+                .aisleSurcharge(seatMap.getAisleSurcharge())
+                .frontRows(seatMap.getFrontRows())
+                .frontRowSurcharge(seatMap.getFrontRowSurcharge())
                 .cabinClassId(seatMap.getCabinClassId())
                 .build();
     }

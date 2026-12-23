@@ -42,4 +42,13 @@ public class SeatMap extends BaseEntity {
     @Column(name = "cabin_class_id", columnDefinition = "binary(16)", nullable = false, unique = true)
     private UUID cabinClassId;
 
+    // Quy tắc phụ thu chọn ghế; cả bốn null = không khai, dùng phụ thu mặc định theo loại ghế (seat.pricing.*).
+    private Double windowSurcharge;
+
+    private Double aisleSurcharge;
+
+    private Integer frontRows;
+
+    private Double frontRowSurcharge;
+
 }
