@@ -79,7 +79,7 @@ public class RouteConfig {
     public RouterFunction<ServerResponse> seatServiceRoutes() {
         return this.route("seat-service-routes", "seat-service",
                 "/api/cabin-classes/**", "/api/seat-maps/**", "/api/seats/**",
-                "/api/seat-instances/**", "/api/flight-instance-cabins/**");
+                "/api/seat-instances/**", "/api/flight-instance-cabins/**", "/api/aircraft-seat-templates/**");
     }
 
     @Bean

@@ -14,6 +14,7 @@ import com.nitditto.repository.CabinClassRepository;
 import com.nitditto.repository.SeatMapRepository;
 import com.nitditto.repository.SeatRepository;
 import com.nitditto.service.AirlineOwnershipGuard;
+import com.nitditto.service.SeatLayout;
 import com.nitditto.service.SeatService;
 import com.nitditto.service.SeatSurchargeRule;
 import lombok.RequiredArgsConstructor;
@@ -56,20 +57,18 @@ public class SeatServiceImpl implements SeatService {
         final SeatMap seatMap = this.seatMapRepository.findById(seatMapId).orElseThrow(
                 () -> new ResourceNotFoundException("SeatMap", "id", seatMapId));
 
-        final int leftSeatsPerRow = seatMap.getLeftSeatsPerRow();
-        final int rightSeatsPerRow = seatMap.getRightSeatsPerRow();
-        final int rows = seatMap.getTotalRows();
-        final int seatsPerRow = leftSeatsPerRow + rightSeatsPerRow;
+        final SeatLayout layout = SeatLayout.of(seatMap);
+        final int startRow = seatMap.getStartRow() != null ? seatMap.getStartRow() : 1;
 
         final List<Seat> seats = new ArrayList<>();
-        for (int row = 1; row <= rows; row++) {
-            for (int col = 0; col < seatsPerRow; col++) {
-                final String seatLetter = getSeatLetter(col);
-                final SeatType type = getSeatType(col, leftSeatsPerRow, rightSeatsPerRow);
+        for (int i = 0; i < seatMap.getTotalRows(); i++) {
+            final int row = startRow + i;
+            for (final char letter : layout.letters().toCharArray()) {
+                final SeatType type = layout.typeOf(letter);
                 final Seat seat = Seat.builder()
-                        .seatNumber(row + seatLetter)
+                        .seatNumber(row + String.valueOf(letter))
                         .seatRow(row)
-                        .columnLetter(seatLetter.charAt(0))
+                        .columnLetter(letter)
                         .seatType(type)
                         .seatMapId(seatMapId)
                         .cabinClassId(seatMap.getCabinClassId())
@@ -79,28 +78,8 @@ public class SeatServiceImpl implements SeatService {
                 seats.add(seat);
             }
         }
+        seatMap.setTotalSeats(seats.size());
         this.seatRepository.saveAll(seats);
-    }
-
-    private static SeatType getSeatType(final int col, final int leftSeatsPerRow, final int rightSeatsPerRow) {
-        final int totalSeats = leftSeatsPerRow + rightSeatsPerRow;
-        if (col == 0 || col == totalSeats - 1) {
-            return SeatType.WINDOW;
-        }
-        if (col == leftSeatsPerRow - 1 || col == leftSeatsPerRow) {
-            return SeatType.AISLE;
-        }
-        return SeatType.MIDDLE;
-    }
-
-    // 0=>A, 1=>B, ..., 25=>Z, 26=>AA, 27=>AB, ...
-    private static String getSeatLetter(int col) {
-        final StringBuilder sb = new StringBuilder();
-        while (col >= 0) {
-            sb.insert(0, (char) ('A' + col % 26));
-            col = col / 26 - 1;
-        }
-        return sb.toString();
     }
 
     @Override
