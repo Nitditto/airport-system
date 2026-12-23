@@ -125,4 +125,37 @@ class UserServiceImplTest {
         .isInstanceOf(BusinessException.class).hasMessageContaining("already registered");
     verify(this.userRepository, never()).save(any(User.class));
   }
+
+  @Test
+  void createUser_requiresPasswordChangeOnFirstLogin() {
+    when(this.userRepository.existsByEmail(anyString())).thenReturn(false);
+    when(this.passwordEncoder.encode(anyString())).thenReturn("h");
+    when(this.userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+    final CreatedUserResponse created = this.service.createUser(this.actorId,
+        new CreateUserRequest("A", "a@x.vn", null, UserRole.ROLE_AIRLINE_OWNER));
+
+    assertThat(created.getUser().getMustChangePassword()).isTrue();
+  }
+
+  @Test
+  void resetPassword_issuesTemporaryPassword_revokesSessions_andForcesChange() {
+    when(this.userRepository.findById(this.targetId)).thenReturn(Optional.of(this.target));
+    when(this.passwordEncoder.encode(anyString())).thenAnswer(inv -> "hash:" + inv.getArgument(0));
+    when(this.userRepository.save(this.target)).thenReturn(this.target);
+
+    final CreatedUserResponse reset = this.service.resetPassword(this.actorId, this.targetId);
+
+    assertThat(reset.getTemporaryPassword()).hasSize(16);
+    assertThat(this.target.getPassword()).isEqualTo("hash:" + reset.getTemporaryPassword());
+    assertThat(this.target.isMustChangePassword()).isTrue();
+    assertThat(this.target.getTokenVersion()).isEqualTo(1);
+  }
+
+  @Test
+  void resetPassword_rejectsResettingOwnPassword() {
+    assertThatThrownBy(() -> this.service.resetPassword(this.actorId, this.actorId))
+        .isInstanceOf(BusinessException.class);
+    verify(this.userRepository, never()).save(any(User.class));
+  }
 }

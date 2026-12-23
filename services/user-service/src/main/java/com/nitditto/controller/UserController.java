@@ -3,11 +3,14 @@ package com.nitditto.controller;
 import com.nitditto.enums.UserRole;
 import com.nitditto.enums.UserStatus;
 import com.nitditto.payload.dto.UserDTO;
+import com.nitditto.payload.request.ChangePasswordRequest;
 import com.nitditto.payload.request.CreateUserRequest;
+import com.nitditto.payload.response.AuthResponse;
 import com.nitditto.payload.response.CreatedUserResponse;
 import com.nitditto.payload.request.UserRoleRequest;
 import com.nitditto.payload.request.UserStatusRequest;
 import com.nitditto.payload.response.ApiResponse;
+import com.nitditto.service.AuthService;
 import com.nitditto.service.UserService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
@@ -38,6 +41,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class UserController {
 
   private final UserService userService;
+  private final AuthService authService;
 
   @GetMapping("/profile")
   public ResponseEntity<ApiResponse<UserDTO>> getUserProfile() {
@@ -74,6 +78,20 @@ public class UserController {
     // no-store: response chứa mật khẩu tạm, không để proxy/trình duyệt cache lại.
     return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
         .body(ApiResponse.success(this.userService.createUser(actorId, request)));
+  }
+
+  @PostMapping("/{id}/password-reset")
+  public ResponseEntity<ApiResponse<CreatedUserResponse>> resetPassword(@PathVariable("id") final UUID id,
+      @RequestHeader("X-User-Id") final UUID actorId) {
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+        .body(ApiResponse.success(this.userService.resetPassword(actorId, id)));
+  }
+
+  @PostMapping("/me/password")
+  public ResponseEntity<ApiResponse<AuthResponse>> changePassword(@RequestHeader("X-User-Id") final UUID userId,
+      @RequestBody @Valid final ChangePasswordRequest request) {
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.success(
+        this.authService.changePassword(userId, request.getCurrentPassword(), request.getNewPassword())));
   }
 
   @GetMapping

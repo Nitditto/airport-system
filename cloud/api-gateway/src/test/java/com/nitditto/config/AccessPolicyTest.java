@@ -42,6 +42,8 @@ class AccessPolicyTest {
       "PATCH,  /api/users/" + ID + "/role,                  ADMIN",
       "GET,    /api/users,                                  ADMIN",
       "POST,   /api/users,                                  ADMIN",
+      "POST,   /api/users/" + ID + "/password-reset,         ADMIN",
+      "POST,   /api/users/me/password,                      AUTHENTICATED",
       "POST,   /api/users/batch-by-ids,                     ADMIN",
       "GET,    /api/users/" + ID + ",                        AUTHENTICATED",
       "PUT,    /api/flight-instance-cabins/" + ID + ",       ADMIN",

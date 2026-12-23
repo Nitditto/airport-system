@@ -34,6 +34,7 @@ public class SecurityConfig {
                 .requestMatchers("/", "/auth/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/users").hasRole("SYSTEM_ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/users").hasRole("SYSTEM_ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/users/*/password-reset").hasRole("SYSTEM_ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/users/batch-by-ids").hasRole("SYSTEM_ADMIN")
                 .requestMatchers(HttpMethod.PATCH, "/api/users/*/status", "/api/users/*/role").hasRole("SYSTEM_ADMIN")
                 .anyRequest().authenticated()

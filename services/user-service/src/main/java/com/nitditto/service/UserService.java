@@ -28,6 +28,9 @@ public interface UserService {
   /** Tạo tài khoản owner/admin (ADMIN). Mật khẩu tạm do server sinh, trả đúng một lần. Khách tự đăng ký, không qua đây. */
   CreatedUserResponse createUser(UUID actorId, CreateUserRequest request);
 
+  /** Cấp lại mật khẩu tạm cho người khác (ADMIN): thu hồi phiên cũ, buộc đổi mật khẩu lần đầu, trả mật khẩu một lần. */
+  CreatedUserResponse resetPassword(UUID actorId, UUID targetId);
+
   /** Đổi vai trò (ADMIN). Tăng tokenVersion để mọi refresh token cũ mất hiệu lực; admin không tự đổi role của mình. */
   UserDTO updateUserRole(UUID actorId, UUID targetId, UserRole role);
 
