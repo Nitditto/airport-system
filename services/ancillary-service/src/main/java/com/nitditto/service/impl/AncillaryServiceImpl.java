@@ -51,6 +51,8 @@ public class AncillaryServiceImpl implements AncillaryService {
                 .name(request.getName())
                 .description(request.getDescription())
                 .metadata(request.getMetadata())
+                .defaultPrice(request.getDefaultPrice())
+                .includedFromCabin(request.getIncludedFromCabin())
                 .displayOrder(request.getDisplayOrder())
                 .airlineId(airlineResponse.getId())
                 .build();
@@ -102,6 +104,8 @@ public class AncillaryServiceImpl implements AncillaryService {
         ancillary.setName(request.getName());
         ancillary.setDescription(request.getDescription());
         ancillary.setMetadata(request.getMetadata());
+        ancillary.setDefaultPrice(request.getDefaultPrice());
+        ancillary.setIncludedFromCabin(request.getIncludedFromCabin());
         ancillary.setDisplayOrder(request.getDisplayOrder());
 
         Ancillary updated = ancillaryRepository.save(ancillary);

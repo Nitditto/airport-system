@@ -18,6 +18,7 @@ public class MealMapper {
                 .available(meal.getAvailable())
                 .requiresAdvanceBooking(meal.getRequiresAdvanceBooking())
                 .advanceBookingHours(meal.getAdvanceBookingHours())
+                .defaultPrice(meal.getDefaultPrice())
                 .displayOrder(meal.getDisplayOrder())
                 .airlineId(meal.getAirlineId())
                 .createdAt(meal.getCreatedAt())

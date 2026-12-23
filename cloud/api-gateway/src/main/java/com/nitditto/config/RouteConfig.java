@@ -98,7 +98,7 @@ public class RouteConfig {
     public RouterFunction<ServerResponse> ancillaryServiceRoutes() {
         return this.route("ancillary-service-routes", "ancillary-service",
                 "/api/meals/**", "/api/ancillaries/**", "/api/insurance-coverages/**",
-                "/api/flight-meals/**", "/api/flight-cabin-ancillaries/**");
+                "/api/flight-meals/**", "/api/flight-cabin-ancillaries/**", "/api/flight-extras/**");
     }
 
     @Bean

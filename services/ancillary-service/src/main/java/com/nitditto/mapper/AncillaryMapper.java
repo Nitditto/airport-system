@@ -21,6 +21,8 @@ public class AncillaryMapper {
         .description(ancillary.getDescription())
         .coverages(converageResponsesList)
         .metadata(ancillary.getMetadata())
+        .defaultPrice(ancillary.getDefaultPrice())
+        .includedFromCabin(ancillary.getIncludedFromCabin())
         .displayOrder(ancillary.getDisplayOrder())
         .airlineId(ancillary.getAirlineId())
         .build();
