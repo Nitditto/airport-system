@@ -36,8 +36,10 @@ class AccessPolicyTest {
       // quản trị
       "GET,    /api/airlines,                                ADMIN",
       "GET,    /api/airlines/admin,                          OWNER_OR_ADMIN",
-      "POST,   /api/airlines/" + ID + "/approve,             ADMIN",
-      "POST,   /api/airlines/" + ID + "/BAN;x=1,             ADMIN",
+      "POST,   /api/admin/airlines/" + ID + "/approve,       ADMIN",
+      "POST,   /api/admin/airlines/" + ID + "/reactivate,     ADMIN",
+      "POST,   /api/airlines/" + ID + "/approve,             OWNER",
+      "POST,   /api/admin/airlines/" + ID + "/BAN;x=1,       ADMIN",
       "PATCH,  /api/users/" + ID + "/Status/,               ADMIN",
       "PATCH,  /api/users/" + ID + "/role,                  ADMIN",
       "GET,    /api/admin/audit,                            ADMIN",

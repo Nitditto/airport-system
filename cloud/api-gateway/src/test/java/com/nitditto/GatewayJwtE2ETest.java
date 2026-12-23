@@ -378,15 +378,15 @@ class GatewayJwtE2ETest {
     }
 
     @Test
-    void owner_cannotApproveSuspendOrBanAirlines() throws Exception {
+    void owner_cannotChangeAirlineStatus() throws Exception {
       final String token = token(UUID.randomUUID(), ROLE_OWNER, SECRET, 60_000);
       final String id = UUID.randomUUID().toString();
 
-      assertThat(send("POST", "/api/airlines/" + id + "/approve", token, Map.of(), null).statusCode())
+      assertThat(send("POST", "/api/admin/airlines/" + id + "/approve", token, Map.of(), null).statusCode())
           .isEqualTo(403);
-      assertThat(send("POST", "/api/airlines/" + id + "/Suspend/", token, Map.of(), null).statusCode())
+      assertThat(send("POST", "/api/admin/airlines/" + id + "/Suspend/", token, Map.of(), null).statusCode())
           .isEqualTo(403);
-      assertThat(send("POST", "/api/airlines/" + id + "/ban;x=1", token, Map.of(), null).statusCode())
+      assertThat(send("POST", "/api/admin/airlines/" + id + "/ban;x=1", token, Map.of(), null).statusCode())
           .isEqualTo(403);
       assertThat(RECEIVED).isEmpty();
     }
@@ -395,7 +395,7 @@ class GatewayJwtE2ETest {
     void admin_canApproveAirlines() throws Exception {
       final String token = token(UUID.randomUUID(), ROLE_ADMIN, SECRET, 60_000);
 
-      assertThat(send("POST", "/api/airlines/" + UUID.randomUUID() + "/approve", token, Map.of(), null)
+      assertThat(send("POST", "/api/admin/airlines/" + UUID.randomUUID() + "/approve", token, Map.of(), null)
           .statusCode()).isEqualTo(200);
     }
 

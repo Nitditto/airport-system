@@ -87,7 +87,6 @@ final class AccessPolicy {
             // --- Quản trị.
             rule(GET, "/api/airlines", Access.ADMIN),
             rule(GET, "/api/airlines/admin", Access.OWNER_OR_ADMIN),
-            rule(ANY, "/api/airlines/[^/]+/(approve|suspend|ban)", Access.ADMIN),
             // Quản lý tài khoản; phải đứng trước luật chung /api/users (AUTHENTICATED).
             rule(ANY, "/api/admin(/.*)?", Access.ADMIN),
             rule(GET, "/api/users", Access.ADMIN),

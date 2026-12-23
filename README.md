@@ -12,7 +12,7 @@ Java 17 · Spring Boot 4.0.7 · Spring Cloud 2025.1.0 (Eureka, Gateway MVC, Open
 | `service-registry` | 8761 | — | Eureka server |
 | `config-server` | 8888 | — | Config tập trung (native, thư mục `config-repo/`); xem `docs/features/config-server.md` |
 | `user-service` | 5001 | `airline_user` | Đăng ký, đăng nhập (`/auth/signup`, `/auth/login`), ký JWT, profile. Seed tài khoản `ROLE_SYSTEM_ADMIN` từ `ADMIN_EMAIL`/`ADMIN_PASSWORD` |
-| `airline-core-service` | 5002 | `airline` | `Airline` (vòng đời `approve` / `suspend` / `ban`), `Aircraft` và số ghế theo hạng |
+| `airline-core-service` | 5002 | `airline` | `Airline` (vòng đời `approve` / `reactivate` / `suspend` / `ban`), `Aircraft` và số ghế theo hạng |
 | `flight-ops-service` | 5003 | `airline_flight` | `Flight` (tuyến bay của hãng), `FlightSchedule` (ngày bay trong tuần, tạo sẵn `FlightInstance`), `FlightInstance` (chuyến cụ thể theo ngày, `FlightStatus`) |
 | `location-service` | 5004 | `airline_location` | `City`, `Airport`, tìm thành phố theo tên/mã quốc gia |
 | `pricing-service` | 5005 | `airline_pricing` | `Fare` theo cặp (flight, cabin class), `FareRules`, `BaggagePolicy`, tìm giá |

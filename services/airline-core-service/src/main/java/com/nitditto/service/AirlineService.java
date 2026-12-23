@@ -26,7 +26,7 @@ public interface AirlineService {
 
   void deleteAirline(UUID id, UUID ownerId);
 
-  AirlineResponse changeStatusByAdmin(UUID airlineId, AirlineStatus status, UUID actorId);
+  AirlineResponse changeStatusByAdmin(UUID airlineId, AdminAirlineAction action, String reason, UUID actorId);
 
   List<AirlineDropDownItem> getAirlineDropDown();
 

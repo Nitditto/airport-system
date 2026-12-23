@@ -13,8 +13,10 @@ import com.nitditto.payload.response.AirlineResponse;
 import com.nitditto.repository.AircraftRepository;
 import com.nitditto.repository.AirlineRepository;
 import com.nitditto.repository.spec.AirlineSpecs;
+import com.nitditto.service.AdminAirlineAction;
 import com.nitditto.service.AirlineService;
 import java.time.Clock;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -105,27 +107,28 @@ public class AirlineServiceImpl implements AirlineService {
 
   @Override
   @Transactional
-  public AirlineResponse changeStatusByAdmin(final UUID airlineId, final AirlineStatus status, final UUID actorId) {
+  public AirlineResponse changeStatusByAdmin(final UUID airlineId, final AdminAirlineAction action,
+      final String reason, final UUID actorId) {
+    if (action.requiresReason() && (reason == null || reason.isBlank())) {
+      throw new BusinessException("Reason is required to " + action.name().toLowerCase() + " an airline");
+    }
     final Airline airline = this.airlineRepository.findById(airlineId)
         .orElseThrow(() -> new ResourceNotFoundException("Airline", "id", airlineId));
     final AirlineStatus previous = airline.getStatus();
-    airline.setStatus(status);
-    if (previous != status) {
-      // Chỉ ADMIN gọi được (gateway), nên vai trò người thực hiện cố định.
-      this.events.publishEvent(AuditEvent.of(this.clock.instant(), actorId, UserRole.ROLE_SYSTEM_ADMIN,
-          auditAction(status), "AIRLINE", airlineId, airlineId, Map.of("from", previous.name(), "to", status.name())));
+    if (!action.allowedFrom(previous)) {
+      throw new BusinessException("Cannot " + action.name().toLowerCase() + " an airline that is " + previous);
     }
-    final Airline updatedAirline = this.airlineRepository.save(airline);
-    return AirlineMapper.toResponse(updatedAirline);
-  }
-
-  private static String auditAction(final AirlineStatus status) {
-    return switch (status) {
-      case ACTIVE -> "AIRLINE_APPROVED";
-      case SUSPENDED -> "AIRLINE_SUSPENDED";
-      case BANNED -> "AIRLINE_BANNED";
-      case PENDING -> "AIRLINE_SET_PENDING";
-    };
+    airline.setStatus(action.target());
+    final Map<String, String> detail = new LinkedHashMap<>();
+    detail.put("from", previous.name());
+    detail.put("to", action.target().name());
+    if (reason != null && !reason.isBlank()) {
+      detail.put("reason", reason.strip());
+    }
+    // Chỉ ADMIN gọi được (gateway), nên vai trò người thực hiện cố định.
+    this.events.publishEvent(AuditEvent.of(this.clock.instant(), actorId, UserRole.ROLE_SYSTEM_ADMIN,
+        action.auditAction(), "AIRLINE", airlineId, airlineId, detail));
+    return AirlineMapper.toResponse(this.airlineRepository.save(airline));
   }
 
   @Override

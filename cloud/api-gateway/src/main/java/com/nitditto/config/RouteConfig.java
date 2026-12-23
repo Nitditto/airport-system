@@ -73,7 +73,8 @@ public class RouteConfig {
 
     @Bean
     public RouterFunction<ServerResponse> airlineCoreServiceRoutes() {
-        return this.route("airline-core-routes", "airline-core-service", "/api/airlines/**", "/api/aircrafts/**");
+        return this.route("airline-core-routes", "airline-core-service", "/api/airlines/**", "/api/aircrafts/**",
+                "/api/admin/airlines/**");
     }
 
     @Bean
