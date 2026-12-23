@@ -1,6 +1,8 @@
 package com.nitditto.exception;
 
 import com.nitditto.payload.response.ApiResponse;
+import feign.FeignException;
+import feign.RetryableException;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -53,6 +55,27 @@ public class GlobalExceptionHandler {
   public ResponseEntity<ApiResponse<Void>> handleUnknownProperty(final PropertyReferenceException ex) {
     return ResponseEntity.status(HttpStatus.BAD_REQUEST)
         .body(ApiResponse.error("Unknown sort property: " + ex.getPropertyName()));
+  }
+
+  // Lỗi từ service khác mà tầng service chưa dịch sang BusinessException/ResourceNotFoundException (feign-client.md).
+  // Không trả ex.getMessage(): nó chứa URL nội bộ và body response của service đích. Chi tiết chỉ ghi log.
+  @ExceptionHandler(FeignException.class)
+  public ResponseEntity<ApiResponse<Void>> handleFeign(final FeignException ex) {
+    final String target = ex.request() != null ? ex.request().httpMethod() + " " + ex.request().url() : "unknown";
+    if (ex instanceof FeignException.NotFound) {
+      log.warn("Upstream resource not found: {}", target);
+      return ResponseEntity.status(HttpStatus.NOT_FOUND)
+          .body(ApiResponse.error("Referenced resource was not found"));
+    }
+    if (ex instanceof RetryableException || ex.status() < 0
+        || ex.status() == HttpStatus.SERVICE_UNAVAILABLE.value()) {
+      log.error("Upstream service unavailable: {}", target, ex);
+      return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+          .body(ApiResponse.error("A dependent service is temporarily unavailable, please retry"));
+    }
+    log.error("Upstream call failed with status {}: {}", ex.status(), target, ex);
+    return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+        .body(ApiResponse.error("A dependent service failed to process the request"));
   }
 
   @ExceptionHandler(Exception.class)
