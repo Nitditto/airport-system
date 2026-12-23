@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import com.nitditto.domain.AncillaryMetadata;
 import com.nitditto.enums.AncillaryType;
+import com.nitditto.enums.CabinClassType;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -32,6 +33,8 @@ public class AncillaryResponse {
 
   private AncillaryMetadata metadata;
   private List<InsuranceCoverageResponse> coverages;
+  private Double defaultPrice;
+  private CabinClassType includedFromCabin;
   private Integer displayOrder;
   private UUID airlineId;
 

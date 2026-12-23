@@ -13,6 +13,8 @@ public interface FlightCabinAncillaryRepository extends JpaRepository<FlightCabi
 
   List<FlightCabinAncillary> findByFlightIdAndCabinClassId(UUID flightId, UUID cabinClassId);
 
+  List<FlightCabinAncillary> findByFlightId(UUID flightId);
+
   boolean existsByAncillaryId(UUID ancillaryId);
 
   boolean existsByFlightIdAndCabinClassIdAndAncillaryId(UUID flightId, UUID cabinClassId, UUID ancillaryId);

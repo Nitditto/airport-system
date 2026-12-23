@@ -5,6 +5,7 @@ import java.util.UUID;
 import com.nitditto.domain.AncillaryMetadata;
 import com.nitditto.entity.BaseEntity;
 import com.nitditto.enums.AncillaryType;
+import com.nitditto.enums.CabinClassType;
 import com.nitditto.service.AncillaryMetadataConverter;
 
 import jakarta.persistence.Column;
@@ -40,6 +41,11 @@ public class Ancillary extends BaseEntity {
 
   @Convert(converter = AncillaryMetadataConverter.class)
   private AncillaryMetadata metadata;
+
+  private Double defaultPrice;
+
+  @Enumerated(EnumType.STRING)
+  private CabinClassType includedFromCabin;
 
   private Integer displayOrder;
   private UUID airlineId;

@@ -1,6 +1,7 @@
 package com.nitditto.payload.request;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -36,6 +37,9 @@ public class MealRequest {
 
     private Integer advanceBookingHours;
 
+    // Giá mặc định khi áp cho chuyến; null = không tự gắn món này vào chuyến.
+    @PositiveOrZero(message = "Default price must not be negative")
+    private Double defaultPrice;
     private Integer displayOrder;
 
 }

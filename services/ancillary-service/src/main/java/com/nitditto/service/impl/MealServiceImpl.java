@@ -50,6 +50,7 @@ public class MealServiceImpl implements MealService {
                 .requiresAdvanceBooking(
                         request.getRequiresAdvanceBooking() != null ? request.getRequiresAdvanceBooking() : false)
                 .advanceBookingHours(request.getAdvanceBookingHours())
+                .defaultPrice(request.getDefaultPrice())
                 .displayOrder(request.getDisplayOrder() != null ? request.getDisplayOrder() : 0)
                 .airlineId(airlineResponse.getId())
                 .build();
@@ -86,6 +87,7 @@ public class MealServiceImpl implements MealService {
             meal.setRequiresAdvanceBooking(request.getRequiresAdvanceBooking());
         }
         meal.setAdvanceBookingHours(request.getAdvanceBookingHours());
+        meal.setDefaultPrice(request.getDefaultPrice());
         if (request.getDisplayOrder() != null) {
             meal.setDisplayOrder(request.getDisplayOrder());
         }

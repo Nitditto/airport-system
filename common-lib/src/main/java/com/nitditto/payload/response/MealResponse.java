@@ -23,6 +23,7 @@ public class MealResponse {
     private Boolean available;
     private Boolean requiresAdvanceBooking;
     private Integer advanceBookingHours;
+    private Double defaultPrice;
     private Integer displayOrder;
     private UUID airlineId;
     private Instant createdAt;

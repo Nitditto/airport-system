@@ -12,4 +12,7 @@ public interface SeatClient {
 
     @GetMapping("/api/cabin-classes/{id}")
     ApiResponse<CabinClassResponse> getCabinClassById(@PathVariable("id") UUID id);
+
+    @GetMapping("/api/cabin-classes/aircraft/{id}")
+    ApiResponse<java.util.List<CabinClassResponse>> getCabinClassesByAircraftId(@PathVariable("id") UUID id);
 }

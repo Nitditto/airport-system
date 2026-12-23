@@ -42,6 +42,8 @@ public class Meal extends BaseEntity {
 
     private Integer advanceBookingHours;
 
+    private Double defaultPrice;
+
     @Builder.Default
     private Integer displayOrder = 0;
 

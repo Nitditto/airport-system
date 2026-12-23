@@ -56,7 +56,7 @@ final class AccessPolicy {
 // (ActingAdmin): mọi service xác định hãng từ X-User-Id của chủ hãng nên gateway đổi X-User-Id sang chủ hãng đích.
     private static final String AIRLINE_DATA = "/api/(airlines|aircrafts|cabin-classes|seat-maps|seats|seat-instances"
             + "|flight-instance-cabins|flights|flight-instances|flight-schedules|fares|fare-rules|baggage-policies"
-            + "|meals|ancillaries|insurance-coverages|flight-meals|flight-cabin-ancillaries)(/.*)?";
+            + "|meals|ancillaries|insurance-coverages|flight-meals|flight-cabin-ancillaries|flight-extras)(/.*)?";
 
     /**
      * Thứ tự quan trọng: ngoại lệ hẹp (công khai, nội bộ chỉ ADMIN, ghi của khách) đứng trước luật chung của từng nhóm.

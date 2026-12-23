@@ -2,9 +2,11 @@ package com.nitditto.payload.request;
 
 import com.nitditto.domain.AncillaryMetadata;
 import com.nitditto.enums.AncillaryType;
+import com.nitditto.enums.CabinClassType;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -36,6 +38,13 @@ public class AncillaryRequest {
   @Size(max = 500, message = "Icon URL cannot be longer than 500 characters")
   private String iconUrl;
   private AncillaryMetadata metadata;
+
+  // Giá mặc định khi áp cho chuyến; null = không tự gắn dịch vụ này (trừ khi có includedFromCabin).
+  @PositiveOrZero(message = "Default price must not be negative")
+  private Double defaultPrice;
+
+  // Hạng này trở lên được tặng kèm trong giá vé (giá lẻ = 0), vd. BUSINESS = Business và First.
+  private CabinClassType includedFromCabin;
 
   private Integer displayOrder;
 
