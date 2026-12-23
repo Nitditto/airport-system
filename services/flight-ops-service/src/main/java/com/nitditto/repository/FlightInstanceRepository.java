@@ -2,6 +2,7 @@ package com.nitditto.repository;
 
 import com.nitditto.model.FlightInstance;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -64,6 +65,25 @@ public interface FlightInstanceRepository extends JpaRepository<FlightInstance, 
                                             else fi.totalSeats - :bookedSeats end
              where fi.id = :id""")
     int syncAvailableSeats(@Param("id") UUID id, @Param("bookedSeats") int bookedSeats);
+
+    // Chỉ cần giờ khởi hành để biết suất nào của lịch đã có: không load cả entity.
+    @Query("""
+            select fi.departureDateTime from FlightInstance fi
+             where fi.scheduleId = :scheduleId
+               and fi.departureDateTime >= :from
+               and fi.departureDateTime < :to""")
+    List<LocalDateTime> findDepartureDateTimes(@Param("scheduleId") UUID scheduleId,
+            @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    // Suất sắp khởi hành, còn mở và chưa có ghế nào bán: đổi giờ cho các suất này không ảnh hưởng khách nào.
+    @Query("""
+            select fi from FlightInstance fi
+             where fi.scheduleId = :scheduleId
+               and fi.departureDateTime > :now
+               and fi.status = com.nitditto.enums.FlightStatus.SCHEDULED
+               and fi.availableSeats = fi.totalSeats""")
+    List<FlightInstance> findUnsoldUpcomingBySchedule(@Param("scheduleId") UUID scheduleId,
+            @Param("now") LocalDateTime now);
 
     boolean existsByFlightId(UUID flightId);
 

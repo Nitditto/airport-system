@@ -2,7 +2,9 @@ package com.nitditto.controller;
 
 import com.nitditto.payload.request.FlightScheduleRequest;
 import com.nitditto.payload.response.ApiResponse;
+import com.nitditto.payload.response.FlightScheduleGenerationResponse;
 import com.nitditto.payload.response.FlightScheduleResponse;
+import com.nitditto.service.FlightScheduleGenerationService;
 import com.nitditto.service.FlightScheduleService;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -26,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class FlightScheduleController {
 
   private final FlightScheduleService flightScheduleService;
+  private final FlightScheduleGenerationService generationService;
 
   @PostMapping
   public ResponseEntity<ApiResponse<FlightScheduleResponse>> createFlightSchedule(
@@ -56,6 +59,13 @@ public class FlightScheduleController {
   ) {
     return ResponseEntity.ok(ApiResponse.success(
         this.flightScheduleService.updateFlightSchedule(userId, id, flightScheduleRequest)));
+  }
+
+  // Owner bấm "Sinh ngay": bù các suất còn thiếu đến hết cửa sổ horizon (chạy lại không sinh trùng).
+  @PostMapping("/{id}/generate")
+  public ResponseEntity<ApiResponse<FlightScheduleGenerationResponse>> generateFlightInstances(
+      @RequestHeader("X-User-Id") final UUID userId, @PathVariable final UUID id) {
+    return ResponseEntity.ok(ApiResponse.success(this.generationService.generateNow(userId, id)));
   }
 
   @DeleteMapping("/{id}")

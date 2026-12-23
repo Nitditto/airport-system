@@ -29,6 +29,9 @@ import lombok.Setter;
                 @Index(name = "idx_flight_instance_airline_departure",
                         columnList = "airline_id, departure_date_time"),
                 @Index(name = "idx_flight_instance_flight", columnList = "flight_id"),
+                // Chạy sinh lại không được tạo suất trùng: lưới an toàn khi hai instance cùng sinh một lịch.
+                @Index(name = "uk_flight_instance_schedule_departure",
+                        columnList = "schedule_id, departure_date_time", unique = true),
                 @Index(name = "idx_flight_instance_route_departure",
                         columnList = "departure_airport_id, arrival_airport_id, departure_date_time")
         }

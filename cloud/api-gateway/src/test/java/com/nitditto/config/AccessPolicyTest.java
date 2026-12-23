@@ -62,6 +62,8 @@ class AccessPolicyTest {
       // dữ liệu của hãng
       "GET,    /api/flights/" + ID + ",                      AUTHENTICATED",
       "PUT,    /api/flights/" + ID + ",                      OWNER_OR_ACTING_ADMIN",
+      // POST không phải sửa/xoá hãng nên admin không đóng vai chủ hãng được.
+      "POST,   /api/flight-schedules/" + ID + "/generate,    OWNER",
       "POST,   /api/meals,                                   OWNER",
       "PATCH,  /api/fares/" + ID + ",                       OWNER_OR_ACTING_ADMIN",
       "DELETE, /api/aircrafts/" + ID + ",                    OWNER_OR_ACTING_ADMIN",

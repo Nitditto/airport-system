@@ -22,7 +22,11 @@ import lombok.Setter;
 @Entity
 @Table(
         name = "flight_schedules",
-        indexes = @Index(name = "idx_flight_schedule_flight", columnList = "flight_id")
+        indexes = {
+                @Index(name = "idx_flight_schedule_flight", columnList = "flight_id"),
+                // Job đêm lọc lịch đang bật tự gia hạn còn hiệu lực.
+                @Index(name = "idx_flight_schedule_auto_renew", columnList = "auto_renew, is_active, end_date")
+        }
 )
 @Getter
 @Setter
@@ -60,4 +64,11 @@ public class FlightSchedule extends BaseEntity {
 
   @Builder.Default
   private Boolean isActive = true;
+
+  // Nullable có chủ đích: ddl-auto chỉ thêm cột nullable được vào bảng đã có dữ liệu; null coi như false.
+  @Column(name = "auto_renew")
+  private Boolean autoRenew;
+
+  @Column(name = "generated_until")
+  private LocalDate generatedUntil;
 }

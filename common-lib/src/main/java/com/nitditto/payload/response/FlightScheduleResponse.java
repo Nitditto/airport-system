@@ -32,4 +32,8 @@ public class FlightScheduleResponse {
   private List<DayOfWeek> operatingDays;
 
   private Boolean isActive;
+
+  private Boolean autoRenew;
+  // Ngày xa nhất đã có suất bay do hệ thống sinh; null = chưa sinh lần nào theo cơ chế mới.
+  private LocalDate generatedUntil;
 }
