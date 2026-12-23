@@ -1,5 +1,6 @@
 package com.nitditto.seat_service;
 
+import com.nitditto.config.SeatPricingProperties;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -55,7 +56,7 @@ class SeatOwnershipTest {
   void setUp() {
     final AirlineOwnershipGuard guard = new AirlineOwnershipGuard(this.airlineClient);
     this.seatService = new SeatServiceImpl(this.seatRepository, this.seatMapRepository,
-        this.cabinClassRepository, guard);
+        this.cabinClassRepository, guard, new SeatPricingProperties(0, 0));
     this.cabinClassService = new CabinClassServiceImpl(this.cabinClassRepository, this.seatMapRepository,
         this.seatRepository, guard);
     when(this.airlineClient.getAirlineByOwner(this.ownerId)).thenReturn(

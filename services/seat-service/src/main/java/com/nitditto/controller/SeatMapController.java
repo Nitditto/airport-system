@@ -48,6 +48,13 @@ public class SeatMapController {
         return ResponseEntity.ok(ApiResponse.success(this.seatMapService.updateSeatMap(userId, id, seatMapRequest)));
     }
 
+    // Owner bấm "Áp cho suất đã sinh": đổi phụ thu của các ghế còn trống theo bảng giá hiện tại của sơ đồ.
+    @PostMapping("/{id}/apply-pricing")
+    public ResponseEntity<ApiResponse<Integer>> applyPricing(@RequestHeader("X-User-Id") final UUID userId,
+            @PathVariable final UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(this.seatMapService.applyPricingToAvailableInstances(userId, id)));
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteSeatMap(@RequestHeader("X-User-Id") final UUID userId,
             @PathVariable final UUID id) {

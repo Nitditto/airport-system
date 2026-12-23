@@ -1,5 +1,6 @@
 package com.nitditto.service.impl;
 
+import com.nitditto.config.SeatPricingProperties;
 import com.nitditto.exception.BusinessException;
 import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.mapper.SeatMapMapper;
@@ -9,17 +10,23 @@ import com.nitditto.model.SeatMap;
 import com.nitditto.payload.request.SeatMapRequest;
 import com.nitditto.payload.response.SeatMapResponse;
 import com.nitditto.repository.CabinClassRepository;
+import com.nitditto.repository.SeatInstanceRepository;
 import com.nitditto.repository.SeatMapRepository;
 import com.nitditto.repository.SeatRepository;
 import com.nitditto.service.AirlineOwnershipGuard;
 import com.nitditto.service.SeatMapService;
 import com.nitditto.service.SeatService;
+import com.nitditto.service.SeatSurchargeRule;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -32,6 +39,8 @@ public class SeatMapServiceImpl implements SeatMapService {
     private final SeatRepository seatRepository;
     private final SeatService seatService;
     private final AirlineOwnershipGuard ownershipGuard;
+    private final SeatInstanceRepository seatInstanceRepository;
+    private final SeatPricingProperties pricingProperties;
 
     @Override
     @Transactional
@@ -43,6 +52,7 @@ public class SeatMapServiceImpl implements SeatMapService {
             throw new BusinessException("Seat map already exists for this cabin class");
         }
 
+        this.requireFrontRowsWithinMap(seatMapRequest);
         final SeatMap seatMap = SeatMapMapper.toEntity(seatMapRequest, cabinClass);
         seatMap.setAirlineId(airlineId);
         final SeatMap savedSeatMap = this.seatMapRepository.save(seatMap);
@@ -93,6 +103,11 @@ public class SeatMapServiceImpl implements SeatMapService {
                 || seatMap.getLeftSeatsPerRow() != seatMapRequest.getLeftSeatsPerRow()
                 || seatMap.getRightSeatsPerRow() != seatMapRequest.getRightSeatsPerRow();
         final boolean cabinClassChanged = !seatMap.getCabinClassId().equals(cabinClass.getId());
+        this.requireFrontRowsWithinMap(seatMapRequest);
+        final boolean pricingChanged = !Objects.equals(seatMap.getWindowSurcharge(), seatMapRequest.getWindowSurcharge())
+                || !Objects.equals(seatMap.getAisleSurcharge(), seatMapRequest.getAisleSurcharge())
+                || !Objects.equals(seatMap.getFrontRows(), seatMapRequest.getFrontRows())
+                || !Objects.equals(seatMap.getFrontRowSurcharge(), seatMapRequest.getFrontRowSurcharge());
 
         SeatMapMapper.updateEntity(seatMapRequest, seatMap);
         seatMap.setCabinClassId(cabinClass.getId());
@@ -106,10 +121,46 @@ public class SeatMapServiceImpl implements SeatMapService {
             // DELETE, ghế mới sẽ đâm vào unique constraint (seat_map_id, seat_number) của ghế cũ.
             this.seatRepository.flush();
             this.seatService.generateSeats(updatedSeatMap.getId());
+        } else if (pricingChanged) {
+            this.repriceSeats(updatedSeatMap);
         }
 
         final List<Seat> seats = this.seatRepository.findBySeatMapId(updatedSeatMap.getId());
         return SeatMapMapper.toResponse(updatedSeatMap, cabinClass, seats);
+    }
+
+    // Tính lại giá ghế mẫu theo quy tắc mới; ghi đè cả giá owner đã chỉnh tay từng ghế. Suất đã sinh không đổi ở đây.
+    private void repriceSeats(final SeatMap seatMap) {
+        final List<Seat> seats = this.seatRepository.findBySeatMapId(seatMap.getId());
+        for (final Seat seat : seats) {
+            seat.setPremiumSuperCharge(SeatSurchargeRule.forNewSeat(seatMap, seat.getSeatType(), seat.getSeatRow(),
+                    this.pricingProperties));
+        }
+        this.seatRepository.saveAll(seats);
+    }
+
+    @Override
+    @Transactional
+    public int applyPricingToAvailableInstances(final UUID userId, final UUID seatMapId) {
+        final SeatMap seatMap = this.findOwnedSeatMap(this.ownershipGuard.writableAirlineIdOf(userId), seatMapId);
+        // Gom ghế theo mức phụ thu rồi cập nhật hàng loạt mỗi mức một lần: số lần gọi = số mức giá khác nhau của sơ đồ
+        // (thường vài chục là cùng, kể cả khi mọi ghế bị chỉnh tay), không phải số ghế hay số suất bay.
+        final Map<Double, List<UUID>> seatIdsBySurcharge = new HashMap<>();
+        for (final Seat seat : this.seatRepository.findBySeatMapId(seatMap.getId())) {
+            seatIdsBySurcharge.computeIfAbsent(SeatSurchargeRule.effective(seat, this.pricingProperties),
+                    key -> new ArrayList<>()).add(seat.getId());
+        }
+        int updated = 0;
+        for (final Map.Entry<Double, List<UUID>> entry : seatIdsBySurcharge.entrySet()) {
+            updated += this.seatInstanceRepository.updateSurchargeOfAvailable(entry.getValue(), entry.getKey());
+        }
+        return updated;
+    }
+
+    private void requireFrontRowsWithinMap(final SeatMapRequest request) {
+        if (request.getFrontRows() != null && request.getFrontRows() > request.getTotalRows()) {
+            throw new BusinessException("Front rows cannot exceed total rows");
+        }
     }
 
     @Override

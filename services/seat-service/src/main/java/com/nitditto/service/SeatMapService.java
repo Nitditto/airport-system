@@ -16,4 +16,7 @@ public interface SeatMapService {
 
     void deleteSeatMap(UUID userId, UUID seatMapId);
 
+    /** Áp bảng phụ thu hiện tại của sơ đồ ghế cho các ghế còn trống của suất bay đã sinh. Trả về số ghế đã đổi giá. */
+    int applyPricingToAvailableInstances(UUID userId, UUID seatMapId);
+
 }

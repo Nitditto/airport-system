@@ -19,6 +19,11 @@ public class SeatMapResponse {
 
     private Integer totalRows;
 
+    private Double windowSurcharge;
+    private Double aisleSurcharge;
+    private Integer frontRows;
+    private Double frontRowSurcharge;
+
     private UUID airlineId;
     private String airlineName;
     private String airlineCode;
