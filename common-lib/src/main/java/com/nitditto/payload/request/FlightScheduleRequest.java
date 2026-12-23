@@ -37,4 +37,7 @@ public class FlightScheduleRequest {
   private List<DayOfWeek> operatingDays;
 
   private Boolean isActive;
+
+  // Bật thì hệ thống chỉ sinh suất bay trong cửa sổ horizon phía trước và job đêm tự bù tiếp; null/false = sinh hết một lần.
+  private Boolean autoRenew;
 }

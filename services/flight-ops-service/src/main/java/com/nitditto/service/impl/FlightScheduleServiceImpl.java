@@ -1,13 +1,11 @@
 package com.nitditto.service.impl;
 
 import com.nitditto.client.AirlineClient;
-import com.nitditto.enums.FlightStatus;
 import com.nitditto.exception.BusinessException;
 import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.mapper.FlightScheduleMapper;
 import com.nitditto.model.Flight;
 import com.nitditto.model.FlightSchedule;
-import com.nitditto.payload.request.FlightInstanceRequest;
 import com.nitditto.payload.request.FlightScheduleRequest;
 import com.nitditto.payload.response.AirlineResponse;
 import com.nitditto.payload.response.AirportResponse;
@@ -16,17 +14,14 @@ import com.nitditto.repository.FlightRepository;
 import com.nitditto.repository.FlightScheduleRepository;
 import com.nitditto.service.AirlineOwnershipGuard;
 import com.nitditto.service.FlightInstanceService;
+import com.nitditto.service.FlightScheduleGenerationService;
 import com.nitditto.service.FlightScheduleService;
 import com.nitditto.service.integration.ReferenceData;
 import com.nitditto.service.integration.ReferenceDataLoader;
 
-import java.time.DayOfWeek;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -43,6 +38,7 @@ public class FlightScheduleServiceImpl implements FlightScheduleService {
     private final FlightRepository flightRepository;
     private final FlightScheduleRepository flightScheduleRepository;
     private final FlightInstanceService flightInstanceService;
+    private final FlightScheduleGenerationService generationService;
     private final AirlineClient airlineClient;
     private final ReferenceDataLoader referenceDataLoader;
     private final AirlineOwnershipGuard ownershipGuard;
@@ -71,32 +67,16 @@ public class FlightScheduleServiceImpl implements FlightScheduleService {
         final FlightSchedule flightSchedule = FlightScheduleMapper.toEntity(flightScheduleRequest, flight);
         final FlightSchedule savedSchedule = this.flightScheduleRepository.save(flightSchedule);
 
-        // create flight instance for saved scheduled
-        // 11/03 to 10/04
-        final Set<DayOfWeek> operatingDays = savedSchedule.getOperatingDays();
-        final LocalDate startDate = savedSchedule.getStartDate();
-        final LocalDate endDate = savedSchedule.getEndDate();
-
-        final List<FlightInstanceRequest> flightInstanceRequests = new ArrayList<>();
-        for (LocalDate date = startDate; !date.isAfter(endDate); date = date.plusDays(1)) {
-            if (operatingDays.contains(date.getDayOfWeek())) {
-                LocalDateTime departureDateTime = LocalDateTime.of(date, savedSchedule.getDepartureTime());
-                LocalDateTime arrivalDateTime = LocalDateTime.of(date, savedSchedule.getArrivalTime());
-                if (arrivalDateTime.isBefore(departureDateTime)) {
-                    arrivalDateTime = arrivalDateTime.plusDays(1);
-                }
-                flightInstanceRequests.add(FlightInstanceRequest.builder()
-                        .scheduleId(savedSchedule.getId())
-                        .flightId(flight.getId())
-                        .arrivalAirportId(flight.getArrivalAirportId())
-                        .departureAirportId(flight.getDepartureAirportId())
-                        .status(FlightStatus.SCHEDULED)
-                        .departureDateTime(departureDateTime)
-                        .arrivalDateTime(arrivalDateTime)
-                        .build());
-            }
+        if (Boolean.TRUE.equals(savedSchedule.getAutoRenew())) {
+            // Chỉ sinh trong cửa sổ horizon; job đêm bù tiếp khi ngày trôi qua.
+            this.generationService.generateAhead(savedSchedule, flight);
+        } else {
+            // Giữ hành vi cũ: sinh trọn startDate..endDate một lần.
+            this.flightInstanceService.createFlightInstances(airlineId, FlightScheduleMapper.toInstanceRequests(
+                    savedSchedule, flight, savedSchedule.getStartDate(), savedSchedule.getEndDate()));
+            this.flightScheduleRepository.updateGeneratedUntil(savedSchedule.getId(), savedSchedule.getEndDate());
+            savedSchedule.setGeneratedUntil(savedSchedule.getEndDate());
         }
-        this.flightInstanceService.createFlightInstances(airlineId, flightInstanceRequests);
         return FlightScheduleMapper.toResponse(savedSchedule, flight,
                 AirportResponse.builder().id(flight.getArrivalAirportId()).build(),
                 AirportResponse.builder().id(flight.getDepartureAirportId()).build());
@@ -122,8 +102,13 @@ public class FlightScheduleServiceImpl implements FlightScheduleService {
     public FlightScheduleResponse updateFlightSchedule(final UUID userId, final UUID id,
                                                        final FlightScheduleRequest flightScheduleRequest) {
         final FlightSchedule flightSchedule = this.findOwnedSchedule(userId, id);
+        final boolean timesChanged = !flightScheduleRequest.getDepartureTime().equals(flightSchedule.getDepartureTime())
+                || !flightScheduleRequest.getArrivalTime().equals(flightSchedule.getArrivalTime());
         FlightScheduleMapper.updateEntity(flightScheduleRequest, flightSchedule);
         final FlightSchedule updatedSchedule = this.flightScheduleRepository.save(flightSchedule);
+        if (timesChanged) {
+            this.generationService.rescheduleUpcoming(updatedSchedule);
+        }
 
         return this.toResponses(List.of(updatedSchedule)).get(0);
     }

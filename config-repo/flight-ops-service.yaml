@@ -1,3 +1,14 @@
+# Tự gia hạn suất bay (lịch bật autoRenew): job đêm bù đến hết horizon ngày phía trước.
+# Giảm horizon nếu seat-service nghẽn vì sinh ghế hàng loạt (mỗi suất bay kéo theo một event sinh ghế).
+flight:
+  schedule-renewal:
+    enabled: true
+    cron: "0 30 2 * * *"
+    horizon-days: 60
+    # Trần số suất bay tạo mỗi lần: mỗi suất kéo theo một event sinh ghế, nên chặn để không bắn hàng loạt cùng lúc.
+    max-instances-per-schedule: 200
+    max-instances-per-airline: 1000
+
 # Tên topic Kafka (CLAUDE.md §9: <domain>.<entity>.<action>).
 kafka:
   topics:
