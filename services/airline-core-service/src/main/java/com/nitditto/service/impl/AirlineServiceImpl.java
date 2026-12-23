@@ -1,10 +1,12 @@
 package com.nitditto.service.impl;
 
 import com.nitditto.enums.AirlineStatus;
+import com.nitditto.enums.UserRole;
 import com.nitditto.exception.BusinessException;
 import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.mapper.AirlineMapper;
 import com.nitditto.model.Airline;
+import com.nitditto.payload.event.AuditEvent;
 import com.nitditto.payload.request.AirlineRequest;
 import com.nitditto.payload.response.AirlineDropDownItem;
 import com.nitditto.payload.response.AirlineResponse;
@@ -12,12 +14,14 @@ import com.nitditto.repository.AircraftRepository;
 import com.nitditto.repository.AirlineRepository;
 import com.nitditto.repository.spec.AirlineSpecs;
 import com.nitditto.service.AirlineService;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -31,6 +35,8 @@ public class AirlineServiceImpl implements AirlineService {
 
   private final AirlineRepository airlineRepository;
   private final AircraftRepository aircraftRepository;
+  private final ApplicationEventPublisher events;
+  private final Clock clock;
 
   @Override
   @Transactional
@@ -99,12 +105,27 @@ public class AirlineServiceImpl implements AirlineService {
 
   @Override
   @Transactional
-  public AirlineResponse changeStatusByAdmin(final UUID airlineId, final AirlineStatus status) {
+  public AirlineResponse changeStatusByAdmin(final UUID airlineId, final AirlineStatus status, final UUID actorId) {
     final Airline airline = this.airlineRepository.findById(airlineId)
         .orElseThrow(() -> new ResourceNotFoundException("Airline", "id", airlineId));
+    final AirlineStatus previous = airline.getStatus();
     airline.setStatus(status);
+    if (previous != status) {
+      // Chỉ ADMIN gọi được (gateway), nên vai trò người thực hiện cố định.
+      this.events.publishEvent(AuditEvent.of(this.clock.instant(), actorId, UserRole.ROLE_SYSTEM_ADMIN,
+          auditAction(status), "AIRLINE", airlineId, airlineId, Map.of("from", previous.name(), "to", status.name())));
+    }
     final Airline updatedAirline = this.airlineRepository.save(airline);
     return AirlineMapper.toResponse(updatedAirline);
+  }
+
+  private static String auditAction(final AirlineStatus status) {
+    return switch (status) {
+      case ACTIVE -> "AIRLINE_APPROVED";
+      case SUSPENDED -> "AIRLINE_SUSPENDED";
+      case BANNED -> "AIRLINE_BANNED";
+      case PENDING -> "AIRLINE_SET_PENDING";
+    };
   }
 
   @Override
