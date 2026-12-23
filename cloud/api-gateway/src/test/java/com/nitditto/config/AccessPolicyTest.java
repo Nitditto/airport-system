@@ -40,6 +40,8 @@ class AccessPolicyTest {
       "POST,   /api/airlines/" + ID + "/BAN;x=1,             ADMIN",
       "PATCH,  /api/users/" + ID + "/Status/,               ADMIN",
       "PATCH,  /api/users/" + ID + "/role,                  ADMIN",
+      "GET,    /api/admin/audit,                            ADMIN",
+      "GET,    /api/admin/anything/else,                    ADMIN",
       "GET,    /api/users,                                  ADMIN",
       "POST,   /api/users,                                  ADMIN",
       "POST,   /api/users/" + ID + "/password-reset,         ADMIN",

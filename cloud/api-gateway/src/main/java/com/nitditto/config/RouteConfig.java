@@ -62,7 +62,8 @@ public class RouteConfig {
 
     @Bean
     public RouterFunction<ServerResponse> userServiceRoutes() {
-        return this.route("user-service-core-routes", "user-service", "/api/users/**");
+        return this.route("user-service-core-routes", "user-service", "/api/users/**",
+                "/api/admin/audit/**");
     }
 
     @Bean
