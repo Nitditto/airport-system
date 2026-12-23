@@ -35,7 +35,9 @@ public final class SeatSurchargeRule {
       case AISLE -> orDefault(seatMap.getAisleSurcharge(), defaults.defaultAisleSurcharge());
       default -> 0.0;
     };
-    return byType + frontSurcharge(seatMap, row);
+    // Hàng đầu tính theo thứ tự trong khoang: khoang bắt đầu ở hàng 16 vẫn có "hàng thứ nhất".
+    final int startRow = seatMap.getStartRow() != null ? seatMap.getStartRow() : 1;
+    return byType + frontSurcharge(seatMap, row - startRow + 1);
   }
 
   /** Phụ thu thực tế của ghế mẫu khi sinh suất: giá riêng của ghế, nếu chưa có thì mặc định theo loại ghế. */

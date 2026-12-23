@@ -46,5 +46,7 @@ public class SeatMapResponse {
 
     private Integer leftSeatsPerRow;
     private Integer rightSeatsPerRow;
+    private String layout;
+    private Integer startRow;
 
 }

@@ -114,6 +114,11 @@ public class SeatMapServiceImpl implements SeatMapService {
         final SeatMap updatedSeatMap = this.seatMapRepository.save(seatMap);
 
         if (layoutChanged || cabinClassChanged) {
+            if (layoutChanged) {
+                // Form chỉ khai lưới đều trái/phải: bố cục theo mẫu và số hàng bắt đầu không còn đúng nữa.
+                updatedSeatMap.setLayout(null);
+                updatedSeatMap.setStartRow(null);
+            }
             // Không thể giữ lại tuỳ biến của từng ghế cũ (giá, trạng thái...) vì layout đã đổi
             // nên vị trí/ý nghĩa của từng ghế không còn tương ứng 1-1 với trước.
             this.seatRepository.deleteBySeatMapId(updatedSeatMap.getId());

@@ -51,4 +51,15 @@ public class SeatMap extends BaseEntity {
 
     private Double frontRowSurcharge;
 
+    // Số ghế mỗi nhóm ngăn bởi lối đi, vd. "3-3-3", "1-2-1"; chữ cột tự sinh từ A, trái sang phải.
+    // null = bố cục cũ trái/phải theo leftSeatsPerRow/rightSeatsPerRow.
+    @Column(length = 32)
+    private String layout;
+
+    // Số hàng đầu tiên của khoang để đánh số liên tục giữa các khoang (thương gia 1-8, phổ thông bắt đầu 10...); null = 1.
+    private Integer startRow;
+
+    // Số ghế thực tế (hàng cuối hoặc hàng thoát hiểm có thể thiếu ghế); null = totalRows x (left + right).
+    private Integer totalSeats;
+
 }

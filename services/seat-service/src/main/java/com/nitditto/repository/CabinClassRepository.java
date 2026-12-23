@@ -14,6 +14,8 @@ public interface CabinClassRepository extends JpaRepository<CabinClass, UUID> {
 
     List<CabinClass> findByAircraftId(UUID id);
 
+    boolean existsByAircraftId(UUID aircraftId);
+
     Optional<CabinClass> findByAircraftIdAndName(UUID id, CabinClassType name);
 
     List<CabinClass> findByAircraftIdInAndName(Collection<UUID> aircraftIds, CabinClassType name);

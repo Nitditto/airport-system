@@ -87,6 +87,8 @@ public class SeatMapMapper {
                 .aisleSurcharge(seatMap.getAisleSurcharge())
                 .frontRows(seatMap.getFrontRows())
                 .frontRowSurcharge(seatMap.getFrontRowSurcharge())
+                .layout(seatMap.getLayout())
+                .startRow(seatMap.getStartRow())
                 .airlineId(seatMap.getAirlineId())
                 .cabinClassId(seatMap.getCabinClassId())
                 .cabinClassName(cabinClass != null ? cabinClass.getName().toString() : null)
@@ -120,6 +122,11 @@ public class SeatMapMapper {
                 .aisleSurcharge(seatMap.getAisleSurcharge())
                 .frontRows(seatMap.getFrontRows())
                 .frontRowSurcharge(seatMap.getFrontRowSurcharge())
+                .layout(seatMap.getLayout())
+                .startRow(seatMap.getStartRow())
+                // Sơ đồ cũ chưa lưu totalSeats thì suy ra từ lưới đều.
+                .totalSeats(seatMap.getTotalSeats() != null ? seatMap.getTotalSeats()
+                        : seatMap.getTotalRows() * (seatMap.getLeftSeatsPerRow() + seatMap.getRightSeatsPerRow()))
                 .cabinClassId(seatMap.getCabinClassId())
                 .build();
     }
