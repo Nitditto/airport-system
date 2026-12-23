@@ -69,8 +69,9 @@ public class PaymentController {
 
     @PostMapping("/refunds/{id}/retry")
     public ResponseEntity<ApiResponse<RefundResponse>> retryRefund(@PathVariable("id") final UUID id,
-            @RequestParam(defaultValue = "false") final boolean confirmNotRefunded) {
-        return ResponseEntity.ok(ApiResponse.success(this.refundService.retry(id, confirmNotRefunded)));
+            @RequestParam(defaultValue = "false") final boolean confirmNotRefunded,
+            @RequestHeader("X-User-Id") final UUID actorId) {
+        return ResponseEntity.ok(ApiResponse.success(this.refundService.retry(id, confirmNotRefunded, actorId)));
     }
 
     @GetMapping("/refunds")

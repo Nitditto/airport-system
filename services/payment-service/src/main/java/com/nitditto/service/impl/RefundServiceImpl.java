@@ -3,10 +3,12 @@ package com.nitditto.service.impl;
 import com.nitditto.enums.PaymentGateway;
 import com.nitditto.enums.PaymentStatus;
 import com.nitditto.enums.RefundStatus;
+import com.nitditto.enums.UserRole;
 import com.nitditto.exception.BusinessException;
 import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.model.Payment;
 import com.nitditto.model.Refund;
+import com.nitditto.payload.event.AuditEvent;
 import com.nitditto.payload.request.RefundRequest;
 import com.nitditto.payload.response.RefundResponse;
 import com.nitditto.repository.PaymentRepository;
@@ -15,12 +17,15 @@ import com.nitditto.service.RefundService;
 import com.nitditto.service.gateway.RazorpayRefundService;
 import com.nitditto.service.gateway.VNPayRefundService;
 import com.nitditto.service.gateway.VNPayRefundService.Outcome;
+import java.time.Clock;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -47,6 +52,8 @@ public class RefundServiceImpl implements RefundService {
   private final VNPayRefundService vnPayRefundService;
   private final RazorpayRefundService razorpayRefundService;
   private final TransactionTemplate transactionTemplate;
+  private final ApplicationEventPublisher events;
+  private final Clock clock;
 
   @Override
   public RefundResponse requestRefund(final RefundRequest request) {
@@ -59,7 +66,7 @@ public class RefundServiceImpl implements RefundService {
   }
 
   @Override
-  public RefundResponse retry(final UUID refundId, final boolean confirmNotRefunded) {
+  public RefundResponse retry(final UUID refundId, final boolean confirmNotRefunded, final UUID actorId) {
     final Refund prepared = this.transactionTemplate.execute(status -> {
       final Refund refund = this.refundRepository.findById(refundId)
           .orElseThrow(() -> new ResourceNotFoundException("Refund", "id", refundId));
@@ -77,7 +84,11 @@ public class RefundServiceImpl implements RefundService {
     if (prepared.getStatus() == RefundStatus.SUCCESS) {
       return toResponse(prepared);
     }
-    return this.execute(refundId, "admin-retry");
+    final RefundResponse result = this.execute(refundId, "admin-retry");
+    this.events.publishEvent(AuditEvent.of(this.clock.instant(), actorId, UserRole.ROLE_SYSTEM_ADMIN, "REFUND_RETRIED",
+        "REFUND", refundId, null, Map.of("bookingId", String.valueOf(result.getBookingId()), "result",
+            String.valueOf(result.getStatus()), "confirmNotRefunded", String.valueOf(confirmNotRefunded))));
+    return result;
   }
 
   @Override
