@@ -1,6 +1,8 @@
 package com.nitditto.repository;
 
 import com.nitditto.model.City;
+import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -10,6 +12,8 @@ import org.springframework.data.jpa.repository.Query;
 public interface CityRepository extends JpaRepository<City, UUID> {
 
   boolean existsByCityCode(String cityCode);
+
+  List<City> findByCityCodeIn(Collection<String> cityCodes);
 
   boolean existsByCityCodeAndIdNot(String cityCode, UUID id);
 

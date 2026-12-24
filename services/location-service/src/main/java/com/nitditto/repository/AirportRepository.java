@@ -1,6 +1,7 @@
 package com.nitditto.repository;
 
 import com.nitditto.model.Airport;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -16,6 +17,8 @@ public interface AirportRepository extends JpaRepository<Airport, UUID> {
   Optional<Airport> findByIataCode(String iataCode);
 
   List<Airport> findByCityId(UUID cityId);
+
+  List<Airport> findByIataCodeIn(Collection<String> iataCodes);
 
   List<Airport> findByActiveTrue();
 

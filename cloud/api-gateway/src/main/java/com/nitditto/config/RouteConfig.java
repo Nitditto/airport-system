@@ -69,7 +69,7 @@ public class RouteConfig {
     @Bean
     public RouterFunction<ServerResponse> locationServiceRoutes() {
         return this.route("location-service-routes", "location-service", "/api/cities/**", "/api/airports/**",
-                "/api/admin/airports/**");
+                "/api/admin/airports/**", "/api/admin/cities/**");
     }
 
     @Bean

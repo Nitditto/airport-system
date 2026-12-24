@@ -22,7 +22,7 @@ Quyền **sở hữu** bản ghi (owner A sửa dữ liệu của owner B) **kh�
 |---|---|---|
 | `auth-routes` | `user-service` | `/auth/**` (không JWT; xoá mọi `X-User-*` client tự gửi) |
 | `user-service-core-routes` | `user-service` | `/api/users/**` |
-| `location-service-routes` | `location-service` | `/api/cities/**`, `/api/airports/**`, `/api/admin/airports/**` |
+| `location-service-routes` | `location-service` | `/api/cities/**`, `/api/airports/**`, `/api/admin/airports/**`, `/api/admin/cities/**` |
 | `airline-core-routes` | `airline-core-service` | `/api/airlines/**`, `/api/aircrafts/**` |
 | `seat-service-routes` | `seat-service` | `/api/cabin-classes/**`, `/api/seat-maps/**`, `/api/seats/**`, `/api/seat-instances/**`, `/api/flight-instance-cabins/**` |
 | `flight-ops-routes` | `flight-ops-service` | `/api/flights/**`, `/api/flight-instances/**`, `/api/flight-schedules/**`, `/api/admin/flight-instances/**` |
@@ -65,6 +65,7 @@ Luật khai báo theo thứ tự, **luật đầu tiên khớp thắng, không k
 Các nhóm luật hiện có (xem `AccessPolicy.RULES` để có danh sách đầy đủ):
 
 - **Công khai** (khách tìm chuyến): `GET /api/airports…`, `GET /api/flights/search`, `GET /api/flight-instances/search`, `GET /api/cabin-classes/aircraft/{id}`, `POST /api/fares/search`, `GET /api/payments/check-payment-vnpay`, `GET /api/payments/vnpay-ipn` (VNPay gọi server-to-server, tự kiểm chữ ký).
+- **Admin** (dữ liệu gốc): `GET /api/admin/airports` (phân trang, cả sân bay ngừng dùng); `POST /api/admin/cities/import` và `POST /api/admin/airports/import` nhận `multipart/form-data` phần `file` (CSV UTF-8, tối đa 5000 dòng; có lỗi thì không ghi dòng nào và trả lỗi theo số dòng).
 - **Admin**: `GET /api/airlines`; `/api/admin/**` (kể cả `/api/admin/airlines/{id}/(approve|reactivate|suspend|ban)`); `GET /api/users`, `POST /api/users/batch-by-ids`, `PATCH /api/users/{id}/(status|role)`; ghi `flight-instance-cabins`, `cities`, `airports`.
 - **Batch đọc**: `POST /api/<resource>/batch-by-ids` là đọc (`AUTHENTICATED`), chỉ với resource nằm trong allowlist; resource mới phải được thêm tường minh.
 - **Ghi của khách**: `POST /api/seat-instances/(hold|release)`, và cả nhóm `users|bookings|payments` là `AUTHENTICATED` (ownership kiểm ở service).
