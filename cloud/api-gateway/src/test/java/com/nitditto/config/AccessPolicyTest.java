@@ -30,6 +30,7 @@ class AccessPolicyTest {
       "GET,    /api/admin/refunds,                           ADMIN",
       "PATCH,  /api/admin/refunds/" + ID + "/mark-succeeded, ADMIN",
       "GET,    /api/admin/payments,                          ADMIN",
+      "GET,    /api/admin/bookings,                          ADMIN",
       "POST,   /api/admin/payments/" + ID + "/refund-duplicate, ADMIN",
       "POST,   /api/admin/Refunds/" + ID + "/retry/,         ADMIN",
       // lệnh nội bộ đã chuyển sang /internal/**: gateway không có luật nào cho chúng

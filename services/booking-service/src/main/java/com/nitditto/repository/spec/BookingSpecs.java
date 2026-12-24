@@ -7,6 +7,8 @@ import com.nitditto.model.Passenger;
 import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.jpa.domain.Specification;
 
+import com.nitditto.service.AdminBookingFilter;
+import java.time.Instant;
 import java.util.UUID;
 
 public final class BookingSpecs {
@@ -22,6 +24,24 @@ public final class BookingSpecs {
     public static Specification<Booking> status(final BookingStatus status) {
         return (root, query, cb) ->
                 status == null ? null : cb.equal(root.get("bookingStatus"), status);
+    }
+
+    public static Specification<Booking> userId(final UUID userId) {
+        return (root, query, cb) -> userId == null ? null : cb.equal(root.get("userId"), userId);
+    }
+
+    public static Specification<Booking> createdFrom(final Instant from) {
+        return (root, query, cb) -> from == null ? null : cb.greaterThanOrEqualTo(root.get("createdAt"), from);
+    }
+
+    public static Specification<Booking> createdBefore(final Instant to) {
+        return (root, query, cb) -> to == null ? null : cb.lessThan(root.get("createdAt"), to);
+    }
+
+    public static Specification<Booking> forAdmin(final AdminBookingFilter filter) {
+        return Specification.where(search(filter.search())).and(userId(filter.userId()))
+                .and(airlineId(filter.airlineId())).and(flightInstanceId(filter.flightInstanceId()))
+                .and(status(filter.status())).and(createdFrom(filter.from())).and(createdBefore(filter.to()));
     }
 
     public static Specification<Booking> flightInstanceId(final UUID flightInstanceId) {

@@ -28,6 +28,8 @@ public interface BookingService {
 
     Page<BookingResponse> getBookingsByUser(UUID userId, Pageable pageable);
 
+    Page<BookingResponse> searchForAdmin(AdminBookingFilter filter, Pageable pageable);
+
     BookingResponse cancelBooking(UUID id, UUID requesterUserId);
 
     void deleteBooking(UUID id, UUID requesterUserId);

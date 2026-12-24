@@ -30,6 +30,7 @@ import com.nitditto.service.BookingEnrichmentService;
 import com.nitditto.service.BookingPriceCalculator;
 import com.nitditto.service.BookingRefundService;
 import com.nitditto.service.BookingReadAccess;
+import com.nitditto.service.AdminBookingFilter;
 import com.nitditto.service.BookingService;
 import com.nitditto.service.PassengerService;
 import com.nitditto.service.PaymentWindow;
@@ -225,6 +226,11 @@ public class BookingServiceImpl implements BookingService {
     @Override
     public Page<BookingResponse> getBookingsByUser(final UUID userId, final Pageable pageable) {
         return mapPageToResponses(this.bookingRepository.findByUserId(userId, pageable));
+    }
+
+    @Override
+    public Page<BookingResponse> searchForAdmin(final AdminBookingFilter filter, final Pageable pageable) {
+        return mapPageToResponses(this.bookingRepository.findAll(BookingSpecs.forAdmin(filter), pageable));
     }
 
     /**
