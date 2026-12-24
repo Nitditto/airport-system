@@ -58,6 +58,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @SpringBootTest(properties = {
     "spring.datasource.url=jdbc:mysql://localhost:3306/airline_notification_test?createDatabaseIfNotExist=true",
     "spring.jpa.hibernate.ddl-auto=create-drop",
+    "eureka.client.enabled=false",
     "notification.retry.interval-ms=100",
     "notification.retry.max-retries=1"
 })

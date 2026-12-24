@@ -33,7 +33,7 @@ Reactor 3 cấp: `root pom` → (`common-lib`, `cloud`, `services`) → `service
 | `ancillary-service` | 5008 | `Ancillary`, `InsuranceCoverage`, `Meal`, `FlightMeal`, `FlightCabinAncillary` |
 | `booking-service` | 5009 | `Booking`, `Passenger`, `Ticket`, `IdempotencyRecord`, `BookingOutboxEvent` — điều phối đặt vé, huỷ, hết hạn |
 | `payment-service` | 5010 | `Payment`, `Refund` — VNPay + Razorpay, IPN, đối soát, hoàn tiền |
-| `notification-service` | 5011 | Email xác nhận/huỷ/hết hạn booking (consume Kafka, không có API vào) |
+| `notification-service` | 5011 | Email xác nhận/huỷ/hết hạn booking (consume Kafka; nhật ký email cho admin) |
 
 `common-lib` là jar dùng chung: DTO (`payload/request`, `payload/response`), enum nghiệp vụ,
 `@Embeddable` value object, `BaseEntity`, exception dùng chung. **Không** chứa `@Entity`,

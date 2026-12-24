@@ -106,6 +106,11 @@ public class RouteConfig {
     }
 
     @Bean
+    public RouterFunction<ServerResponse> notificationServiceRoutes() {
+        return this.route("notification-service-routes", "notification-service", "/api/admin/notifications/**");
+    }
+
+    @Bean
     public RouterFunction<ServerResponse> bookingServiceRoutes() {
         return this.route("booking-service-routes", "booking-service", "/api/bookings/**",
                 "/api/admin/bookings/**", "/api/admin/ops/outbox/**");

@@ -33,7 +33,7 @@ Quyền **sở hữu** bản ghi (owner A sửa dữ liệu của owner B) **kh�
 
 - Không strip prefix: path client gọi = path service nhận.
 - **Không có route cho `/internal/**`**: endpoint service-to-service (`/internal/bookings`, `/internal/payments`, ...) chỉ gọi được từ trong mạng Docker qua Feign, nên không cần luật quyền nào.
-- `notification-service` không có API vào nên không có route.
+- `notification-service-routes` → `notification-service`: chỉ `/api/admin/notifications/**` (nhật ký email, chỉ admin).
 
 ## 3. Luồng một request
 
