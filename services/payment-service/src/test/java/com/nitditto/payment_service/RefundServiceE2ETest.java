@@ -489,6 +489,122 @@ class RefundServiceE2ETest {
         .andExpect(jsonPath("$.data.providerTransactionNo").value("VNP55"));
   }
 
+  // ---- hoàn payment trùng ----
+
+  @Test
+  void refundDuplicate_refundsTheFullDuplicate_keepsItDuplicate_andAudits() {
+    final Payment real = this.paidPayment(PaymentGateway.VNPAY);
+    final Payment duplicate = this.duplicateOf(real);
+    when(this.vnPayRefundService.refund(any())).thenReturn(ok("55001"));
+
+    final RefundResponse response = this.refundService.refundDuplicate(duplicate.getId(), ACTOR);
+
+    assertThat(response.getStatus()).isEqualTo(RefundStatus.SUCCESS);
+    final ArgumentCaptor<VNPayRefundService.Command> sent = ArgumentCaptor.forClass(VNPayRefundService.Command.class);
+    verify(this.vnPayRefundService).refund(sent.capture());
+    assertThat(sent.getValue().txnRef()).isEqualTo(duplicate.getId().toString());
+    assertThat(sent.getValue().amount()).isEqualTo(PAID);
+    assertThat(sent.getValue().fullRefund()).isTrue();
+    assertThat(sent.getValue().transactionNo()).isEqualTo("14999999");
+
+    final Payment after = this.paymentRepository.findById(duplicate.getId()).orElseThrow();
+    assertThat(after.getStatus()).isEqualTo(PaymentStatus.DUPLICATE);
+    assertThat(after.getRefundId()).isEqualTo("55001");
+    assertThat(this.paymentRepository.findById(real.getId()).orElseThrow().getStatus()).isEqualTo(PaymentStatus.SUCCESS);
+
+    final AuditEvent event = this.applicationEvents.stream(AuditEvent.class).reduce((x, y) -> y).orElseThrow();
+    assertThat(event.action()).isEqualTo("DUPLICATE_PAYMENT_REFUNDED");
+    assertThat(event.resourceId()).isEqualTo(duplicate.getId());
+    assertThat(event.detail()).containsEntry("result", "SUCCESS");
+
+    // Gọi lại: trả khoản hoàn đã có, không gọi cổng lần hai.
+    assertThat(this.refundService.refundDuplicate(duplicate.getId(), ACTOR).getRefundId()).isEqualTo(response.getRefundId());
+    verify(this.vnPayRefundService, times(1)).refund(any());
+  }
+
+  @Test
+  void refundDuplicate_rejectsAPaymentThatIsNotDuplicate() {
+    final Payment real = this.paidPayment(PaymentGateway.VNPAY);
+
+    assertThatThrownBy(() -> this.refundService.refundDuplicate(real.getId(), ACTOR))
+        .isInstanceOf(BusinessException.class).hasMessageContaining("duplicate");
+    verify(this.vnPayRefundService, never()).refund(any());
+    assertThat(this.refundRepository.findByPaymentId(real.getId())).isEmpty();
+  }
+
+  @Test
+  void refundDuplicate_unknownOutcome_isNotRetriedAutomatically() {
+    final Payment duplicate = this.duplicateOf(this.paidPayment(PaymentGateway.VNPAY));
+    when(this.vnPayRefundService.refund(any())).thenReturn(new Result(Outcome.UNKNOWN, null, "timeout", null));
+
+    assertThat(this.refundService.refundDuplicate(duplicate.getId(), ACTOR).getStatus()).isEqualTo(RefundStatus.FAILED);
+    assertThat(this.refundService.refundDuplicate(duplicate.getId(), ACTOR).getStatus()).isEqualTo(RefundStatus.FAILED);
+
+    verify(this.vnPayRefundService, times(1)).refund(any());
+    final Refund stored = this.refundRepository.findByPaymentId(duplicate.getId()).orElseThrow();
+    assertThat(stored.isOutcomeUnknown()).isTrue();
+    assertThat(this.paymentRepository.findById(duplicate.getId()).orElseThrow().getRefundId()).isNull();
+  }
+
+  @Test
+  void cancellingTheBooking_afterTheDuplicateWasRefunded_refundsTheRealPayment() {
+    final Payment real = this.paidPayment(PaymentGateway.VNPAY);
+    final Payment duplicate = this.duplicateOf(real);
+    when(this.vnPayRefundService.refund(any())).thenReturn(ok("55001")).thenReturn(ok("55002"));
+    this.refundService.refundDuplicate(duplicate.getId(), ACTOR);
+
+    final RefundResponse cancel = this.refundService.requestRefund(request(real, 1000.0));
+
+    assertThat(cancel.getStatus()).isEqualTo(RefundStatus.SUCCESS);
+    assertThat(cancel.getPaymentId()).isEqualTo(real.getId());
+    assertThat(this.paymentRepository.findById(real.getId()).orElseThrow().getStatus()).isEqualTo(PaymentStatus.REFUNDED);
+  }
+
+  @Test
+  void refundDuplicate_twoAdminsAtOnce_callTheGatewayOnce() throws Exception {
+    final Payment duplicate = this.duplicateOf(this.paidPayment(PaymentGateway.VNPAY));
+    final CountDownLatch inGateway = new CountDownLatch(1);
+    final CountDownLatch release = new CountDownLatch(1);
+    when(this.vnPayRefundService.refund(any())).thenAnswer(invocation -> {
+      inGateway.countDown();
+      release.await(5, TimeUnit.SECONDS);
+      return ok("55001");
+    });
+    final ExecutorService pool = Executors.newFixedThreadPool(2);
+    try {
+      final Future<RefundResponse> first = pool.submit(() -> this.refundService.refundDuplicate(duplicate.getId(), ACTOR));
+      assertThat(inGateway.await(5, TimeUnit.SECONDS)).isTrue();
+      final RefundResponse second = pool.submit(() -> this.refundService.refundDuplicate(duplicate.getId(), ACTOR))
+          .get(5, TimeUnit.SECONDS);
+      release.countDown();
+      assertThat(first.get(5, TimeUnit.SECONDS).getStatus()).isEqualTo(RefundStatus.SUCCESS);
+      assertThat(second.getRefundId()).isEqualTo(first.get().getRefundId());
+    } finally {
+      release.countDown();
+      pool.shutdownNow();
+    }
+    verify(this.vnPayRefundService, times(1)).refund(any());
+  }
+
+  @Test
+  void refundDuplicateEndpoint_refundsThroughTheAdminApi() throws Exception {
+    final Payment duplicate = this.duplicateOf(this.paidPayment(PaymentGateway.VNPAY));
+    when(this.vnPayRefundService.refund(any())).thenReturn(ok("55001"));
+
+    this.mockMvc.perform(post("/api/admin/payments/{id}/refund-duplicate", duplicate.getId())
+            .header("X-User-Id", ACTOR.toString()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.status").value("SUCCESS"));
+    this.mockMvc.perform(get("/api/admin/payments").param("status", "DUPLICATE"))
+        .andExpect(jsonPath("$.data.content[0].refundId").value("55001"));
+  }
+
+  private Payment duplicateOf(final Payment real) {
+    return this.paymentRepository.save(Payment.builder().userId(real.getUserId()).bookingId(real.getBookingId())
+        .amount(PAID).provider(PaymentGateway.VNPAY).status(PaymentStatus.DUPLICATE).transactionId("14999999")
+        .providerCreateDate("20261120100500").build());
+  }
+
   private static byte[] bytes(final UUID id) {
     return ByteBuffer.allocate(16).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits()).array();
   }

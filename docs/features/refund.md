@@ -63,6 +63,15 @@ Các endpoint `/api/admin/refunds/**` **chỉ ADMIN** gọi được qua gateway
    với body `{providerTransactionNo, reason}`. Không gọi cổng; ghi refund `SUCCESS`, payment `REFUNDED` và nhật ký
    `REFUND_MARKED_SUCCEEDED`. Chỉ cho refund `FAILED`, hoặc `PENDING` đã treo quá 15 phút; refund đã `SUCCESS` bị từ chối.
 
+### Payment trùng (`DUPLICATE`)
+
+Khách trả hai lần cho một booking: lần sau thành `DUPLICATE` (tiền đã bị thu, không báo booking).
+`POST /api/admin/payments/{id}/refund-duplicate` hoàn **toàn bộ** payment đó qua cổng, đúng một lần gọi:
+- Chỉ nhận payment `DUPLICATE`; gọi lặp trả về khoản hoàn đã có, không gọi cổng lần hai (unique `payment_id`).
+- Thất bại hoặc không rõ kết quả: refund `FAILED`, **không tự thử lại**; xử lý tiếp ở mục 4 (retry / mark-succeeded).
+- Hoàn xong payment **vẫn giữ `DUPLICATE`** (chỉ gắn `refundId`), để mọi chỗ tìm payment đã trả của booking
+  (`SUCCESS`/`REFUNDED`) luôn ra payment thật. Nhật ký: `DUPLICATE_PAYMENT_REFUNDED`.
+
 ## 5. Cấu hình (`payment-service`)
 
 | Biến môi trường | Mặc định | Ý nghĩa |

@@ -24,7 +24,8 @@ public final class PaymentMapper {
                 .paymentGateway(payment.getProvider())
                 .transactionId(payment.getTransactionId())
                 .gatewayPaymentId(payment.getProviderPaymentId())
-                .failureReason(payment.getFailureReason());
+                .failureReason(payment.getFailureReason())
+                .refundId(payment.getRefundId());
 
         if (payment.getPaidAt() != null) {
             builder.completedAt(payment.getPaidAt());

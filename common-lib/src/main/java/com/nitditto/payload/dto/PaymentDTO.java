@@ -32,6 +32,8 @@ public class PaymentDTO {
 
     private String description;
     private String failureReason;
+    /** Mã giao dịch hoàn tiền phía cổng; có giá trị khi payment đã được hoàn. */
+    private String refundId;
     private LocalDateTime initiatedAt;
     private LocalDateTime completedAt;
 
