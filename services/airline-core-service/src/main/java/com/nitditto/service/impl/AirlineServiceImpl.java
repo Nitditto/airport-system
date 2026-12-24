@@ -44,6 +44,10 @@ public class AirlineServiceImpl implements AirlineService {
   @Override
   @Transactional
   public AirlineResponse createAirline(final AirlineRequest airlineRequest, final UUID ownerId) {
+    // Mọi chỗ đọc "hãng của tôi" (findByOwnerId) giả định mỗi chủ hãng có đúng một hãng.
+    if (this.airlineRepository.existsByOwnerId(ownerId)) {
+      throw new BusinessException("This owner already has an airline");
+    }
     final Airline airline = AirlineMapper.toEntity(airlineRequest, ownerId);
     final Airline savedAirline = this.airlineRepository.save(airline);
 
