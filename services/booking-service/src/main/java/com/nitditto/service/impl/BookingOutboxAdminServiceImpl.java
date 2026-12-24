@@ -1,5 +1,6 @@
 package com.nitditto.service.impl;
 
+import com.nitditto.enums.BookingStatus;
 import com.nitditto.enums.UserRole;
 import com.nitditto.exception.BusinessException;
 import com.nitditto.exception.ResourceNotFoundException;
@@ -44,6 +45,10 @@ public class BookingOutboxAdminServiceImpl implements BookingOutboxAdminService 
         .orElseThrow(() -> new ResourceNotFoundException("BookingOutboxEvent", "id", id));
     if (row.getStatus() != BookingOutboxEvent.Status.FAILED) {
       throw new BusinessException("Only FAILED outbox events can be retried; this one is " + row.getStatus());
+    }
+    // Relay chỉ có topic (và email) cho CONFIRMED/CANCELLED/EXPIRED: gửi lại event PENDING chắc chắn lỗi lần nữa.
+    if (row.getBookingStatus() == BookingStatus.PENDING) {
+      throw new BusinessException("PENDING booking events have no email and cannot be resent");
     }
     final Booking booking = this.bookingRepository.findById(row.getBookingId())
         .orElseThrow(() -> new ResourceNotFoundException("Booking", "id", row.getBookingId()));

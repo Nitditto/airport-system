@@ -55,7 +55,7 @@ class BookingOutboxAdminServiceImplTest {
     final UUID id = UUID.randomUUID();
     row.setId(id);
     when(this.outboxRepository.findById(id)).thenReturn(Optional.of(row));
-    if (status == BookingOutboxEvent.Status.FAILED) {
+    if (status == BookingOutboxEvent.Status.FAILED && bookingStatus != BookingStatus.PENDING) {
       final Booking booking = Booking.builder().bookingStatus(current).build();
       booking.setId(bookingId);
       when(this.bookingRepository.findById(bookingId)).thenReturn(Optional.of(booking));
@@ -81,6 +81,14 @@ class BookingOutboxAdminServiceImplTest {
     assertThatThrownBy(() -> this.service.retry(row.getId(), ADMIN)).isInstanceOf(BusinessException.class);
     assertThat(row.getStatus()).isEqualTo(BookingOutboxEvent.Status.FAILED);
     verify(this.eventPublisher, never()).publishEvent(any(Object.class));
+  }
+
+  @Test
+  void refusesPendingEventBecauseItHasNoEmail() {
+    final BookingOutboxEvent row = row(BookingOutboxEvent.Status.FAILED, BookingStatus.PENDING, null);
+
+    assertThatThrownBy(() -> this.service.retry(row.getId(), ADMIN)).isInstanceOf(BusinessException.class);
+    assertThat(row.getStatus()).isEqualTo(BookingOutboxEvent.Status.FAILED);
   }
 
   @Test
