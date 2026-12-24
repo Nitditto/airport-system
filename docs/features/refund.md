@@ -123,3 +123,7 @@ booking-service (`FlightEventConsumer` → `FlightCancellationService`):
 4. `FlightCancellationSweeper` (mặc định mỗi 60s, lô 20 chuyến, `BOOKING_FLIGHT_CANCELLATION_SWEEP_ENABLED`) làm tiếp các chuyến còn dở và im lặng quá 2 phút, nên consumer không phải ném lỗi ra Kafka.
 - Nếu hoàn tiền trả `FAILED`/`PENDING` thì booking **vẫn bị huỷ** (khách không được còn vé hiệu lực); khoản hoàn dở đã có bản ghi ở payment-service để admin retry theo mục 4.
 - Cần chạy migration `docker/mysql/migrations/008-cancelled-flight-instances.sql` trên DB đã có.
+
+## Thống kê thu tiền
+
+`GET /api/admin/payments/stats?days=30` (chỉ admin) trả `daily`: tổng `amount` (VND) và số payment `SUCCESS` hoặc `REFUNDED` theo ngày tạo, giờ `admin.stats.zone` (mặc định Asia/Ho_Chi_Minh). Không tính `DUPLICATE`. `days` 1 đến 90.

@@ -4,8 +4,10 @@ import com.nitditto.enums.BookingStatus;
 import com.nitditto.payload.request.AdminCancelBookingRequest;
 import com.nitditto.payload.response.ApiResponse;
 import com.nitditto.payload.response.BookingResponse;
+import com.nitditto.payload.response.BookingStatsResponse;
 import com.nitditto.service.AdminBookingFilter;
 import com.nitditto.service.BookingService;
+import com.nitditto.service.BookingStatsService;
 import jakarta.validation.Valid;
 import java.time.Instant;
 import java.util.UUID;
@@ -30,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminBookingController {
 
   private final BookingService bookingService;
+  private final BookingStatsService bookingStatsService;
 
   @GetMapping
   public ResponseEntity<ApiResponse<Page<BookingResponse>>> search(
@@ -43,6 +46,11 @@ public class AdminBookingController {
       @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) final Pageable pageable) {
     return ResponseEntity.ok(ApiResponse.success(this.bookingService.searchForAdmin(
         new AdminBookingFilter(search, userId, airlineId, flightInstanceId, status, from, to), pageable)));
+  }
+
+  @GetMapping("/stats")
+  public ResponseEntity<ApiResponse<BookingStatsResponse>> stats(@RequestParam(defaultValue = "30") final int days) {
+    return ResponseEntity.ok(ApiResponse.success(this.bookingStatsService.stats(days)));
   }
 
   @PostMapping("/{id}/cancel")

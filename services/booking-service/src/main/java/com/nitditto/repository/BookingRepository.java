@@ -18,6 +18,23 @@ import org.springframework.data.repository.query.Param;
 
 public interface BookingRepository extends JpaRepository<Booking, UUID>, JpaSpecificationExecutor<Booking> {
 
+    interface CreatedStatus {
+        Instant getCreatedAt();
+
+        BookingStatus getBookingStatus();
+    }
+
+    interface StatusCount {
+        BookingStatus getStatus();
+
+        long getTotal();
+    }
+
+    List<CreatedStatus> findByCreatedAtGreaterThanEqual(Instant from);
+
+    @Query("select b.bookingStatus as status, count(b) as total from Booking b group by b.bookingStatus")
+    List<StatusCount> countGroupByStatus();
+
     Page<Booking> findByUserId(UUID userId, Pageable pageable);
 
     long countByFlightInstanceId(UUID flightInstanceId);

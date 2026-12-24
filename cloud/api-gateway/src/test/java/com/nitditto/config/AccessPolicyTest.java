@@ -31,6 +31,8 @@ class AccessPolicyTest {
       "PATCH,  /api/admin/refunds/" + ID + "/mark-succeeded, ADMIN",
       "GET,    /api/admin/payments,                          ADMIN",
       "GET,    /api/admin/bookings,                          ADMIN",
+      "GET,    /api/admin/bookings/stats,                    ADMIN",
+      "GET,    /api/admin/payments/stats,                    ADMIN",
       "POST,   /api/admin/bookings/" + ID + "/cancel,     ADMIN",
       "POST,   /api/admin/bookings/" + ID + "/resend-ticket, ADMIN",
       "GET,    /api/admin/flight-instances,                  ADMIN",

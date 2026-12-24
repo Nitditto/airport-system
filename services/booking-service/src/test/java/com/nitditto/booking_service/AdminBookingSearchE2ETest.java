@@ -6,10 +6,12 @@ import com.nitditto.enums.BookingStatus;
 import com.nitditto.enums.Gender;
 import com.nitditto.model.Booking;
 import com.nitditto.model.Passenger;
+import com.nitditto.payload.response.BookingStatsResponse;
 import com.nitditto.repository.BookingRepository;
 import com.nitditto.repository.PassengerRepository;
 import com.nitditto.repository.spec.BookingSpecs;
 import com.nitditto.service.AdminBookingFilter;
+import com.nitditto.service.BookingStatsService;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -33,6 +35,8 @@ class AdminBookingSearchE2ETest {
   private BookingRepository bookingRepository;
   @Autowired
   private PassengerRepository passengerRepository;
+  @Autowired
+  private BookingStatsService bookingStatsService;
 
   @AfterEach
   void cleanUp() {
@@ -81,5 +85,19 @@ class AdminBookingSearchE2ETest {
     final Instant hourAgo = Instant.now().minus(1, ChronoUnit.HOURS);
     assertThat(refs(new AdminBookingFilter(null, null, null, null, null, hourAgo, null))).hasSize(3);
     assertThat(refs(new AdminBookingFilter(null, null, null, null, null, null, hourAgo))).isEmpty();
+  }
+
+  @Test
+  void statsCountTodayByStatusAndAllTimeByStatus() {
+    save("STA111", UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), BookingStatus.CONFIRMED);
+    save("STA222", UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), BookingStatus.CONFIRMED);
+    save("STA333", UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), BookingStatus.CANCELLED);
+
+    final BookingStatsResponse stats = this.bookingStatsService.stats(7);
+
+    assertThat(stats.daily()).hasSize(7);
+    assertThat(stats.daily().get(6).created()).containsEntry(BookingStatus.CONFIRMED, 2L)
+        .containsEntry(BookingStatus.CANCELLED, 1L);
+    assertThat(stats.byStatus()).containsEntry(BookingStatus.CONFIRMED, 2L).containsEntry(BookingStatus.PENDING, 0L);
   }
 }
