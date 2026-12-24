@@ -23,6 +23,8 @@ import com.nitditto.payload.request.RefundRequest;
 import com.nitditto.payload.response.RefundResponse;
 import com.nitditto.repository.PaymentRepository;
 import com.nitditto.repository.RefundRepository;
+import com.nitditto.enums.UserRole;
+import com.nitditto.payload.event.AuditEvent;
 import com.nitditto.service.RefundService;
 import com.nitditto.service.gateway.VNPayRefundService;
 import com.nitditto.service.gateway.VNPayRefundService.Outcome;
@@ -43,6 +45,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
@@ -61,9 +65,14 @@ import org.springframework.test.web.servlet.MockMvc;
     "vnpay.hash-secret=refund-e2e-secret"
 })
 @AutoConfigureMockMvc
+@RecordApplicationEvents
 class RefundServiceE2ETest {
 
   private static final double PAID = 1_150_000.0;
+  private static final UUID ACTOR = UUID.randomUUID();
+
+  @Autowired
+  private ApplicationEvents applicationEvents;
 
   @Autowired
   private RefundService refundService;
@@ -191,7 +200,7 @@ class RefundServiceE2ETest {
     final String firstRequestId = this.refundRepository.findByPaymentId(payment.getId()).orElseThrow().getRequestId();
 
     // REJECTED = chắc chắn chưa hoàn: retry không cần xác nhận
-    final RefundResponse retried = this.refundService.retry(failed.getRefundId(), false);
+    final RefundResponse retried = this.refundService.retry(failed.getRefundId(), false, ACTOR);
 
     assertThat(retried.getStatus()).isEqualTo(RefundStatus.SUCCESS);
     final Refund stored = this.refundRepository.findById(failed.getRefundId()).orElseThrow();
@@ -212,11 +221,11 @@ class RefundServiceE2ETest {
     assertThat(unknown.getFailureReason()).startsWith("UNKNOWN OUTCOME");
     assertThat(this.refundRepository.findById(unknown.getRefundId()).orElseThrow().isOutcomeUnknown()).isTrue();
 
-    assertThatThrownBy(() -> this.refundService.retry(unknown.getRefundId(), false))
+    assertThatThrownBy(() -> this.refundService.retry(unknown.getRefundId(), false, ACTOR))
         .isInstanceOf(BusinessException.class).hasMessageContaining("confirmNotRefunded=true");
     verify(this.vnPayRefundService, times(1)).refund(any()); // chưa gọi cổng lần hai
 
-    final RefundResponse confirmed = this.refundService.retry(unknown.getRefundId(), true);
+    final RefundResponse confirmed = this.refundService.retry(unknown.getRefundId(), true, ACTOR);
 
     assertThat(confirmed.getStatus()).isEqualTo(RefundStatus.SUCCESS);
     verify(this.vnPayRefundService, times(2)).refund(any());
@@ -228,7 +237,7 @@ class RefundServiceE2ETest {
     when(this.vnPayRefundService.refund(any())).thenReturn(ok("1"));
     final RefundResponse done = this.refundService.requestRefund(request(payment, 1000.0));
 
-    final RefundResponse again = this.refundService.retry(done.getRefundId(), true);
+    final RefundResponse again = this.refundService.retry(done.getRefundId(), true, ACTOR);
 
     assertThat(again.getStatus()).isEqualTo(RefundStatus.SUCCESS);
     verify(this.vnPayRefundService, times(1)).refund(any());
@@ -301,11 +310,11 @@ class RefundServiceE2ETest {
 
     assertThat(first.getStatus()).isEqualTo(RefundStatus.FAILED);
     assertThat(first.getFailureReason()).startsWith("UNKNOWN OUTCOME");
-    assertThatThrownBy(() -> this.refundService.retry(first.getRefundId(), false))
+    assertThatThrownBy(() -> this.refundService.retry(first.getRefundId(), false, ACTOR))
         .isInstanceOf(BusinessException.class).hasMessageContaining("confirmNotRefunded");
 
     when(this.razorpayRefundService.refund(any())).thenReturn(rzpOk("rfnd_3"));
-    assertThat(this.refundService.retry(first.getRefundId(), true).getStatus()).isEqualTo(RefundStatus.SUCCESS);
+    assertThat(this.refundService.retry(first.getRefundId(), true, ACTOR).getStatus()).isEqualTo(RefundStatus.SUCCESS);
   }
 
   @Test
@@ -387,7 +396,8 @@ class RefundServiceE2ETest {
     this.mockMvc.perform(get("/api/payments/refunds").param("status", "FAILED"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.content[0].refundId").value(failed.getRefundId().toString()));
-    this.mockMvc.perform(post("/api/payments/refunds/{id}/retry", failed.getRefundId()))
+    this.mockMvc.perform(post("/api/payments/refunds/{id}/retry", failed.getRefundId())
+        .header("X-User-Id", ACTOR.toString()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.status").value("SUCCESS"));
   }
@@ -418,5 +428,31 @@ class RefundServiceE2ETest {
 
   private static Result ok(final String transactionNo) {
     return new Result(Outcome.SUCCESS, "00", "Confirm Success", transactionNo);
+  }
+
+  @Test
+  void aRetryThatCallsTheGatewayIsAudited_butARejectedOrNoopRetryIsNot() {
+    final Payment payment = this.paidPayment(PaymentGateway.VNPAY);
+    when(this.vnPayRefundService.refund(any()))
+        .thenReturn(new Result(Outcome.UNKNOWN, null, "Could not complete the VNPay call: ResourceAccessException", null))
+        .thenReturn(ok("888"));
+    final RefundResponse unknown = this.refundService.requestRefund(request(payment, 1_050_000.0));
+
+    assertThatThrownBy(() -> this.refundService.retry(unknown.getRefundId(), false, ACTOR))
+        .isInstanceOf(BusinessException.class);
+    assertThat(this.applicationEvents.stream(AuditEvent.class)).isEmpty();
+
+    this.refundService.retry(unknown.getRefundId(), true, ACTOR);
+    this.refundService.retry(unknown.getRefundId(), true, ACTOR); // đã SUCCESS: chỉ trả kết quả
+
+    final java.util.List<AuditEvent> audits = this.applicationEvents.stream(AuditEvent.class).toList();
+    assertThat(audits).hasSize(1);
+    final AuditEvent event = audits.get(0);
+    assertThat(event.action()).isEqualTo("REFUND_RETRIED");
+    assertThat(event.actorId()).isEqualTo(ACTOR);
+    assertThat(event.actorRole()).isEqualTo(UserRole.ROLE_SYSTEM_ADMIN);
+    assertThat(event.resourceType()).isEqualTo("REFUND");
+    assertThat(event.resourceId()).isEqualTo(unknown.getRefundId());
+    assertThat(event.detail()).containsEntry("result", "SUCCESS").containsEntry("confirmNotRefunded", "true");
   }
 }

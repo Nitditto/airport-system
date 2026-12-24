@@ -21,9 +21,10 @@ public interface RefundService {
 
   /**
    * Thực hiện lại một refund FAILED. Nếu lần trước không rõ kết quả (tiền có thể đã được hoàn), phải xác nhận rõ ràng
-   * {@code confirmNotRefunded=true} sau khi đã kiểm tra ở cổng thanh toán.
+   * {@code confirmNotRefunded=true} sau khi đã kiểm tra ở cổng thanh toán. Mỗi lần thực sự gọi lại cổng ghi nhật ký
+   * cho {@code actorId}.
    */
-  RefundResponse retry(UUID refundId, boolean confirmNotRefunded);
+  RefundResponse retry(UUID refundId, boolean confirmNotRefunded, UUID actorId);
 
   Page<RefundResponse> list(RefundStatus status, Pageable pageable);
 }
