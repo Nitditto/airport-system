@@ -39,6 +39,16 @@ spring:
       mail.smtp.timeout: 5000
       mail.smtp.writetimeout: 5000
 
+# Đăng ký Eureka để gateway route GET /api/admin/notifications vào (lb://notification-service).
+eureka:
+  client:
+    register-with-eureka: true
+    fetch-registry: true
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+  instance:
+    prefer-ip-address: true
+
 # SMTP lỗi tạm thời: thử lại max-retries lần, cách nhau interval-ms; hết lượt thì message sang DLT (KafkaConsumerConfig).
 notification:
   retry:

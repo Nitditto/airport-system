@@ -118,7 +118,7 @@ Cùng `bookingId` luôn vào cùng partition nên một event không bị hai co
   (không commit), thêm `SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH=true`, `..._STARTTLS_ENABLE=true` tuỳ nhà cung cấp.
   Địa chỉ gửi: `app.mail.from`. Nút trong email dẫn về `app.mail.frontend-url` (`APP_FRONTEND_URL`, mặc định
   `http://localhost:5173`): "Vé của tôi" cho xác nhận/huỷ, trang tìm chuyến cho hết hạn.
-- Service **không có API vào**: không route ở gateway, không đăng ký Eureka. Port 5011 chỉ để khởi động.
+- API vào duy nhất: `GET /api/admin/notifications` (chỉ admin, qua gateway; lọc `status`, `type`, `bookingId`, `recipient`, mới nhất trước, phân trang). Vì vậy service đăng ký Eureka. Không có API gửi lại: gửi lại email đi qua booking-service (gửi lại vé, hàng đợi email).
 
 ## Test
 

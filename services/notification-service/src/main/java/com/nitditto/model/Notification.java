@@ -17,7 +17,10 @@ import lombok.Setter;
 
 /** Một email đã/đang gửi. {@code eventId} unique để event Kafka giao lại không sinh email thứ hai. */
 @Entity
-@Table(name = "notifications", indexes = @Index(name = "idx_notifications_booking_id", columnList = "booking_id"))
+@Table(name = "notifications", indexes = {
+    @Index(name = "idx_notifications_booking_id", columnList = "booking_id"),
+    @Index(name = "idx_notifications_status_created_at", columnList = "status, created_at")
+})
 @Getter
 @Setter
 @Builder
