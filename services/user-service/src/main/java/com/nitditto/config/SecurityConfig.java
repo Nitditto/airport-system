@@ -32,6 +32,7 @@ public class SecurityConfig {
         .authorizeHttpRequests(
             auth -> auth
                 .requestMatchers("/", "/auth/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/admin/audit").hasRole("SYSTEM_ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/users").hasRole("SYSTEM_ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/users").hasRole("SYSTEM_ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/users/*/password-reset").hasRole("SYSTEM_ADMIN")
