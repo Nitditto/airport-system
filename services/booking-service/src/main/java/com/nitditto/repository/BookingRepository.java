@@ -30,7 +30,17 @@ public interface BookingRepository extends JpaRepository<Booking, UUID>, JpaSpec
         long getTotal();
     }
 
+    interface AirlineStatus {
+        UUID getId();
+
+        UUID getAirlineId();
+
+        BookingStatus getBookingStatus();
+    }
+
     List<CreatedStatus> findByCreatedAtGreaterThanEqual(Instant from);
+
+    List<AirlineStatus> findByCreatedAtGreaterThanEqualAndCreatedAtLessThan(Instant from, Instant to);
 
     @Query("select b.bookingStatus as status, count(b) as total from Booking b group by b.bookingStatus")
     List<StatusCount> countGroupByStatus();

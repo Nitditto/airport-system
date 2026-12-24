@@ -31,6 +31,7 @@ Qua gateway (`/api/bookings`, mọi endpoint cần đăng nhập, quyền role �
 | `PATCH /api/bookings/{id}/cancel` | Chỉ chủ booking; hoàn tiền theo `RefundPolicy` (xem `refund.md`) |
 | `GET /api/admin/bookings` | Chỉ admin; lọc `search`, `userId`, `airlineId`, `flightInstanceId`, `status`, `from`/`to`, phân trang |
 | `GET /api/admin/bookings/stats?days=30` | Chỉ admin; `byStatus` (mọi booking theo trạng thái) và `daily` (booking tạo mỗi ngày theo giờ `admin.stats.zone`, mặc định Asia/Ho_Chi_Minh), `days` 1 đến 90 |
+| `GET /api/admin/bookings/report?from=YYYY-MM-DD&to=YYYY-MM-DD` | Chỉ admin; mỗi hãng một dòng: booking tạo trong khoảng ngày (gồm cả `to`, giờ `admin.stats.zone`) đếm theo trạng thái hiện tại, và `collected` (VND từ payment SUCCESS/REFUNDED); tối đa 92 ngày, tiền thu nhiều trước |
 | `POST /api/admin/bookings/{id}/cancel` | Chỉ admin; body `{refundMode: POLICY\|FULL\|NONE, reason}`; ghi nhật ký `BOOKING_CANCELLED_BY_ADMIN` |
 | `POST /api/admin/bookings/{id}/resend-ticket` | Chỉ admin; booking `CONFIRMED` có email; ghi thêm một dòng outbox `CONFIRMED` (eventId mới) nên email vé được gửi lại; ghi nhật ký `BOOKING_TICKET_RESENT` |
 | `GET /api/admin/ops/outbox?status=FAILED` | Chỉ admin; dòng outbox theo trạng thái (`PENDING`/`PUBLISHED`/`SKIPPED`/`FAILED`), cũ nhất trước, phân trang |

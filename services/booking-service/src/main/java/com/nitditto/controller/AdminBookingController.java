@@ -2,20 +2,25 @@ package com.nitditto.controller;
 
 import com.nitditto.enums.BookingStatus;
 import com.nitditto.payload.request.AdminCancelBookingRequest;
+import com.nitditto.payload.response.AirlineReportRow;
 import com.nitditto.payload.response.ApiResponse;
 import com.nitditto.payload.response.BookingResponse;
 import com.nitditto.payload.response.BookingStatsResponse;
 import com.nitditto.service.AdminBookingFilter;
+import com.nitditto.service.BookingReportService;
 import com.nitditto.service.BookingService;
 import com.nitditto.service.BookingStatsService;
 import jakarta.validation.Valid;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -33,6 +38,7 @@ public class AdminBookingController {
 
   private final BookingService bookingService;
   private final BookingStatsService bookingStatsService;
+  private final BookingReportService bookingReportService;
 
   @GetMapping
   public ResponseEntity<ApiResponse<Page<BookingResponse>>> search(
@@ -51,6 +57,13 @@ public class AdminBookingController {
   @GetMapping("/stats")
   public ResponseEntity<ApiResponse<BookingStatsResponse>> stats(@RequestParam(defaultValue = "30") final int days) {
     return ResponseEntity.ok(ApiResponse.success(this.bookingStatsService.stats(days)));
+  }
+
+  @GetMapping("/report")
+  public ResponseEntity<ApiResponse<List<AirlineReportRow>>> report(
+      @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) final LocalDate from,
+      @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) final LocalDate to) {
+    return ResponseEntity.ok(ApiResponse.success(this.bookingReportService.byAirline(from, to)));
   }
 
   @PostMapping("/{id}/cancel")

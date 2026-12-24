@@ -32,6 +32,7 @@ class AccessPolicyTest {
       "GET,    /api/admin/payments,                          ADMIN",
       "GET,    /api/admin/bookings,                          ADMIN",
       "GET,    /api/admin/bookings/stats,                    ADMIN",
+      "GET,    /api/admin/bookings/report,                   ADMIN",
       "GET,    /api/admin/ops/outbox,                        ADMIN",
       "GET,    /api/admin/notifications,                     ADMIN",
       "GET,    /api/admin/notifications/dlt,                 ADMIN",
