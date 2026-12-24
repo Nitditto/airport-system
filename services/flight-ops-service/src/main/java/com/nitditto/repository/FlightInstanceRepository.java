@@ -91,4 +91,21 @@ public interface FlightInstanceRepository extends JpaRepository<FlightInstance, 
     boolean existsByFlightId(UUID flightId);
 
     Optional<FlightInstance> findByAirlineIdAndId(UUID airlineId, UUID id);
+
+  interface AirlineSeats {
+    UUID getAirlineId();
+
+    long getFlights();
+
+    long getSeats();
+
+    long getSold();
+  }
+
+  // Chuyến huỷ không có ghế để bán nên không tính vào tỉ lệ lấp đầy.
+  @Query("SELECT f.airlineId AS airlineId, COUNT(f) AS flights, SUM(f.totalSeats) AS seats, "
+      + "SUM(f.totalSeats - f.availableSeats) AS sold FROM FlightInstance f "
+      + "WHERE f.departureDateTime >= :from AND f.departureDateTime < :to "
+      + "AND f.status <> com.nitditto.enums.FlightStatus.CANCELLED AND f.totalSeats > 0 GROUP BY f.airlineId")
+  List<AirlineSeats> sumSeatsByAirline(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 }
