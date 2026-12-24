@@ -255,13 +255,13 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
     depends_on: *depends
 
-  # Không có API vào nên không có route ở gateway; chỉ consume Kafka và gửi email.
+  # Consume Kafka và gửi email; API vào duy nhất là nhật ký email cho admin (/api/admin/notifications).
   notification-service:
     <<: *business-service
     image: ${DOCKER_IMAGE_PREFIX:-nitditto}/notification-service:${IMAGE_TAG:-0.0.1-SNAPSHOT}
     container_name: airline-notification-service
     environment:
-      <<: [*config, *kafka]
+      <<: [*eureka, *config, *kafka]
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/airline_notification
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
       SPRING_MAIL_HOST: mailpit
