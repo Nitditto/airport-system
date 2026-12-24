@@ -91,7 +91,7 @@ class AirportServiceCacheTest {
     when(airport.getName()).thenReturn("Noi Bai");
     when(this.airportRepository.findById(this.airportId)).thenReturn(Optional.of(airport));
     when(this.airportRepository.findAllById(List.of(this.airportId))).thenReturn(List.of(airport));
-    when(this.airportRepository.existsById(this.airportId)).thenReturn(true);
+    when(this.airportRepository.deactivate(this.airportId)).thenReturn(1);
     when(this.cityRepository.findAllById(any())).thenReturn(List.of(city));
   }
 
@@ -112,6 +112,24 @@ class AirportServiceCacheTest {
     this.airportService.getAirportById(this.airportId);
 
     verify(this.airportRepository, times(2)).findById(this.airportId);
+  }
+
+  @Test
+  void delete_deactivatesInsteadOfDeleting_andUnknownIdIsNotFound() {
+    this.airportService.deleteAirportById(this.airportId);
+
+    verify(this.airportRepository).deactivate(this.airportId);
+    verify(this.airportRepository, org.mockito.Mockito.never()).deleteById(any());
+    org.junit.jupiter.api.Assertions.assertThrows(com.nitditto.exception.ResourceNotFoundException.class,
+        () -> this.airportService.deleteAirportById(UUID.randomUUID()));
+  }
+
+  @Test
+  void publicList_onlyReadsActiveAirports() {
+    this.airportService.getAllAirports();
+
+    verify(this.airportRepository).findByActiveTrue();
+    verify(this.airportRepository, org.mockito.Mockito.never()).findAll();
   }
 
   @Test

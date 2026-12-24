@@ -23,5 +23,6 @@ public class AirportResponse {
   private Address address;
   private CityResponse city;
   private GeoCode geoCode;
+  private Boolean active;
 
 }

@@ -35,6 +35,7 @@ class AccessPolicyTest {
       "POST,   /api/admin/bookings/" + ID + "/resend-ticket, ADMIN",
       "GET,    /api/admin/flight-instances,                  ADMIN",
       "POST,   /api/admin/flight-instances/" + ID + "/cancel, ADMIN",
+      "GET,    /api/admin/airports,                          ADMIN",
       "POST,   /api/admin/payments/" + ID + "/refund-duplicate, ADMIN",
       "POST,   /api/admin/Refunds/" + ID + "/retry/,         ADMIN",
       // lệnh nội bộ đã chuyển sang /internal/**: gateway không có luật nào cho chúng

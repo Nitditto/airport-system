@@ -4,6 +4,7 @@ import com.nitditto.model.Airport;
 import com.nitditto.model.City;
 import com.nitditto.payload.request.AirportRequest;
 import com.nitditto.payload.response.AirportResponse;
+import java.time.ZoneId;
 
 public class AirportMapper {
 
@@ -20,6 +21,7 @@ public class AirportMapper {
         .cityId(airportRequest.getCityId())
         .address(airportRequest.getAddress())
         .geoCode(airportRequest.getGeoCode())
+        .timeZone(airportRequest.getTimeZone() != null ? airportRequest.getTimeZone().getId() : null)
         .build();
   }
 
@@ -35,6 +37,8 @@ public class AirportMapper {
         .address(airport.getAddress())
         .city(CityMapper.toResponse(city))
         .geoCode(airport.getGeoCode())
+        .timeZone(airport.getTimeZone() != null ? ZoneId.of(airport.getTimeZone()) : null)
+        .active(airport.isActive())
         .build();
   }
 
@@ -56,6 +60,12 @@ public class AirportMapper {
     }
     if (airportRequest.getGeoCode() != null) {
       existingAirport.setGeoCode(airportRequest.getGeoCode());
+    }
+    if (airportRequest.getTimeZone() != null) {
+      existingAirport.setTimeZone(airportRequest.getTimeZone().getId());
+    }
+    if (airportRequest.getActive() != null) {
+      existingAirport.setActive(airportRequest.getActive());
     }
   }
 
