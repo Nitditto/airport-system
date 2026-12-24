@@ -18,6 +18,7 @@ import com.nitditto.service.gateway.RazorpayRefundService;
 import com.nitditto.service.gateway.VNPayRefundService;
 import com.nitditto.service.gateway.VNPayRefundService.Outcome;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -55,6 +56,9 @@ public class RefundServiceImpl implements RefundService {
   private final ApplicationEventPublisher events;
   private final Clock clock;
 
+  // Lâu hơn hẳn thời gian một lần gọi cổng: PENDING cũ hơn mốc này là bị bỏ dở, không còn tiến trình nào ghi kết quả.
+  static final Duration STALE_PENDING = Duration.ofMinutes(15);
+
   @Override
   public RefundResponse requestRefund(final RefundRequest request) {
     final Intake intake = this.recordRequest(request);
@@ -89,6 +93,40 @@ public class RefundServiceImpl implements RefundService {
         "REFUND", refundId, null, Map.of("bookingId", String.valueOf(result.getBookingId()), "result",
             String.valueOf(result.getStatus()), "confirmNotRefunded", String.valueOf(confirmNotRefunded))));
     return result;
+  }
+
+  @Override
+  public RefundResponse markSucceeded(final UUID refundId, final String providerTransactionNo, final String reason,
+      final UUID actorId) {
+    return this.transactionTemplate.execute(status -> {
+      final Refund refund = this.refundRepository.findById(refundId)
+          .orElseThrow(() -> new ResourceNotFoundException("Refund", "id", refundId));
+      final RefundStatus previous = refund.getStatus();
+      if (previous == RefundStatus.SUCCESS) {
+        throw new BusinessException("The refund already succeeded");
+      }
+      if (previous == RefundStatus.PENDING
+          && refund.getUpdatedAt().isAfter(this.clock.instant().minus(STALE_PENDING))) {
+        throw new BusinessException("The refund is still being processed. Wait for its result before marking it");
+      }
+      refund.setStatus(RefundStatus.SUCCESS);
+      refund.setProviderTransactionNo(providerTransactionNo);
+      refund.setFailureReason(null);
+      refund.setOutcomeUnknown(false);
+      final Payment payment = this.paymentRepository.findById(refund.getPaymentId())
+          .orElseThrow(() -> new ResourceNotFoundException("Payment", "id", refund.getPaymentId()));
+      payment.setStatus(PaymentStatus.REFUNDED);
+      payment.setRefundId(providerTransactionNo);
+      this.paymentRepository.save(payment);
+      // saveAndFlush: @Version chặn ngay tại đây nếu retry hoặc lần đánh dấu khác vừa đổi refund này.
+      final Refund saved = this.refundRepository.saveAndFlush(refund);
+      log.info("Refund {} marked succeeded manually for booking {} (provider transaction {})", refundId,
+          refund.getBookingId(), providerTransactionNo);
+      this.events.publishEvent(AuditEvent.of(this.clock.instant(), actorId, UserRole.ROLE_SYSTEM_ADMIN,
+          "REFUND_MARKED_SUCCEEDED", "REFUND", refundId, null, Map.of("bookingId", String.valueOf(refund.getBookingId()),
+              "previousStatus", previous.name(), "providerTransactionNo", providerTransactionNo, "reason", reason)));
+      return toResponse(saved);
+    });
   }
 
   @Override

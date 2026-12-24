@@ -52,14 +52,16 @@ Cùng các thông số frontend đang hiển thị cho khách (`isRefundable`, `
 
 ## 4. Vận hành: xử lý refund thất bại
 
-Các endpoint dưới `/api/payments/` có chứa `refund` **chỉ ADMIN** gọi được qua gateway (mọi method); booking-service gọi
-nội bộ qua Feign.
+Các endpoint `/api/admin/refunds/**` **chỉ ADMIN** gọi được qua gateway; booking-service gọi nội bộ qua Feign
+(`/internal/payments/refund`).
 
-1. Liệt kê: `GET /api/payments/refunds?status=FAILED`.
+1. Liệt kê: `GET /api/admin/refunds?status=FAILED`.
 2. Xem `failureReason`. Nếu bắt đầu bằng `UNKNOWN OUTCOME`: **vào cổng merchant của VNPay kiểm tra giao dịch** đã được hoàn chưa.
-3. Retry: `POST /api/payments/refunds/{id}/retry`. Với `UNKNOWN OUTCOME` (và refund `PENDING` bị bỏ dở) phải thêm
+3. Retry: `POST /api/admin/refunds/{id}/retry`. Với `UNKNOWN OUTCOME` (và refund `PENDING` bị bỏ dở) phải thêm
    `?confirmNotRefunded=true` sau khi đã xác nhận ở cổng là **chưa hoàn**. Thiếu tham số này bị từ chối và không gọi cổng.
-4. Nếu đã hoàn ở cổng nhưng hệ thống ghi `FAILED`: cần sửa tay trạng thái refund/payment (chưa có endpoint).
+4. Nếu đã hoàn ở cổng (hoàn tay, hoặc lần gọi trước thực ra đã thành công): `PATCH /api/admin/refunds/{id}/mark-succeeded`
+   với body `{providerTransactionNo, reason}`. Không gọi cổng; ghi refund `SUCCESS`, payment `REFUNDED` và nhật ký
+   `REFUND_MARKED_SUCCEEDED`. Chỉ cho refund `FAILED`, hoặc `PENDING` đã treo quá 15 phút; refund đã `SUCCESS` bị từ chối.
 
 ## 5. Cấu hình (`payment-service`)
 

@@ -12,7 +12,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.nitditto.controller.PaymentController;
 import com.nitditto.exception.GlobalExceptionHandler;
 import com.nitditto.service.PaymentService;
-import com.nitditto.service.RefundService;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,15 +33,12 @@ class PaymentListPagingTest {
 
   @Mock
   private PaymentService paymentService;
-  @Mock
-  private RefundService refundService;
-
   private MockMvc mockMvc;
   private final UUID userId = UUID.randomUUID();
 
   @BeforeEach
   void setUp() {
-    this.mockMvc = MockMvcBuilders.standaloneSetup(new PaymentController(this.paymentService, this.refundService))
+    this.mockMvc = MockMvcBuilders.standaloneSetup(new PaymentController(this.paymentService))
         .setControllerAdvice(new GlobalExceptionHandler()).build();
   }
 

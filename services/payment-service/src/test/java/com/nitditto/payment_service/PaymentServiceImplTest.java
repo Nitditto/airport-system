@@ -623,8 +623,7 @@ class PaymentServiceImplTest {
     final com.nitditto.service.PaymentService failing = org.mockito.Mockito.mock(com.nitditto.service.PaymentService.class);
     when(failing.handleVnpayIpn(any())).thenThrow(new IllegalStateException("db down"));
 
-    final var response = new com.nitditto.controller.PaymentController(failing,
-        org.mockito.Mockito.mock(com.nitditto.service.RefundService.class)).vnpayIpn(Map.of());
+    final var response = new com.nitditto.controller.PaymentController(failing).vnpayIpn(Map.of());
 
     assertThat(response.getBody().RspCode()).isEqualTo("99");
   }

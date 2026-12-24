@@ -111,7 +111,7 @@ public class RouteConfig {
     @Bean
     public RouterFunction<ServerResponse> paymentServiceRoutes() {
         return this.route("payment-service-routes", "payment-service", "/api/payments/**",
-                "/api/admin/payments/**");
+                "/api/admin/payments/**", "/api/admin/refunds/**");
     }
 
     private RouterFunction<ServerResponse> route(final String routeId, final String serviceId, final String... paths) {
