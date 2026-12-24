@@ -23,7 +23,7 @@ public class AirlineMapper {
         .alias(airlineRequest.getAlias())
         .logoUrl(airlineRequest.getLogoUrl())
         .website(airlineRequest.getWebsite())
-        // Hãng mới chờ admin duyệt (POST /{id}/approve); trạng thái không bao giờ lấy từ body của owner.
+        // Hãng mới chờ admin duyệt (POST /api/admin/airlines/{id}/approve); trạng thái không bao giờ lấy từ body của owner.
         .status(AirlineStatus.PENDING)
         .alliance(airlineRequest.getAlliance())
         .headquartersCityId(airlineRequest.getHeadquartersCityId())

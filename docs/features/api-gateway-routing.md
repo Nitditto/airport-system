@@ -65,7 +65,7 @@ Luật khai báo theo thứ tự, **luật đầu tiên khớp thắng, không k
 Các nhóm luật hiện có (xem `AccessPolicy.RULES` để có danh sách đầy đủ):
 
 - **Công khai** (khách tìm chuyến): `GET /api/airports…`, `GET /api/flights/search`, `GET /api/flight-instances/search`, `GET /api/cabin-classes/aircraft/{id}`, `POST /api/fares/search`, `GET /api/payments/check-payment-vnpay`, `GET /api/payments/vnpay-ipn` (VNPay gọi server-to-server, tự kiểm chữ ký).
-- **Admin**: mọi method `/api/payments/refunds/**`; `GET /api/airlines`; `/api/airlines/{id}/(approve|suspend|ban)`; `GET /api/users`, `POST /api/users/batch-by-ids`, `PATCH /api/users/{id}/(status|role)`; ghi `flight-instance-cabins`, `cities`, `airports`.
+- **Admin**: mọi method `/api/payments/refunds/**`; `GET /api/airlines`; `/api/admin/**` (kể cả `/api/admin/airlines/{id}/(approve|reactivate|suspend|ban)`); `GET /api/users`, `POST /api/users/batch-by-ids`, `PATCH /api/users/{id}/(status|role)`; ghi `flight-instance-cabins`, `cities`, `airports`.
 - **Batch đọc**: `POST /api/<resource>/batch-by-ids` là đọc (`AUTHENTICATED`), chỉ với resource nằm trong allowlist; resource mới phải được thêm tường minh.
 - **Ghi của khách**: `POST /api/seat-instances/(hold|release)`, và cả nhóm `users|bookings|payments` là `AUTHENTICATED` (ownership kiểm ở service).
 - **Dữ liệu hãng** (`AIRLINE_DATA`: airlines, aircrafts, cabin-classes, seat-maps, seats, flights, schedules, fares, meals, ancillaries…): đọc cần đăng nhập; **tạo mới chỉ `OWNER`**; **sửa/xoá (`PUT|PATCH|DELETE`) là `OWNER_OR_ACTING_ADMIN`**.

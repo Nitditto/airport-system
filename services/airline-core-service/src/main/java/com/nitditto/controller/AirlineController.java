@@ -84,22 +84,4 @@ public class AirlineController {
     this.airlineService.deleteAirline(id, userId);
     return ResponseEntity.noContent().build();
   }
-
-  @PostMapping("/{id}/approve")
-  public ResponseEntity<ApiResponse<AirlineResponse>> approveAirline(@PathVariable final UUID id,
-      @RequestHeader("X-User-Id") final UUID actorId) {
-    return ResponseEntity.ok(ApiResponse.success(this.airlineService.changeStatusByAdmin(id, AirlineStatus.ACTIVE, actorId)));
-  }
-
-  @PostMapping("/{id}/suspend")
-  public ResponseEntity<ApiResponse<AirlineResponse>> suspendAirline(@PathVariable final UUID id,
-      @RequestHeader("X-User-Id") final UUID actorId) {
-    return ResponseEntity.ok(ApiResponse.success(this.airlineService.changeStatusByAdmin(id, AirlineStatus.SUSPENDED, actorId)));
-  }
-
-  @PostMapping("/{id}/ban")
-  public ResponseEntity<ApiResponse<AirlineResponse>> banAirline(@PathVariable final UUID id,
-      @RequestHeader("X-User-Id") final UUID actorId) {
-    return ResponseEntity.ok(ApiResponse.success(this.airlineService.changeStatusByAdmin(id, AirlineStatus.BANNED, actorId)));
-  }
 }
