@@ -1,5 +1,7 @@
 package com.nitditto.service.impl;
 
+import com.nitditto.enums.AdminRefundMode;
+
 import com.nitditto.client.FlightClient;
 import com.nitditto.client.PaymentClient;
 import com.nitditto.client.PricingClient;
@@ -24,6 +26,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
@@ -44,6 +47,27 @@ public class BookingRefundServiceImpl implements BookingRefundService {
 
   @Override
   public Outcome refundForCancellation(final Booking booking, final UUID requesterUserId) {
+    return this.refundPaidBooking(booking, payment -> RefundPolicy.evaluate(this.fareRulesOf(booking),
+            payment.getAmount(), this.departureOf(booking), this.clock.instant()),
+        "Booking " + booking.getBookingReference() + " cancelled by the customer", requesterUserId);
+  }
+
+  @Override
+  public Outcome refundForAdminCancellation(final Booking booking, final AdminRefundMode mode, final String reason,
+      final UUID actorId) {
+    if (mode == AdminRefundMode.NONE) {
+      return new Outcome(0.0, null, "Cancelled by an administrator without a refund");
+    }
+    final Function<PaymentDTO, RefundPolicy.Decision> decide = mode == AdminRefundMode.FULL
+        ? payment -> new RefundPolicy.Decision(payment.getAmount(), "Refunded in full by an administrator")
+        : payment -> RefundPolicy.evaluate(this.fareRulesOf(booking), payment.getAmount(), this.departureOf(booking),
+            this.clock.instant());
+    return this.refundPaidBooking(booking, decide, truncate("Booking " + booking.getBookingReference()
+        + " cancelled by an administrator: " + reason, 255), actorId);
+  }
+
+  private Outcome refundPaidBooking(final Booking booking, final Function<PaymentDTO, RefundPolicy.Decision> decide,
+      final String refundReason, final UUID requesterUserId) {
     final PaymentDTO payment = this.findPayment(booking.getId());
     if (payment == null || payment.getPaymentStatus() == null || payment.getAmount() == null) {
       log.warn("Confirmed booking {} has no payment record to refund", booking.getBookingReference());
@@ -56,18 +80,14 @@ public class BookingRefundServiceImpl implements BookingRefundService {
     if (payment.getPaymentStatus() != PaymentStatus.SUCCESS) {
       return new Outcome(null, null, "No successful payment was found for this booking, so nothing was refunded");
     }
-
-    final RefundPolicy.Decision decision = RefundPolicy.evaluate(this.fareRulesOf(booking), payment.getAmount(),
-        this.departureOf(booking), this.clock.instant());
+    final RefundPolicy.Decision decision = decide.apply(payment);
     if (!decision.refundable()) {
       log.info("No refund for booking {}: {}", booking.getBookingReference(), decision.note());
       return new Outcome(0.0, null, decision.note());
     }
-
     // Lỗi ở đây (payment-service down...) nổi lên: booking CHƯA bị huỷ, người dùng thử lại được.
     final RefundResponse refund = this.paymentClient.requestRefund(RefundRequest.builder()
-        .bookingId(booking.getId()).amount(decision.amount())
-        .reason("Booking " + booking.getBookingReference() + " cancelled by the customer")
+        .bookingId(booking.getId()).amount(decision.amount()).reason(refundReason)
         .requestedBy(requesterUserId == null ? null : requesterUserId.toString()).build()).getData();
     return new Outcome(decision.amount(), refund.getStatus(), noteFor(decision, refund));
   }

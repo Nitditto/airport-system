@@ -1,10 +1,12 @@
 package com.nitditto.controller;
 
 import com.nitditto.enums.BookingStatus;
+import com.nitditto.payload.request.AdminCancelBookingRequest;
 import com.nitditto.payload.response.ApiResponse;
 import com.nitditto.payload.response.BookingResponse;
 import com.nitditto.service.AdminBookingFilter;
 import com.nitditto.service.BookingService;
+import jakarta.validation.Valid;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +16,10 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -37,5 +43,12 @@ public class AdminBookingController {
       @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) final Pageable pageable) {
     return ResponseEntity.ok(ApiResponse.success(this.bookingService.searchForAdmin(
         new AdminBookingFilter(search, userId, airlineId, flightInstanceId, status, from, to), pageable)));
+  }
+
+  @PostMapping("/{id}/cancel")
+  public ResponseEntity<ApiResponse<BookingResponse>> cancel(@PathVariable("id") final UUID id,
+      @Valid @RequestBody final AdminCancelBookingRequest request, @RequestHeader("X-User-Id") final UUID actorId) {
+    return ResponseEntity.ok(ApiResponse.success(
+        this.bookingService.cancelByAdmin(id, request.refundMode(), request.reason().trim(), actorId)));
   }
 }

@@ -196,6 +196,62 @@ class BookingRefundServiceImplTest {
     verify(this.paymentClient, never()).requestRefund(any());
   }
 
+  // ---- admin huỷ ----
+
+  @Test
+  void adminNone_requestsNoRefund_evenForARefundableFare() {
+    final BookingRefundService.Outcome outcome = this.service.refundForAdminCancellation(this.booking,
+        com.nitditto.enums.AdminRefundMode.NONE, "Fraud", this.userId);
+
+    verify(this.paymentClient, never()).requestRefund(any());
+    verify(this.paymentClient, never()).getPaymentsByBookingIds(any());
+    assertThat(outcome.amount()).isEqualTo(0.0);
+    assertThat(outcome.status()).isNull();
+  }
+
+  @Test
+  void adminFull_refundsEverythingPaid_withoutAskingForTheFareRules() {
+    this.givenPayment(PaymentStatus.SUCCESS);
+    when(this.paymentClient.requestRefund(any())).thenReturn(ApiResponse.success(this.refund(RefundStatus.SUCCESS)));
+
+    final BookingRefundService.Outcome outcome = this.service.refundForAdminCancellation(this.booking,
+        com.nitditto.enums.AdminRefundMode.FULL, "Airline schedule change", this.userId);
+
+    final org.mockito.ArgumentCaptor<com.nitditto.payload.request.RefundRequest> sent =
+        org.mockito.ArgumentCaptor.forClass(com.nitditto.payload.request.RefundRequest.class);
+    verify(this.paymentClient).requestRefund(sent.capture());
+    assertThat(sent.getValue().getAmount()).isEqualTo(PAID);
+    assertThat(sent.getValue().getReason()).contains("administrator").contains("Airline schedule change");
+    assertThat(sent.getValue().getRequestedBy()).isEqualTo(this.userId.toString());
+    verify(this.pricingClient, never()).getFareRulesByFareId(any());
+    assertThat(outcome.amount()).isEqualTo(PAID);
+    assertThat(outcome.status()).isEqualTo(RefundStatus.SUCCESS);
+  }
+
+  @Test
+  void adminPolicy_appliesTheFareRules() {
+    this.givenPayment(PaymentStatus.SUCCESS);
+    this.givenRules(true, 100_000.0, 3);
+    this.givenDeparture(NOW.plusSeconds(10L * 24 * 3600), "Asia/Ho_Chi_Minh");
+    when(this.paymentClient.requestRefund(any())).thenReturn(ApiResponse.success(this.refund(RefundStatus.SUCCESS)));
+
+    final BookingRefundService.Outcome outcome = this.service.refundForAdminCancellation(this.booking,
+        com.nitditto.enums.AdminRefundMode.POLICY, "Customer asked by phone", this.userId);
+
+    assertThat(outcome.amount()).isEqualTo(PAID - 100_000.0);
+  }
+
+  @Test
+  void adminFull_onAnAlreadyRefundedPayment_doesNotRefundTwice() {
+    this.givenPayment(PaymentStatus.REFUNDED);
+
+    final BookingRefundService.Outcome outcome = this.service.refundForAdminCancellation(this.booking,
+        com.nitditto.enums.AdminRefundMode.FULL, "x", this.userId);
+
+    verify(this.paymentClient, never()).requestRefund(any());
+    assertThat(outcome.note()).contains("already issued");
+  }
+
   // ---- helpers ----
 
   // ---- hoàn toàn bộ khi booking không thể thực hiện (thanh toán đến muộn / mất ghế) ----

@@ -1,5 +1,11 @@
 package com.nitditto.service.impl;
 
+import com.nitditto.enums.AdminRefundMode;
+import com.nitditto.enums.UserRole;
+import com.nitditto.payload.event.AuditEvent;
+import java.time.Clock;
+import org.springframework.context.ApplicationEventPublisher;
+
 import com.nitditto.client.AirlineClient;
 import com.nitditto.client.AncillaryClient;
 import com.nitditto.client.PaymentClient;
@@ -44,6 +50,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -88,6 +95,8 @@ public class BookingServiceImpl implements BookingService {
     private final BookingCreationService bookingCreationService;
     private final BookingRefundService bookingRefundService;
     private final BookingCancellationService bookingCancellationService;
+    private final ApplicationEventPublisher eventPublisher;
+    private final Clock clock;
 
     /**
      * Điều phối đặt vé qua nhiều service — cố ý KHÔNG chạy trong transaction (repository-transactions.md): không giữ DB connection
@@ -260,7 +269,38 @@ public class BookingServiceImpl implements BookingService {
                 ? this.bookingRefundService.refundForCancellation(booking, requesterUserId)
                 : BookingRefundService.Outcome.notApplicable();
 
-        final Booking updated = this.bookingCancellationService.markCancelled(id, refund);
+        return this.finishCancellation(booking, previous, refund);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public BookingResponse cancelByAdmin(final UUID id, final AdminRefundMode refundMode, final String reason,
+            final UUID actorId) {
+        final Booking booking = this.bookingRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking", "id", id));
+        final BookingStatus previous = booking.getBookingStatus();
+        if (previous == BookingStatus.CANCELLED) {
+            return convertToBookingResponses(List.of(booking)).get(0);
+        }
+        final BookingRefundService.Outcome refund = previous == BookingStatus.CONFIRMED
+                ? this.bookingRefundService.refundForAdminCancellation(booking, refundMode, reason, actorId)
+                : BookingRefundService.Outcome.notApplicable();
+        final BookingResponse response = this.finishCancellation(booking, previous, refund);
+        final Map<String, String> detail = new HashMap<>();
+        detail.put("bookingReference", booking.getBookingReference());
+        detail.put("previousStatus", previous.name());
+        detail.put("refundMode", refundMode.name());
+        detail.put("reason", reason);
+        detail.put("refundAmount", String.valueOf(refund.amount()));
+        detail.put("refundStatus", String.valueOf(refund.status()));
+        this.eventPublisher.publishEvent(AuditEvent.of(this.clock.instant(), actorId, UserRole.ROLE_SYSTEM_ADMIN,
+                "BOOKING_CANCELLED_BY_ADMIN", "BOOKING", id, booking.getAirlineId(), detail));
+        return response;
+    }
+
+    private BookingResponse finishCancellation(final Booking booking, final BookingStatus previous,
+            final BookingRefundService.Outcome refund) {
+        final Booking updated = this.bookingCancellationService.markCancelled(booking.getId(), refund);
         this.releaseSeatsOf(booking, previous);
 
         final BookingResponse response = convertToBookingResponses(List.of(updated)).get(0);
