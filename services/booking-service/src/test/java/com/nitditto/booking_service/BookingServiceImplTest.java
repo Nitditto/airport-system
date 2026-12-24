@@ -320,6 +320,38 @@ class BookingServiceImplTest {
   }
 
   @Test
+  void adminResendTicket_confirmedBooking_writesAFreshConfirmedOutboxEventAndAudits() {
+    final Booking booking = this.bookingIn(BookingStatus.CONFIRMED);
+    booking.setContactInfo(new com.nitditto.embeddable.ContactInfo("a@example.com", null));
+    this.givenBookingExists(booking);
+
+    this.service.resendTicketByAdmin(booking.getId(), UUID.randomUUID());
+
+    verify(this.eventPublisher).publishEvent(
+        new com.nitditto.event.BookingStatusChangedEvent(booking.getId(), BookingStatus.CONFIRMED));
+    final org.mockito.ArgumentCaptor<Object> events = org.mockito.ArgumentCaptor.forClass(Object.class);
+    verify(this.eventPublisher, org.mockito.Mockito.times(2)).publishEvent(events.capture());
+    assertThat(events.getAllValues()).anySatisfy(e -> assertThat(e)
+        .isInstanceOfSatisfying(com.nitditto.payload.event.AuditEvent.class,
+            a -> assertThat(a.action()).isEqualTo("BOOKING_TICKET_RESENT")));
+  }
+
+  @Test
+  void adminResendTicket_rejectsUnconfirmedBookingOrMissingEmail_withoutWritingOutbox() {
+    final Booking pending = this.bookingIn(BookingStatus.PENDING);
+    pending.setContactInfo(new com.nitditto.embeddable.ContactInfo("a@example.com", null));
+    this.givenBookingExists(pending);
+    final Booking noEmail = this.bookingIn(BookingStatus.CONFIRMED);
+    this.givenBookingExists(noEmail);
+
+    assertThatThrownBy(() -> this.service.resendTicketByAdmin(pending.getId(), UUID.randomUUID()))
+        .isInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> this.service.resendTicketByAdmin(noEmail.getId(), UUID.randomUUID()))
+        .isInstanceOf(BusinessException.class);
+    verify(this.eventPublisher, never()).publishEvent(any(Object.class));
+  }
+
+  @Test
   void adminCancel_pendingBooking_neverRefunds() {
     final Booking booking = this.bookingIn(BookingStatus.PENDING);
     this.givenBookingExists(booking);

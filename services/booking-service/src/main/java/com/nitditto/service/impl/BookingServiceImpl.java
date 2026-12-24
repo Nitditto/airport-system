@@ -1,6 +1,7 @@
 package com.nitditto.service.impl;
 
 import com.nitditto.enums.AdminRefundMode;
+import com.nitditto.event.BookingStatusChangedEvent;
 import com.nitditto.enums.UserRole;
 import com.nitditto.payload.event.AuditEvent;
 import java.time.Clock;
@@ -296,6 +297,25 @@ public class BookingServiceImpl implements BookingService {
         this.eventPublisher.publishEvent(AuditEvent.of(this.clock.instant(), actorId, UserRole.ROLE_SYSTEM_ADMIN,
                 "BOOKING_CANCELLED_BY_ADMIN", "BOOKING", id, booking.getAirlineId(), detail));
         return response;
+    }
+
+    @Override
+    @Transactional
+    public void resendTicketByAdmin(final UUID id, final UUID actorId) {
+        final Booking booking = this.bookingRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking", "id", id));
+        if (booking.getBookingStatus() != BookingStatus.CONFIRMED) {
+            throw new BusinessException("Only confirmed bookings have a ticket to resend");
+        }
+        // Relay bỏ qua (SKIPPED) dòng không có email; báo lỗi ngay thay vì để admin tưởng đã gửi.
+        if (booking.getContactInfo() == null || booking.getContactInfo().getEmail() == null
+                || booking.getContactInfo().getEmail().isBlank()) {
+            throw new BusinessException("Booking has no contact email");
+        }
+        this.eventPublisher.publishEvent(new BookingStatusChangedEvent(id, BookingStatus.CONFIRMED));
+        this.eventPublisher.publishEvent(AuditEvent.of(this.clock.instant(), actorId, UserRole.ROLE_SYSTEM_ADMIN,
+                "BOOKING_TICKET_RESENT", "BOOKING", id, booking.getAirlineId(),
+                Map.of("bookingReference", booking.getBookingReference())));
     }
 
     private BookingResponse finishCancellation(final Booking booking, final BookingStatus previous,

@@ -51,4 +51,11 @@ public class AdminBookingController {
     return ResponseEntity.ok(ApiResponse.success(
         this.bookingService.cancelByAdmin(id, request.refundMode(), request.reason().trim(), actorId)));
   }
+
+  @PostMapping("/{id}/resend-ticket")
+  public ResponseEntity<ApiResponse<Void>> resendTicket(@PathVariable("id") final UUID id,
+      @RequestHeader("X-User-Id") final UUID actorId) {
+    this.bookingService.resendTicketByAdmin(id, actorId);
+    return ResponseEntity.ok(ApiResponse.success(null));
+  }
 }
