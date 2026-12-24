@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -31,9 +32,10 @@ public class LocationController {
   private final CityService cityService;
 
   @PostMapping
-  public ResponseEntity<ApiResponse<CityResponse>> createCity(@Valid @RequestBody final CityRequest cityRequest) {
+  public ResponseEntity<ApiResponse<CityResponse>> createCity(@RequestHeader("X-User-Id") final UUID userId,
+      @Valid @RequestBody final CityRequest cityRequest) {
     return ResponseEntity.status(HttpStatus.CREATED)
-        .body(ApiResponse.success(this.cityService.createCity(cityRequest)));
+        .body(ApiResponse.success(this.cityService.createCity(cityRequest, userId)));
   }
 
   @GetMapping("/{id}")
@@ -55,14 +57,14 @@ public class LocationController {
   }
 
   @PutMapping("/{id}")
-  public ResponseEntity<ApiResponse<CityResponse>> updateCity(@PathVariable final UUID id,
+  public ResponseEntity<ApiResponse<CityResponse>> updateCity(@RequestHeader("X-User-Id") final UUID userId, @PathVariable final UUID id,
       @Valid @RequestBody final CityRequest cityRequest) {
-    return ResponseEntity.ok(ApiResponse.success(this.cityService.updateCity(id, cityRequest)));
+    return ResponseEntity.ok(ApiResponse.success(this.cityService.updateCity(id, cityRequest, userId)));
   }
 
   @DeleteMapping("/{id}")
-  public ResponseEntity<Void> deleteCity(@PathVariable final UUID id) {
-    this.cityService.deleteCityById(id);
+  public ResponseEntity<Void> deleteCity(@RequestHeader("X-User-Id") final UUID userId, @PathVariable final UUID id) {
+    this.cityService.deleteCityById(id, userId);
     return ResponseEntity.noContent().build();
   }
 

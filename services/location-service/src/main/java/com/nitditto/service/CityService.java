@@ -8,13 +8,13 @@ import org.springframework.data.domain.Pageable;
 
 public interface CityService {
 
-  CityResponse createCity(CityRequest cityRequest);
+  CityResponse createCity(CityRequest cityRequest, UUID actorId);
 
   CityResponse getCityById(UUID id);
 
-  CityResponse updateCity(UUID id, CityRequest cityRequest);
+  CityResponse updateCity(UUID id, CityRequest cityRequest, UUID actorId);
 
-  void deleteCityById(UUID id);
+  void deleteCityById(UUID id, UUID actorId);
 
   Page<CityResponse> getAllCities(Pageable pageable);
 

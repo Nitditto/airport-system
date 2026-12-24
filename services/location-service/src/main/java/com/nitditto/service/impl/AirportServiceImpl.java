@@ -4,6 +4,7 @@ import com.nitditto.config.AirportBatchCache;
 import com.nitditto.config.EvictLocationCaches;
 import com.nitditto.config.RedisCacheConfig;
 import com.nitditto.exception.BusinessException;
+import com.nitditto.event.LocationAudit;
 import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.mapper.AirportMapper;
 import com.nitditto.model.Airport;
@@ -38,11 +39,12 @@ public class AirportServiceImpl implements AirportService {
   private final AirportRepository airportRepository;
   private final CityRepository cityRepository;
   private final AirportBatchCache airportBatchCache;
+  private final LocationAudit audit;
 
   @Override
   @Transactional
   @EvictLocationCaches
-  public AirportResponse createAirport(final AirportRequest airportRequest) {
+  public AirportResponse createAirport(final AirportRequest airportRequest, final UUID actorId) {
     if (this.airportRepository.findByIataCode(airportRequest.getIataCode()).isPresent()) {
       throw new BusinessException("Airport with Iata Code Already Exist");
     }
@@ -52,6 +54,8 @@ public class AirportServiceImpl implements AirportService {
 
     final Airport airport = AirportMapper.toEntity(airportRequest);
     final Airport savedAirport = this.airportRepository.save(airport);
+    this.audit.record(actorId, "AIRPORT_CREATED", "AIRPORT", savedAirport.getId(),
+        Map.of("iataCode", savedAirport.getIataCode(), "airportName", savedAirport.getName()));
 
     return AirportMapper.toResponse(savedAirport, city);
   }
@@ -104,7 +108,7 @@ public class AirportServiceImpl implements AirportService {
   @Override
   @Transactional
   @EvictLocationCaches
-  public AirportResponse updateAirport(final UUID id, final AirportRequest airportRequest) {
+  public AirportResponse updateAirport(final UUID id, final AirportRequest airportRequest, final UUID actorId) {
     final Airport existingAirport = this.airportRepository.findById(id)
         .orElseThrow(() -> new ResourceNotFoundException("Airport", "id", id));
     if (airportRequest.getIataCode() != null
@@ -114,16 +118,19 @@ public class AirportServiceImpl implements AirportService {
     }
     AirportMapper.updateEntity(airportRequest, existingAirport);
     final Airport updatedAirport = this.airportRepository.save(existingAirport);
+    this.audit.record(actorId, "AIRPORT_UPDATED", "AIRPORT", id,
+        Map.of("iataCode", updatedAirport.getIataCode(), "airportName", updatedAirport.getName()));
     return this.toResponses(List.of(updatedAirport)).get(0);
   }
 
   @Override
   @Transactional
   @EvictLocationCaches
-  public void deleteAirportById(final UUID id) {
+  public void deleteAirportById(final UUID id, final UUID actorId) {
     if (this.airportRepository.deactivate(id) == 0) {
       throw new ResourceNotFoundException("Airport", "id", id);
     }
+    this.audit.record(actorId, "AIRPORT_DEACTIVATED", "AIRPORT", id, Map.of());
   }
 
   @Override

@@ -10,7 +10,7 @@ import org.springframework.data.domain.Pageable;
 
 public interface AirportService {
 
-  AirportResponse createAirport(AirportRequest airportRequest);
+  AirportResponse createAirport(AirportRequest airportRequest, UUID actorId);
 
   AirportResponse getAirportById(UUID id);
 
@@ -23,10 +23,10 @@ public interface AirportService {
   /** Admin: mọi sân bay kể cả đã ngừng dùng; {@code q} khớp mã IATA hoặc tên. */
   Page<AirportResponse> searchForAdmin(String q, Boolean active, Pageable pageable);
 
-  AirportResponse updateAirport(UUID id, AirportRequest airportRequest);
+  AirportResponse updateAirport(UUID id, AirportRequest airportRequest, UUID actorId);
 
   /** Ngừng dùng (active=false), không xoá cứng: chuyến đã có vẫn tra được sân bay. Idempotent. */
-  void deleteAirportById(UUID id);
+  void deleteAirportById(UUID id, UUID actorId);
 
   List<AirportResponse> getAirportsByCityId(UUID cityId);
 }

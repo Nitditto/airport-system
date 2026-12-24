@@ -28,6 +28,7 @@ import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import com.nitditto.event.LocationAudit;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
 /** Kiểm tra hành vi cache-aside bằng cache in-memory; không cần Redis thật. */
@@ -60,7 +61,7 @@ class AirportServiceCacheTest {
     @Bean
     AirportService airportService(final AirportRepository airports, final CityRepository cities,
         final AirportBatchCache batchCache) {
-      return new AirportServiceImpl(airports, cities, batchCache);
+      return new AirportServiceImpl(airports, cities, batchCache, mock(LocationAudit.class));
     }
   }
 
@@ -108,7 +109,7 @@ class AirportServiceCacheTest {
   void write_evictsCache() {
     this.airportService.getAirportById(this.airportId);
 
-    this.airportService.deleteAirportById(this.airportId);
+    this.airportService.deleteAirportById(this.airportId, UUID.randomUUID());
     this.airportService.getAirportById(this.airportId);
 
     verify(this.airportRepository, times(2)).findById(this.airportId);
@@ -116,12 +117,12 @@ class AirportServiceCacheTest {
 
   @Test
   void delete_deactivatesInsteadOfDeleting_andUnknownIdIsNotFound() {
-    this.airportService.deleteAirportById(this.airportId);
+    this.airportService.deleteAirportById(this.airportId, UUID.randomUUID());
 
     verify(this.airportRepository).deactivate(this.airportId);
     verify(this.airportRepository, org.mockito.Mockito.never()).deleteById(any());
     org.junit.jupiter.api.Assertions.assertThrows(com.nitditto.exception.ResourceNotFoundException.class,
-        () -> this.airportService.deleteAirportById(UUID.randomUUID()));
+        () -> this.airportService.deleteAirportById(UUID.randomUUID(), UUID.randomUUID()));
   }
 
   @Test

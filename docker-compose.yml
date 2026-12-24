@@ -206,7 +206,7 @@ services:
     image: ${DOCKER_IMAGE_PREFIX:-nitditto}/location-service:${IMAGE_TAG:-0.0.1-SNAPSHOT}
     container_name: airline-location-service
     environment:
-      <<: [*eureka, *config]
+      <<: [*eureka, *config, *kafka]
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/airline_location
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
       SPRING_DATA_REDIS_HOST: redis
