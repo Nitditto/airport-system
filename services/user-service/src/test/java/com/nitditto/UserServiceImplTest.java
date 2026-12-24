@@ -3,6 +3,7 @@ package com.nitditto;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -22,6 +23,7 @@ import com.nitditto.payload.event.AuditEvent;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,6 +58,25 @@ class UserServiceImplTest {
   @BeforeEach
   void setUp() {
     this.target = User.builder().fullName("T").email("t@x.vn").password("x").role(UserRole.ROLE_USER).build();
+    final User actor = User.builder().fullName("A").email("a@x.vn").password("x").role(UserRole.ROLE_SYSTEM_ADMIN)
+        .build();
+    actor.setId(this.actorId);
+    lenient().when(this.userRepository.findByRoleAndStatus(UserRole.ROLE_SYSTEM_ADMIN, UserStatus.ACTIVE))
+        .thenReturn(List.of(actor));
+  }
+
+  @Test
+  void adminWhoIsNoLongerActive_cannotLockOrDemoteOthers() {
+    // Admin đã bị khoá/hạ quyền nhưng còn JWT cũ: không còn trong danh sách admin hoạt động.
+    when(this.userRepository.findByRoleAndStatus(UserRole.ROLE_SYSTEM_ADMIN, UserStatus.ACTIVE))
+        .thenReturn(List.of(this.target));
+
+    assertThatThrownBy(() -> this.service.updateUserStatus(this.actorId, this.targetId, UserStatus.LOCKED))
+        .isInstanceOf(BusinessException.class).hasMessageContaining("no longer active");
+    assertThatThrownBy(() -> this.service.updateUserRole(this.actorId, this.targetId, UserRole.ROLE_USER))
+        .isInstanceOf(BusinessException.class).hasMessageContaining("no longer active");
+    verify(this.userRepository, never()).save(any());
+    verify(this.events, never()).publishEvent(any(Object.class));
   }
 
   @Test

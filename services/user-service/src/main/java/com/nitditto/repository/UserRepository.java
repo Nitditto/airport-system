@@ -1,9 +1,14 @@
 package com.nitditto.repository;
 
+import com.nitditto.enums.UserRole;
+import com.nitditto.enums.UserStatus;
 import com.nitditto.model.User;
+import jakarta.persistence.LockModeType;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -12,4 +17,7 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
   User findByEmail(String email);
 
   boolean existsByEmail(String email);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  List<User> findByRoleAndStatus(UserRole role, UserStatus status);
 }
