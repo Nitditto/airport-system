@@ -40,5 +40,8 @@ public interface BookingService {
      */
     BookingResponse cancelByAdmin(UUID id, AdminRefundMode refundMode, String reason, UUID actorId);
 
+    /** Admin gửi lại email vé điện tử: ghi thêm một dòng outbox CONFIRMED (eventId mới). Chỉ cho booking CONFIRMED. */
+    void resendTicketByAdmin(UUID id, UUID actorId);
+
     void deleteBooking(UUID id, UUID requesterUserId);
 }
