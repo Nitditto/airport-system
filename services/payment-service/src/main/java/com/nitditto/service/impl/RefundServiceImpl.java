@@ -115,8 +115,7 @@ public class RefundServiceImpl implements RefundService {
       refund.setOutcomeUnknown(false);
       final Payment payment = this.paymentRepository.findById(refund.getPaymentId())
           .orElseThrow(() -> new ResourceNotFoundException("Payment", "id", refund.getPaymentId()));
-      payment.setStatus(PaymentStatus.REFUNDED);
-      payment.setRefundId(providerTransactionNo);
+      markPaymentRefunded(payment, providerTransactionNo);
       this.paymentRepository.save(payment);
       // saveAndFlush: @Version chặn ngay tại đây nếu retry hoặc lần đánh dấu khác vừa đổi refund này.
       final Refund saved = this.refundRepository.saveAndFlush(refund);
@@ -127,6 +126,47 @@ public class RefundServiceImpl implements RefundService {
               "previousStatus", previous.name(), "providerTransactionNo", providerTransactionNo, "reason", reason)));
       return toResponse(saved);
     });
+  }
+
+  @Override
+  public RefundResponse refundDuplicate(final UUID paymentId, final UUID actorId) {
+    final Intake intake = this.recordDuplicate(paymentId);
+    if (!intake.created()) {
+      return toResponse(intake.refund());
+    }
+    final RefundResponse result = this.execute(intake.refund().getId(), "admin-duplicate");
+    this.events.publishEvent(AuditEvent.of(this.clock.instant(), actorId, UserRole.ROLE_SYSTEM_ADMIN,
+        "DUPLICATE_PAYMENT_REFUNDED", "PAYMENT", paymentId, null, Map.of("bookingId",
+            String.valueOf(result.getBookingId()), "refundId", String.valueOf(result.getRefundId()), "result",
+            String.valueOf(result.getStatus()))));
+    return result;
+  }
+
+  private Intake recordDuplicate(final UUID paymentId) {
+    try {
+      return this.transactionTemplate.execute(status -> {
+        final Payment payment = this.paymentRepository.findById(paymentId)
+            .orElseThrow(() -> new ResourceNotFoundException("Payment", "id", paymentId));
+        if (payment.getStatus() != PaymentStatus.DUPLICATE) {
+          throw new BusinessException("Only a duplicate payment can be refunded here");
+        }
+        final Refund existing = this.refundRepository.findByPaymentId(paymentId).orElse(null);
+        if (existing != null) {
+          return new Intake(existing, false);
+        }
+        if (payment.getAmount() == null || payment.getAmount() <= 0) {
+          throw new BusinessException("The duplicate payment has no amount to refund");
+        }
+        final Refund created = this.refundRepository.saveAndFlush(Refund.builder().paymentId(paymentId)
+            .bookingId(payment.getBookingId()).userId(payment.getUserId()).amount(payment.getAmount())
+            .reason("Duplicate payment").status(RefundStatus.PENDING).attempts(0).build());
+        return new Intake(created, true);
+      });
+    } catch (final DataIntegrityViolationException race) {
+      // Hai admin bấm cùng lúc: unique payment_id chặn bản thứ hai, bên thua trả về bản của bên thắng.
+      return new Intake(this.transactionTemplate.execute(status -> this.refundRepository.findByPaymentId(paymentId)
+          .orElseThrow(() -> race)), false);
+    }
   }
 
   @Override
@@ -272,8 +312,7 @@ public class RefundServiceImpl implements RefundService {
         refund.setFailureReason(null);
         refund.setOutcomeUnknown(false);
         final Payment payment = this.paymentRepository.findById(paymentId).orElseThrow();
-        payment.setStatus(PaymentStatus.REFUNDED);
-        payment.setRefundId(result.transactionNo());
+        markPaymentRefunded(payment, result.transactionNo());
         this.paymentRepository.save(payment);
         log.info("Refund {} succeeded for booking {} (provider transaction {})", refundId, refund.getBookingId(),
             result.transactionNo());
@@ -309,6 +348,17 @@ public class RefundServiceImpl implements RefundService {
     log.warn("Payment {} has no stored VNPay create date; deriving it from createdAt (the gateway may reject it)",
         payment.getId());
     return VNP_DATE.format(payment.getCreatedAt().atZone(VIETNAM));
+  }
+
+  /**
+   * Payment DUPLICATE giữ nguyên trạng thái sau khi hoàn: mọi chỗ tìm "payment đã trả tiền của booking" (SUCCESS/REFUNDED)
+   * phải luôn ra payment thật, không phải bản trùng. Đã hoàn hay chưa xem ở {@code refundId}.
+   */
+  private static void markPaymentRefunded(final Payment payment, final String providerTransactionNo) {
+    if (payment.getStatus() != PaymentStatus.DUPLICATE) {
+      payment.setStatus(PaymentStatus.REFUNDED);
+    }
+    payment.setRefundId(providerTransactionNo);
   }
 
   private static String codeOf(final VNPayRefundService.Result result) {

@@ -32,5 +32,11 @@ public interface RefundService {
    */
   RefundResponse markSucceeded(UUID refundId, String providerTransactionNo, String reason, UUID actorId);
 
+  /**
+   * Hoàn toàn bộ một payment DUPLICATE (khách trả hai lần cho một booking) qua cổng, đúng MỘT lần gọi: kết quả thất bại
+   * trả về FAILED và không tự thử lại; admin xử lý tiếp ở danh sách hoàn tiền. Gọi lặp trả về khoản hoàn đã có.
+   */
+  RefundResponse refundDuplicate(UUID paymentId, UUID actorId);
+
   Page<RefundResponse> list(RefundStatus status, Pageable pageable);
 }
