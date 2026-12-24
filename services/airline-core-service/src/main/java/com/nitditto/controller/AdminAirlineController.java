@@ -1,13 +1,16 @@
 package com.nitditto.controller;
 
 import com.nitditto.payload.response.ApiResponse;
+import com.nitditto.payload.request.AdminCreateAirlineRequest;
 import com.nitditto.payload.request.AirlineStatusChangeRequest;
 import com.nitditto.payload.response.AirlineResponse;
 import com.nitditto.service.AdminAirlineAction;
+import com.nitditto.service.AirlineOnboardingService;
 import com.nitditto.service.AirlineService;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -22,6 +25,14 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminAirlineController {
 
   private final AirlineService airlineService;
+  private final AirlineOnboardingService onboardingService;
+
+  @PostMapping
+  public ResponseEntity<ApiResponse<AirlineResponse>> createForOwner(
+      @Valid @RequestBody final AdminCreateAirlineRequest request, @RequestHeader("X-User-Id") final UUID actorId) {
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(ApiResponse.success(this.onboardingService.createForOwner(request, actorId)));
+  }
 
   @PostMapping("/{id}/approve")
   public ResponseEntity<ApiResponse<AirlineResponse>> approve(@PathVariable final UUID id,

@@ -31,7 +31,7 @@ public class SecurityConfig {
                 new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
         .authorizeHttpRequests(
             auth -> auth
-                .requestMatchers("/", "/auth/**").permitAll()
+                .requestMatchers("/", "/auth/**", "/internal/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/admin/audit").hasRole("SYSTEM_ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/users").hasRole("SYSTEM_ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/users").hasRole("SYSTEM_ADMIN")

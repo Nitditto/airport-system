@@ -163,6 +163,23 @@ class AuthE2ETest {
   }
 
   @Nested
+  @DisplayName("internal user lookup")
+  class InternalLookup {
+
+    @Test
+    void batchByIds_isOpenToServicesWithoutToken_butThePublicBatchStaysProtected() throws Exception {
+      final User owner = saveUser("owner@test.com", UserRole.ROLE_AIRLINE_OWNER, null);
+      final String ids = "[\"%s\"]".formatted(owner.getId());
+
+      mockMvc.perform(post("/internal/users/batch-by-ids").contentType(MediaType.APPLICATION_JSON).content(ids))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.data['%s'].role".formatted(owner.getId())).value("ROLE_AIRLINE_OWNER"));
+      mockMvc.perform(post("/api/users/batch-by-ids").contentType(MediaType.APPLICATION_JSON).content(ids))
+          .andExpect(status().isUnauthorized());
+    }
+  }
+
+  @Nested
   @DisplayName("user lookup by id (IDOR)")
   class UserLookupById {
 

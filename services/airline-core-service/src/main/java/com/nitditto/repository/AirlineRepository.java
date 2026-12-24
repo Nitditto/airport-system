@@ -14,5 +14,11 @@ public interface AirlineRepository extends JpaRepository<Airline, UUID>, JpaSpec
 
   Optional<Airline> findByOwnerId(UUID ownerId);
 
+  boolean existsByOwnerId(UUID ownerId);
+
+  boolean existsByIataCode(String iataCode);
+
+  boolean existsByIcaoCode(String icaoCode);
+
   List<Airline> findByStatus(AirlineStatus status);
 }
