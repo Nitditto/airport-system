@@ -7,6 +7,8 @@ import com.nitditto.payload.response.ApiResponse;
 import com.nitditto.service.AdminPaymentFilter;
 import com.nitditto.payload.response.RefundResponse;
 import com.nitditto.service.PaymentService;
+import com.nitditto.service.PaymentStats;
+import com.nitditto.service.PaymentStatsService;
 import com.nitditto.service.RefundService;
 import java.time.Instant;
 import java.util.UUID;
@@ -31,6 +33,7 @@ public class AdminPaymentController {
 
   private final PaymentService paymentService;
   private final RefundService refundService;
+  private final PaymentStatsService paymentStatsService;
 
   @GetMapping
   public ResponseEntity<ApiResponse<Page<PaymentDTO>>> search(
@@ -42,6 +45,11 @@ public class AdminPaymentController {
       @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) final Pageable pageable) {
     return ResponseEntity.ok(ApiResponse.success(this.paymentService.searchForAdmin(
         new AdminPaymentFilter(status, provider, bookingId, from, to), pageable)));
+  }
+
+  @GetMapping("/stats")
+  public ResponseEntity<ApiResponse<PaymentStats>> stats(@RequestParam(defaultValue = "30") final int days) {
+    return ResponseEntity.ok(ApiResponse.success(this.paymentStatsService.stats(days)));
   }
 
   @PostMapping("/{id}/refund-duplicate")

@@ -7,10 +7,20 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
+import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
 public interface PaymentRepository extends JpaRepository<Payment, UUID>, JpaSpecificationExecutor<Payment> {
+
+    interface CreatedAmount {
+        Instant getCreatedAt();
+
+        Double getAmount();
+    }
+
+    List<CreatedAmount> findByStatusInAndCreatedAtGreaterThanEqual(Collection<PaymentStatus> statuses, Instant from);
 
     boolean existsByBookingIdAndStatus(UUID bookingId, PaymentStatus status);
 
