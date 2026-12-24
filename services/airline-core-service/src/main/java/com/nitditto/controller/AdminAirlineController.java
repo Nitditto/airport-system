@@ -8,6 +8,9 @@ import com.nitditto.service.AdminAirlineAction;
 import com.nitditto.service.AirlineOnboardingService;
 import com.nitditto.service.AirlineService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -32,6 +35,12 @@ public class AdminAirlineController {
       @Valid @RequestBody final AdminCreateAirlineRequest request, @RequestHeader("X-User-Id") final UUID actorId) {
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(ApiResponse.success(this.onboardingService.createForOwner(request, actorId)));
+  }
+
+  @PostMapping("/batch-by-owner-ids")
+  public ResponseEntity<ApiResponse<Map<UUID, AirlineResponse>>> getByOwnerIds(
+      @RequestBody @Size(max = 200, message = "At most 200 ids per batch request") final List<UUID> ownerIds) {
+    return ResponseEntity.ok(ApiResponse.success(this.airlineService.getAirlinesByOwnerIds(ownerIds)));
   }
 
   @PostMapping("/{id}/approve")
