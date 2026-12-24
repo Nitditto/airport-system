@@ -82,10 +82,10 @@ public class UserServiceImpl implements UserService {
   @Override
   @Transactional
   public UserDTO updateUserRole(final UUID actorId, final UUID targetId, final UserRole role) {
-    // Người gọi luôn là admin (gateway) khác đích, nên sau khi hạ quyền vẫn còn ít nhất một admin.
     if (actorId.equals(targetId)) {
       throw new BusinessException("You cannot change your own role");
     }
+    this.requireActiveAdmin(actorId);
     final User user = this.userRepository.findById(targetId)
         .orElseThrow(() -> new ResourceNotFoundException("User", "id", targetId));
     if (user.getRole() != role) {
@@ -104,6 +104,7 @@ public class UserServiceImpl implements UserService {
     if (actorId.equals(targetId)) {
       throw new BusinessException("You cannot change your own account status");
     }
+    this.requireActiveAdmin(actorId);
     final User user = this.userRepository.findById(targetId)
         .orElseThrow(() -> new ResourceNotFoundException("User", "id", targetId));
     if (user.getStatus() != status) {
@@ -115,6 +116,17 @@ public class UserServiceImpl implements UserService {
       log.info("User status changed: userId={} status={} actorId={}", targetId, status, actorId);
     }
     return UserMapper.toDTO(this.userRepository.save(user));
+  }
+
+  // JWT của admin vừa bị khoá/hạ quyền vẫn qua gateway tới khi hết hạn, nên kiểm lại người gọi trong DB. Khoá dòng các
+  // admin đang hoạt động để hai admin khoá/hạ quyền nhau cùng lúc thì giao dịch sau đọc lại kết quả của giao dịch trước.
+  // Người gọi (khác đích) còn hoạt động nên sau thay đổi luôn còn ít nhất một admin.
+  private void requireActiveAdmin(final UUID actorId) {
+    final boolean active = this.userRepository.findByRoleAndStatus(UserRole.ROLE_SYSTEM_ADMIN, UserStatus.ACTIVE)
+        .stream().anyMatch(admin -> actorId.equals(admin.getId()));
+    if (!active) {
+      throw new BusinessException("Your admin account is no longer active");
+    }
   }
 
   @Override
