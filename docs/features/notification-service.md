@@ -119,6 +119,7 @@ Cùng `bookingId` luôn vào cùng partition nên một event không bị hai co
   Địa chỉ gửi: `app.mail.from`. Nút trong email dẫn về `app.mail.frontend-url` (`APP_FRONTEND_URL`, mặc định
   `http://localhost:5173`): "Vé của tôi" cho xác nhận/huỷ, trang tìm chuyến cho hết hạn.
 - API vào duy nhất: `GET /api/admin/notifications` (chỉ admin, qua gateway; lọc `status`, `type`, `bookingId`, `recipient`, mới nhất trước, phân trang). Vì vậy service đăng ký Eureka. Không có API gửi lại: gửi lại email đi qua booking-service (gửi lại vé, hàng đợi email).
+- DLT: `GET /api/admin/notifications/dlt` (số message chờ ở từng DLT) và `POST /api/admin/notifications/dlt/{topic}/replay?max=100` (chỉ admin, tối đa 500). Consumer group riêng `notification-service-dlt-replay` đọc DLT, gửi lại vào topic gốc (giữ header gốc như `__TypeId__`, bỏ header `kafka_dlt-*`), commit offset sau mỗi lượt poll. Chỉ đọc tới cuối DLT lúc bắt đầu nên message lỗi lại chờ lần sau. Consumer khử trùng theo `eventId` nên replay hai lần không gửi hai email. Ghi nhật ký `DEAD_LETTER_REPLAYED`.
 
 ## Test
 

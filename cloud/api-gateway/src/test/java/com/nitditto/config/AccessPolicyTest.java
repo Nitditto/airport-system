@@ -34,6 +34,8 @@ class AccessPolicyTest {
       "GET,    /api/admin/bookings/stats,                    ADMIN",
       "GET,    /api/admin/ops/outbox,                        ADMIN",
       "GET,    /api/admin/notifications,                     ADMIN",
+      "GET,    /api/admin/notifications/dlt,                 ADMIN",
+      "POST,   /api/admin/notifications/dlt/booking.reservation.confirmed/replay, ADMIN",
       "POST,   /api/admin/ops/outbox/" + ID + "/retry,     ADMIN",
       "GET,    /api/admin/payments/stats,                    ADMIN",
       "POST,   /api/admin/bookings/" + ID + "/cancel,     ADMIN",
