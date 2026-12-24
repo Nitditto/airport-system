@@ -73,6 +73,12 @@ public class AirlineServiceImpl implements AirlineService {
   }
 
   @Override
+  public Map<UUID, AirlineResponse> getAirlinesByOwnerIds(final List<UUID> ownerIds) {
+    return this.airlineRepository.findByOwnerIdIn(ownerIds).stream()
+        .collect(Collectors.toMap(Airline::getOwnerId, AirlineMapper::toResponse, (first, second) -> first));
+  }
+
+  @Override
   public Page<AirlineResponse> getAllAirlines(final AirlineStatus status, final String q, final Pageable pageable) {
     return this.airlineRepository.findAll(Specification.where(AirlineSpecs.status(status)).and(AirlineSpecs.matches(q)),
         pageable).map(AirlineMapper::toResponse);

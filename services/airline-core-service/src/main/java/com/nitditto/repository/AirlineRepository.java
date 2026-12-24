@@ -19,6 +19,8 @@ public interface AirlineRepository extends JpaRepository<Airline, UUID>, JpaSpec
 
   boolean existsByOwnerId(UUID ownerId);
 
+  List<Airline> findByOwnerIdIn(Collection<UUID> ownerIds);
+
   @Query("select a.id from Airline a where a.status in :statuses")
   List<UUID> findIdsByStatusIn(@Param("statuses") Collection<AirlineStatus> statuses);
 
