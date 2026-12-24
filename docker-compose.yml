@@ -173,7 +173,7 @@ services:
     image: ${DOCKER_IMAGE_PREFIX:-nitditto}/user-service:${IMAGE_TAG:-0.0.1-SNAPSHOT}
     container_name: airline-user-service
     environment:
-      <<: [*eureka, *config]
+      <<: [*eureka, *config, *kafka]
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/airline_user
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
@@ -186,7 +186,7 @@ services:
     image: ${DOCKER_IMAGE_PREFIX:-nitditto}/airline-core-service:${IMAGE_TAG:-0.0.1-SNAPSHOT}
     container_name: airline-core-service
     environment:
-      <<: [*eureka, *config]
+      <<: [*eureka, *config, *kafka]
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/airline
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
     depends_on: *depends
