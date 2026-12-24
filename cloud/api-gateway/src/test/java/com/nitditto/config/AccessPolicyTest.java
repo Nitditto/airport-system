@@ -42,6 +42,8 @@ class AccessPolicyTest {
       "POST,   /api/admin/bookings/dlt/payment.transaction.succeeded/replay, ADMIN",
       "GET,    /api/admin/flight-instances/dlt,              ADMIN",
       "POST,   /api/admin/flight-instances/dlt/seat.inventory.changed/replay, ADMIN",
+      "GET,    /api/admin/seats/dlt,                         ADMIN",
+      "POST,   /api/admin/seats/dlt/flight.instance.created/replay, ADMIN",
       "POST,   /api/admin/ops/outbox/" + ID + "/retry,     ADMIN",
       "GET,    /api/admin/payments/stats,                    ADMIN",
       "POST,   /api/admin/bookings/" + ID + "/cancel,     ADMIN",
