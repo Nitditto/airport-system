@@ -6,10 +6,12 @@ import com.nitditto.payload.response.AirlineReportRow;
 import com.nitditto.payload.response.ApiResponse;
 import com.nitditto.payload.response.BookingResponse;
 import com.nitditto.payload.response.BookingStatsResponse;
+import com.nitditto.payload.response.BookingTimelineEntry;
 import com.nitditto.service.AdminBookingFilter;
 import com.nitditto.service.BookingReportService;
 import com.nitditto.service.BookingService;
 import com.nitditto.service.BookingStatsService;
+import com.nitditto.service.BookingTimelineService;
 import jakarta.validation.Valid;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -39,6 +41,7 @@ public class AdminBookingController {
   private final BookingService bookingService;
   private final BookingStatsService bookingStatsService;
   private final BookingReportService bookingReportService;
+  private final BookingTimelineService bookingTimelineService;
 
   @GetMapping
   public ResponseEntity<ApiResponse<Page<BookingResponse>>> search(
@@ -64,6 +67,11 @@ public class AdminBookingController {
       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) final LocalDate from,
       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) final LocalDate to) {
     return ResponseEntity.ok(ApiResponse.success(this.bookingReportService.byAirline(from, to)));
+  }
+
+  @GetMapping("/{id}/timeline")
+  public ResponseEntity<ApiResponse<List<BookingTimelineEntry>>> timeline(@PathVariable("id") final UUID id) {
+    return ResponseEntity.ok(ApiResponse.success(this.bookingTimelineService.timeline(id)));
   }
 
   @PostMapping("/{id}/cancel")

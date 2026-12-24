@@ -19,6 +19,8 @@ public interface BookingOutboxRepository extends JpaRepository<BookingOutboxEven
 
   Page<BookingOutboxEvent> findByStatus(BookingOutboxEvent.Status status, Pageable pageable);
 
+  List<BookingOutboxEvent> findByBookingIdOrderByCreatedAtAsc(UUID bookingId);
+
   @Transactional
   @Modifying
   @Query("delete from BookingOutboxEvent e where e.status in :statuses and e.createdAt < :cutoff")

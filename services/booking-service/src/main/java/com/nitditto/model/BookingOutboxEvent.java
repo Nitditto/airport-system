@@ -26,7 +26,8 @@ import lombok.Setter;
  */
 @Entity
 @Table(name = "booking_outbox", indexes = {
-    @Index(name = "idx_booking_outbox_status_created_at", columnList = "status, created_at")
+    @Index(name = "idx_booking_outbox_status_created_at", columnList = "status, created_at"),
+    @Index(name = "idx_booking_outbox_booking_created_at", columnList = "booking_id, created_at")
 })
 @Getter
 @Setter
