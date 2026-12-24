@@ -73,7 +73,7 @@ POST /api/bookings  (Idempotency-Key: cùng key + cùng body → trả lại k�
 | Publish | `audit.event.recorded` | Thao tác của admin (`AuditEventProducer`, sau commit); user-service lưu vào nhật ký |
 | Publish | `booking.reservation.confirmed` / `.cancelled` / `.expired` | Qua **outbox**: `BookingOutboxWriter` ghi cùng transaction đổi trạng thái, `BookingOutboxRelay` (1s, lô 50, giữ 7 ngày) gửi Kafka; notification-service gửi email |
 
-Lỗi tạm thời của consumer: thử lại 3 lần cách nhau 2s; hết lượt, lỗi nghiệp vụ (`BusinessException` / `ResourceNotFoundException`, không retry) hoặc payload không đọc được thì message sang **dead letter topic** `<topic gốc>.dlt` (`kafka.dead-letter-suffix`, mặc định `.dlt`, 1 partition) kèm header lý do lỗi, thay vì bị bỏ (`KafkaConsumerConfig`). Xem lại bằng `kafka-console-consumer`; chưa có endpoint replay.
+Lỗi tạm thời của consumer: thử lại 3 lần cách nhau 2s; hết lượt, lỗi nghiệp vụ (`BusinessException` / `ResourceNotFoundException`, không retry) hoặc payload không đọc được thì message sang **dead letter topic** `<topic gốc>.dlt` (`kafka.dead-letter-suffix`, mặc định `.dlt`, 1 partition) kèm header lý do lỗi, thay vì bị bỏ (`KafkaConsumerConfig`). Admin gửi lại qua `GET /api/admin/bookings/dlt` (số message chờ) và `POST /api/admin/bookings/dlt/{topic}/replay?max=100` (tối đa 500), cùng cơ chế với notification-service (`notification-service.md`). Consumer khử trùng theo `eventId` nên replay hai lần không xử lý hai lần.
 
 ## 6. Giao tiếp cross-service (Feign, theo tên Eureka)
 
