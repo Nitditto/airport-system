@@ -2,7 +2,11 @@ package com.nitditto.repository.spec;
 
 import com.nitditto.enums.FlightStatus;
 import com.nitditto.model.FlightInstance;
+import com.nitditto.service.AdminFlightInstanceFilter;
 import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Predicate;
+import java.util.ArrayList;
+import java.util.List;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collection;
@@ -34,6 +38,31 @@ public final class FlightInstanceSpecs {
         cb.greaterThanOrEqualTo(root.get("departureDateTime"), dayStart),
         cb.lessThan(root.get("departureDateTime"), date.plusDays(1).atStartOfDay()),
         cb.greaterThan(root.get("departureDateTime"), earliest));
+  }
+
+  public static Specification<FlightInstance> forAdmin(final AdminFlightInstanceFilter filter) {
+    return (root, query, cb) -> {
+      final List<Predicate> where = new ArrayList<>();
+      if (filter.airlineId() != null) {
+        where.add(cb.equal(root.get("airlineId"), filter.airlineId()));
+      }
+      if (filter.departureAirportId() != null) {
+        where.add(cb.equal(root.get("departureAirportId"), filter.departureAirportId()));
+      }
+      if (filter.arrivalAirportId() != null) {
+        where.add(cb.equal(root.get("arrivalAirportId"), filter.arrivalAirportId()));
+      }
+      if (filter.status() != null) {
+        where.add(cb.equal(root.get("status"), filter.status()));
+      }
+      if (filter.from() != null) {
+        where.add(cb.greaterThanOrEqualTo(root.get("departureDateTime"), filter.from().atStartOfDay()));
+      }
+      if (filter.to() != null) {
+        where.add(cb.lessThan(root.get("departureDateTime"), filter.to().plusDays(1).atStartOfDay()));
+      }
+      return cb.and(where.toArray(Predicate[]::new));
+    };
   }
 
   public static Specification<FlightInstance> hasSeats(final Integer passengers) {

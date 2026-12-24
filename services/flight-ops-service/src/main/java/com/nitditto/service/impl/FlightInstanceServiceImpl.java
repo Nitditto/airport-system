@@ -1,6 +1,11 @@
 package com.nitditto.service.impl;
 
 import com.nitditto.client.AirlineClient;
+import com.nitditto.enums.UserRole;
+import com.nitditto.payload.event.AuditEvent;
+import com.nitditto.repository.spec.FlightInstanceSpecs;
+import com.nitditto.service.AdminFlightInstanceFilter;
+import java.time.Clock;
 import com.nitditto.client.LocationClient;
 import com.nitditto.payload.event.FlightInstanceCancelledEvent;
 import com.nitditto.payload.event.FlightInstanceCreatedEvent;
@@ -64,6 +69,7 @@ public class FlightInstanceServiceImpl implements FlightInstanceService {
     // Event được FlightInstanceEventProducer đẩy lên Kafka sau khi transaction commit.
     private final ApplicationEventPublisher eventPublisher;
     private final AirlineOwnershipGuard ownershipGuard;
+    private final Clock clock;
 
     @Override
     @Transactional
@@ -237,6 +243,34 @@ public class FlightInstanceServiceImpl implements FlightInstanceService {
         if (flightInstanceRequest.getStatus() == FlightStatus.CANCELLED) {
             this.eventPublisher.publishEvent(FlightInstanceCancelledEvent.of(saved.getId(), saved.getFlightId()));
         }
+        final Flight flight = this.flightRepository.findById(saved.getFlightId()).orElse(null);
+        return this.convertToFlightInstanceResponse(saved, flight);
+    }
+
+    @Override
+    public Page<FlightInstanceResponse> searchForAdmin(final AdminFlightInstanceFilter filter, final Pageable pageable) {
+        final Page<FlightInstance> page = this.flightInstanceRepository.findAll(
+                FlightInstanceSpecs.forAdmin(filter), pageable);
+        final Map<UUID, FlightInstanceResponse> responseById = this.toResponses(page.getContent());
+        return page.map(fi -> responseById.get(fi.getId()));
+    }
+
+    @Override
+    @Transactional
+    public FlightInstanceResponse cancelByAdmin(final UUID id, final String reason, final UUID actorId) {
+        final FlightInstance existing = this.flightInstanceRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("FlightInstance", "id", id));
+        final FlightStatus previous = existing.getStatus();
+        if (!CANCELLABLE.contains(previous)) {
+            throw new BusinessException("A flight instance that is already " + previous
+                    + " can no longer be cancelled");
+        }
+        existing.setStatus(FlightStatus.CANCELLED);
+        final FlightInstance saved = this.flightInstanceRepository.save(existing);
+        this.eventPublisher.publishEvent(FlightInstanceCancelledEvent.of(saved.getId(), saved.getFlightId()));
+        this.eventPublisher.publishEvent(AuditEvent.of(this.clock.instant(), actorId, UserRole.ROLE_SYSTEM_ADMIN,
+                "FLIGHT_INSTANCE_CANCELLED_BY_ADMIN", "FLIGHT_INSTANCE", id, saved.getAirlineId(),
+                Map.of("previousStatus", previous.name(), "reason", reason)));
         final Flight flight = this.flightRepository.findById(saved.getFlightId()).orElse(null);
         return this.convertToFlightInstanceResponse(saved, flight);
     }

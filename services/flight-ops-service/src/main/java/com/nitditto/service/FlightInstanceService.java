@@ -37,6 +37,15 @@ public interface FlightInstanceService {
 
   void deleteFlightInstance(UUID userId, UUID id);
 
+  /** Admin xem chuyến của mọi hãng; không áp quyền sở hữu. */
+  Page<FlightInstanceResponse> searchForAdmin(AdminFlightInstanceFilter filter, Pageable pageable);
+
+  /**
+   * Admin huỷ chuyến bất kỳ: cùng hệ quả như owner huỷ (phát FlightInstanceCancelledEvent, booking-service huỷ và
+   * hoàn 100%), kèm lý do vào nhật ký. Chuyến đã CANCELLED: phát lại event để chạy tiếp lần huỷ dở dang.
+   */
+  FlightInstanceResponse cancelByAdmin(UUID id, String reason, UUID actorId);
+
   /** seat-service báo số ghế đã bán đổi: đặt lại availableSeats = totalSeats - bookedSeats. Idempotent. */
   void syncBookedSeats(UUID id, int bookedSeats);
 }

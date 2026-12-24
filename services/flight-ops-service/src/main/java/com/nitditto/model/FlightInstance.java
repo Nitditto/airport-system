@@ -33,7 +33,9 @@ import lombok.Setter;
                 @Index(name = "uk_flight_instance_schedule_departure",
                         columnList = "schedule_id, departure_date_time", unique = true),
                 @Index(name = "idx_flight_instance_route_departure",
-                        columnList = "departure_airport_id, arrival_airport_id, departure_date_time")
+                        columnList = "departure_airport_id, arrival_airport_id, departure_date_time"),
+                // Admin xem chuyến mọi hãng theo ngày khởi hành, không lọc hãng hay tuyến.
+                @Index(name = "idx_flight_instance_departure", columnList = "departure_date_time")
         }
 )
 @Getter

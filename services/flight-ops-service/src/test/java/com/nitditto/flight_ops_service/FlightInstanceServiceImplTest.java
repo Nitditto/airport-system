@@ -83,7 +83,8 @@ class FlightInstanceServiceImplTest {
     this.service = new FlightInstanceServiceImpl(this.flightRepository, this.flightInstanceRepository,
         this.airlineClient, this.locationClient,
         new FlightInstanceAssembler(new ReferenceDataLoader(this.airlineClient, this.locationClient)),
-        this.eventPublisher, new AirlineOwnershipGuard(this.airlineClient));
+        this.eventPublisher, new AirlineOwnershipGuard(this.airlineClient),
+        java.time.Clock.systemUTC());
   }
 
   @Test
@@ -376,6 +377,46 @@ class FlightInstanceServiceImplTest {
 
     verify(this.eventPublisher, never()).publishEvent(any(Object.class));
     assertThat(existing.getStatus()).isEqualTo(FlightStatus.COMPLETED);
+  }
+
+  private FlightInstance stubAnyInstance(final FlightStatus status) {
+    final FlightInstance existing = withId(instance(flight(this.airlineId), UUID.randomUUID(), UUID.randomUUID()));
+    existing.setStatus(status);
+    when(this.flightInstanceRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
+    lenient().when(this.flightInstanceRepository.save(any(FlightInstance.class))).thenAnswer(call -> call.getArgument(0));
+    lenient().when(this.airlineClient.getAirlinesByIds(any())).thenReturn(ApiResponse.success(Map.of()));
+    lenient().when(this.airlineClient.getAircraftsByIds(any())).thenReturn(ApiResponse.success(Map.of()));
+    lenient().when(this.locationClient.getAirportsByIds(any())).thenReturn(ApiResponse.success(Map.of()));
+    return existing;
+  }
+
+  @Test
+  void adminCancel_flightOfAnyAirline_cancelsPublishesCancelledEventAndAudits() {
+    final FlightInstance existing = this.stubAnyInstance(FlightStatus.SCHEDULED);
+
+    this.service.cancelByAdmin(existing.getId(), "Thời tiết xấu", UUID.randomUUID());
+
+    assertThat(existing.getStatus()).isEqualTo(FlightStatus.CANCELLED);
+    final ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
+    verify(this.eventPublisher, org.mockito.Mockito.times(2)).publishEvent(events.capture());
+    assertThat(events.getAllValues().get(0)).isInstanceOfSatisfying(FlightInstanceCancelledEvent.class,
+        e -> assertThat(e.flightInstanceId()).isEqualTo(existing.getId()));
+    assertThat(events.getAllValues().get(1)).isInstanceOfSatisfying(com.nitditto.payload.event.AuditEvent.class, a -> {
+      assertThat(a.action()).isEqualTo("FLIGHT_INSTANCE_CANCELLED_BY_ADMIN");
+      assertThat(a.airlineId()).isEqualTo(this.airlineId);
+      assertThat(a.detail()).containsEntry("previousStatus", "SCHEDULED").containsEntry("reason", "Thời tiết xấu");
+    });
+  }
+
+  @Test
+  void adminCancel_isRejectedOnceTheFlightHasDeparted() {
+    final FlightInstance existing = this.stubAnyInstance(FlightStatus.DEPARTED);
+
+    assertThatThrownBy(() -> this.service.cancelByAdmin(existing.getId(), "x", UUID.randomUUID()))
+        .isInstanceOf(BusinessException.class);
+
+    verify(this.eventPublisher, never()).publishEvent(any(Object.class));
+    assertThat(existing.getStatus()).isEqualTo(FlightStatus.DEPARTED);
   }
 
   @Test

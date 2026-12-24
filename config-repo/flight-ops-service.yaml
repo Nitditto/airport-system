@@ -14,4 +14,5 @@ kafka:
   topics:
     flight-instance-created: flight.instance.created
     flight-instance-cancelled: flight.instance.cancelled
+    audit-event-recorded: audit.event.recorded
     seat-inventory-changed: seat.inventory.changed
