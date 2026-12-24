@@ -87,7 +87,8 @@ public class RouteConfig {
     @Bean
     public RouterFunction<ServerResponse> flightOpsServiceRoutes() {
         return this.route("flight-ops-routes", "flight-ops-service",
-                "/api/flights/**", "/api/flight-instances/**", "/api/flight-schedules/**");
+                "/api/flights/**", "/api/flight-instances/**", "/api/flight-schedules/**",
+                "/api/admin/flight-instances/**");
     }
 
     @Bean

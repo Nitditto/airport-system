@@ -25,7 +25,7 @@ Quyền **sở hữu** bản ghi (owner A sửa dữ liệu của owner B) **kh�
 | `location-service-routes` | `location-service` | `/api/cities/**`, `/api/airports/**` |
 | `airline-core-routes` | `airline-core-service` | `/api/airlines/**`, `/api/aircrafts/**` |
 | `seat-service-routes` | `seat-service` | `/api/cabin-classes/**`, `/api/seat-maps/**`, `/api/seats/**`, `/api/seat-instances/**`, `/api/flight-instance-cabins/**` |
-| `flight-ops-routes` | `flight-ops-service` | `/api/flights/**`, `/api/flight-instances/**`, `/api/flight-schedules/**` |
+| `flight-ops-routes` | `flight-ops-service` | `/api/flights/**`, `/api/flight-instances/**`, `/api/flight-schedules/**`, `/api/admin/flight-instances/**` |
 | `pricing-service-routes` | `pricing-service` | `/api/fares/**`, `/api/fare-rules/**`, `/api/baggage-policies/**` |
 | `ancillary-service-routes` | `ancillary-service` | `/api/meals/**`, `/api/ancillaries/**`, `/api/insurance-coverages/**`, `/api/flight-meals/**`, `/api/flight-cabin-ancillaries/**` |
 | `booking-service-routes` | `booking-service` | `/api/bookings/**` |
@@ -74,6 +74,7 @@ Các nhóm luật hiện có (xem `AccessPolicy.RULES` để có danh sách đ�
 
 Admin gửi `PUT|PATCH|DELETE` lên dữ liệu hãng kèm header **`X-Acting-Airline-Id: <airlineId>`**. Gateway gọi `GET airline-core-service/api/airlines/{id}` (RestTemplate `@LoadBalanced`, timeout 2s/5s) lấy `ownerId`, rồi chuyển tiếp request **như do chính chủ hãng gửi**: `X-User-Id = chủ hãng`, `X-User-Roles = ROLE_AIRLINE_OWNER`, kèm `X-Acting-Admin-Id = admin thật`.
 
+- Huỷ chuyến của hãng nào đó thì admin dùng `POST /api/admin/flight-instances/{id}/cancel` (kèm lý do, ghi nhật ký `FLIGHT_INSTANCE_CANCELLED_BY_ADMIN`), không đóng vai; danh sách chuyến mọi hãng ở `GET /api/admin/flight-instances` (lọc `airlineId`, `departureAirportId`, `arrivalAirportId`, `status`, `from`/`to` theo ngày khởi hành).
 - Mọi kiểm tra sở hữu, trạng thái hãng (`canWrite`, hãng bị khoá vẫn chặn cả admin) và kiểm tra chéo cabin/aircraft/flight ở service chạy nguyên; service không phải đổi gì.
 - Thiếu/sai header → 400; không có hãng → 404; không tra được → 503 (fail closed). Admin **không tạo mới** dữ liệu hãng.
 - Mỗi lần đóng vai ghi một dòng log logger `audit.admin-act`. Giới hạn: cột `updatedById` ghi chủ hãng, dấu vết admin chỉ có ở log gateway.
