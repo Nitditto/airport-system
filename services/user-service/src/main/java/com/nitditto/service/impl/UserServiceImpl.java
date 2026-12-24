@@ -7,18 +7,21 @@ import com.nitditto.exception.BusinessException;
 import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.model.User;
 import com.nitditto.payload.dto.UserDTO;
+import com.nitditto.payload.event.AuditEvent;
 import com.nitditto.payload.request.CreateUserRequest;
 import com.nitditto.payload.response.CreatedUserResponse;
 import com.nitditto.repository.UserRepository;
 import com.nitditto.repository.spec.UserSpecs;
 import com.nitditto.service.UserService;
 import java.security.SecureRandom;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -40,6 +43,8 @@ public class UserServiceImpl implements UserService {
 
   private final UserRepository userRepository;
   private final PasswordEncoder passwordEncoder;
+  private final ApplicationEventPublisher events;
+  private final Clock clock;
 
   @Override
   public UserDTO getUserByEmail(final String email) {
@@ -84,8 +89,10 @@ public class UserServiceImpl implements UserService {
     final User user = this.userRepository.findById(targetId)
         .orElseThrow(() -> new ResourceNotFoundException("User", "id", targetId));
     if (user.getRole() != role) {
+      final UserRole previousRole = user.getRole();
       user.setRole(role);
       user.setTokenVersion(user.getTokenVersion() + 1);
+      this.audit(actorId, "USER_ROLE_CHANGED", targetId, Map.of("from", previousRole.name(), "to", role.name()));
       log.info("User role changed: userId={} role={} actorId={}", targetId, role, actorId);
     }
     return UserMapper.toDTO(this.userRepository.save(user));
@@ -104,6 +111,7 @@ public class UserServiceImpl implements UserService {
       if (status == UserStatus.LOCKED) {
         user.setTokenVersion(user.getTokenVersion() + 1);
       }
+      this.audit(actorId, status == UserStatus.LOCKED ? "USER_LOCKED" : "USER_UNLOCKED", targetId, Map.of());
       log.info("User status changed: userId={} status={} actorId={}", targetId, status, actorId);
     }
     return UserMapper.toDTO(this.userRepository.save(user));
@@ -128,6 +136,7 @@ public class UserServiceImpl implements UserService {
         .role(request.getRole())
         .mustChangePassword(true)
         .build());
+    this.audit(actorId, "USER_CREATED", saved.getId(), Map.of("email", saved.getEmail(), "role", saved.getRole().name()));
     // Không log mật khẩu tạm.
     log.info("User created by admin: userId={} role={} actorId={}", saved.getId(), saved.getRole(), actorId);
     return new CreatedUserResponse(UserMapper.toDTO(saved), temporaryPassword);
@@ -145,8 +154,15 @@ public class UserServiceImpl implements UserService {
     user.setPassword(this.passwordEncoder.encode(temporaryPassword));
     user.setMustChangePassword(true);
     user.setTokenVersion(user.getTokenVersion() + 1);
+    this.audit(actorId, "USER_PASSWORD_RESET", targetId, Map.of());
     log.info("User password reset by admin: userId={} actorId={}", targetId, actorId);
     return new CreatedUserResponse(UserMapper.toDTO(this.userRepository.save(user)), temporaryPassword);
+  }
+
+  // Cả bốn thao tác ghi ở đây chỉ ADMIN gọi được (gateway và SecurityConfig), nên vai trò người thực hiện cố định.
+  private void audit(final UUID actorId, final String action, final UUID targetId, final Map<String, String> detail) {
+    this.events.publishEvent(AuditEvent.of(this.clock.instant(), actorId, UserRole.ROLE_SYSTEM_ADMIN, action, "USER",
+        targetId, null, detail));
   }
 
   private static String generateTemporaryPassword() {
