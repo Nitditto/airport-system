@@ -26,5 +26,11 @@ public interface RefundService {
    */
   RefundResponse retry(UUID refundId, boolean confirmNotRefunded, UUID actorId);
 
+  /**
+   * Admin đã hoàn tay ở cổng: ghi refund SUCCESS và payment REFUNDED mà KHÔNG gọi cổng. Chỉ cho FAILED, hoặc PENDING
+   * đã treo đủ lâu (không còn lần gọi cổng nào đang chạy); refund đã SUCCESS bị từ chối để không ghi đè bằng chứng cũ.
+   */
+  RefundResponse markSucceeded(UUID refundId, String providerTransactionNo, String reason, UUID actorId);
+
   Page<RefundResponse> list(RefundStatus status, Pageable pageable);
 }

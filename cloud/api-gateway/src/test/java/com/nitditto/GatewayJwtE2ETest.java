@@ -668,10 +668,10 @@ class GatewayJwtE2ETest {
       final String token = token(UUID.randomUUID(), ROLE_USER, SECRET, 60_000);
       final UUID someRefund = UUID.randomUUID();
 
-      assertThat(send("POST", "/api/payments/refunds/" + someRefund + "/retry", token, Map.of(), null)
+      assertThat(send("POST", "/api/admin/refunds/" + someRefund + "/retry", token, Map.of(), null)
           .statusCode()).isEqualTo(403);
       // GET danh sách cũng bị chặn: lộ trạng thái hoàn tiền của người khác
-      assertThat(send("GET", "/api/payments/refunds", token, Map.of(), null).statusCode()).isEqualTo(403);
+      assertThat(send("GET", "/api/admin/refunds", token, Map.of(), null).statusCode()).isEqualTo(403);
       assertThat(RECEIVED).isEmpty();
     }
 
@@ -686,9 +686,9 @@ class GatewayJwtE2ETest {
     void admin_canCallRefundEndpoints() throws Exception {
       final String token = token(UUID.randomUUID(), ROLE_ADMIN, SECRET, 60_000);
 
-      assertThat(send("POST", "/api/payments/refunds/" + UUID.randomUUID() + "/retry", token, Map.of(), null)
+      assertThat(send("POST", "/api/admin/refunds/" + UUID.randomUUID() + "/retry", token, Map.of(), null)
           .statusCode()).isEqualTo(200);
-      assertThat(send("GET", "/api/payments/refunds", token, Map.of(), null).statusCode()).isEqualTo(200);
+      assertThat(send("GET", "/api/admin/refunds", token, Map.of(), null).statusCode()).isEqualTo(200);
     }
 
   }

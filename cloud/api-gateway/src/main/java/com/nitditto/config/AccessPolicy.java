@@ -73,10 +73,6 @@ final class AccessPolicy {
             // IPN của VNPay (server gọi server, không có JWT): payment-service kiểm chữ ký trước khi làm gì.
             rule(GET, "/api/payments/vnpay-ipn/?", Access.PUBLIC),
 
-            // --- Hoàn tiền (mọi method, kể cả GET danh sách: lộ hoàn tiền của người khác). Lệnh service-to-service
-            // nằm ở /internal/** và không có route nào ở gateway, nên không có luật nào cho chúng ở đây.
-            rule(ANY, "/api/payments/refunds(/.*)?", Access.ADMIN),
-
             // --- Đọc theo lô.
             // POST nhưng bản chất là đọc (n-plus-one-batching.md); đứng trước luật ghi quản trị (airports).
             // Liệt kê từng resource: wildcard sẽ mở batch-by-ids của service sau này

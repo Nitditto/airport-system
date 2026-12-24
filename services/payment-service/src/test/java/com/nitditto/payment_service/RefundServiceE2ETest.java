@@ -9,6 +9,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -29,6 +30,7 @@ import com.nitditto.service.RefundService;
 import com.nitditto.service.gateway.VNPayRefundService;
 import com.nitditto.service.gateway.VNPayRefundService.Outcome;
 import com.nitditto.service.gateway.VNPayRefundService.Result;
+import java.nio.ByteBuffer;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -44,6 +46,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
@@ -82,6 +85,8 @@ class RefundServiceE2ETest {
   private PaymentRepository paymentRepository;
   @Autowired
   private MockMvc mockMvc;
+  @Autowired
+  private JdbcTemplate jdbcTemplate;
   @MockitoBean
   private VNPayRefundService vnPayRefundService;
   @MockitoBean
@@ -393,13 +398,99 @@ class RefundServiceE2ETest {
         .thenReturn(new Result(Outcome.REJECTED, "91", "nope", null)).thenReturn(ok("9"));
     final RefundResponse failed = this.refundService.requestRefund(request(payment, 1000.0));
 
-    this.mockMvc.perform(get("/api/payments/refunds").param("status", "FAILED"))
+    this.mockMvc.perform(get("/api/admin/refunds").param("status", "FAILED"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.content[0].refundId").value(failed.getRefundId().toString()));
-    this.mockMvc.perform(post("/api/payments/refunds/{id}/retry", failed.getRefundId())
+    this.mockMvc.perform(post("/api/admin/refunds/{id}/retry", failed.getRefundId())
         .header("X-User-Id", ACTOR.toString()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.status").value("SUCCESS"));
+  }
+
+  // ---- đánh dấu đã hoàn tay ----
+
+  @Test
+  void markSucceeded_onFailedRefund_recordsSuccessWithoutCallingTheGateway_andAudits() {
+    final Payment payment = this.paidPayment(PaymentGateway.VNPAY);
+    when(this.vnPayRefundService.refund(any())).thenReturn(new Result(Outcome.UNKNOWN, null, "timeout", null));
+    final RefundResponse failed = this.refundService.requestRefund(request(payment, 1000.0));
+
+    final RefundResponse marked = this.refundService.markSucceeded(failed.getRefundId(), "VNP777", "Refunded in portal", ACTOR);
+
+    assertThat(marked.getStatus()).isEqualTo(RefundStatus.SUCCESS);
+    final Refund stored = this.refundRepository.findById(failed.getRefundId()).orElseThrow();
+    assertThat(stored.getProviderTransactionNo()).isEqualTo("VNP777");
+    assertThat(stored.isOutcomeUnknown()).isFalse();
+    assertThat(stored.getFailureReason()).isNull();
+    final Payment after = this.paymentRepository.findById(payment.getId()).orElseThrow();
+    assertThat(after.getStatus()).isEqualTo(PaymentStatus.REFUNDED);
+    assertThat(after.getRefundId()).isEqualTo("VNP777");
+    verify(this.vnPayRefundService, times(1)).refund(any());
+
+    final AuditEvent event = this.applicationEvents.stream(AuditEvent.class).reduce((a, b) -> b).orElseThrow();
+    assertThat(event.action()).isEqualTo("REFUND_MARKED_SUCCEEDED");
+    assertThat(event.actorId()).isEqualTo(ACTOR);
+    assertThat(event.detail()).containsEntry("previousStatus", "FAILED").containsEntry("providerTransactionNo", "VNP777")
+        .containsEntry("reason", "Refunded in portal");
+
+    // Đã đánh dấu: retry chỉ trả kết quả, không gọi cổng lần nữa.
+    assertThat(this.refundService.retry(failed.getRefundId(), true, ACTOR).getStatus()).isEqualTo(RefundStatus.SUCCESS);
+    verify(this.vnPayRefundService, times(1)).refund(any());
+  }
+
+  @Test
+  void markSucceeded_onSucceededRefund_isRejected_andKeepsTheGatewayTransaction() {
+    final Payment payment = this.paidPayment(PaymentGateway.VNPAY);
+    when(this.vnPayRefundService.refund(any())).thenReturn(ok("99887766"));
+    final RefundResponse done = this.refundService.requestRefund(request(payment, 1000.0));
+
+    assertThatThrownBy(() -> this.refundService.markSucceeded(done.getRefundId(), "OTHER", "x", ACTOR))
+        .isInstanceOf(BusinessException.class).hasMessageContaining("already succeeded");
+    assertThat(this.refundRepository.findById(done.getRefundId()).orElseThrow().getProviderTransactionNo())
+        .isEqualTo("99887766");
+  }
+
+  @Test
+  void markSucceeded_onPendingRefund_waitsUntilItIsStale() {
+    final Payment payment = this.paidPayment(PaymentGateway.VNPAY);
+    final Refund pending = this.refundRepository.saveAndFlush(Refund.builder().paymentId(payment.getId())
+        .bookingId(payment.getBookingId()).userId(payment.getUserId()).amount(1000.0).status(RefundStatus.PENDING)
+        .attempts(1).build());
+
+    assertThatThrownBy(() -> this.refundService.markSucceeded(pending.getId(), "VNP1", "x", ACTOR))
+        .isInstanceOf(BusinessException.class).hasMessageContaining("still being processed");
+
+    // Lùi ngay trong SQL để không phụ thuộc múi giờ JDBC dùng khi ghi cột.
+    assertThat(this.jdbcTemplate.update("update refunds set updated_at = updated_at - interval 20 minute where id = ?",
+        (Object) bytes(pending.getId()))).isEqualTo(1);
+    assertThat(this.refundService.markSucceeded(pending.getId(), "VNP1", "x", ACTOR).getStatus())
+        .isEqualTo(RefundStatus.SUCCESS);
+    verify(this.vnPayRefundService, never()).refund(any());
+  }
+
+  @Test
+  void markSucceededEndpoint_requiresTransactionNoAndReason() throws Exception {
+    final Payment payment = this.paidPayment(PaymentGateway.VNPAY);
+    when(this.vnPayRefundService.refund(any())).thenReturn(new Result(Outcome.REJECTED, "91", "nope", null));
+    final RefundResponse failed = this.refundService.requestRefund(request(payment, 1000.0));
+
+    this.mockMvc.perform(patch("/api/admin/refunds/{id}/mark-succeeded", failed.getRefundId())
+            .header("X-User-Id", ACTOR.toString()).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"providerTransactionNo\":\" \",\"reason\":\"\"}"))
+        .andExpect(status().isBadRequest());
+    assertThat(this.refundRepository.findById(failed.getRefundId()).orElseThrow().getStatus())
+        .isEqualTo(RefundStatus.FAILED);
+
+    this.mockMvc.perform(patch("/api/admin/refunds/{id}/mark-succeeded", failed.getRefundId())
+            .header("X-User-Id", ACTOR.toString()).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"providerTransactionNo\":\" VNP55 \",\"reason\":\"Refunded by phone\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.status").value("SUCCESS"))
+        .andExpect(jsonPath("$.data.providerTransactionNo").value("VNP55"));
+  }
+
+  private static byte[] bytes(final UUID id) {
+    return ByteBuffer.allocate(16).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits()).array();
   }
 
   // ---- helpers ----

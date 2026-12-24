@@ -27,9 +27,10 @@ class AccessPolicyTest {
       "POST,   /api/payments/vnpay-ipn,                      AUTHENTICATED",
       "POST,   /api/airports,                                ADMIN",
       // hoàn tiền: chỉ ADMIN
-      "GET,    /api/payments/refunds,                        ADMIN",
+      "GET,    /api/admin/refunds,                           ADMIN",
+      "PATCH,  /api/admin/refunds/" + ID + "/mark-succeeded, ADMIN",
       "GET,    /api/admin/payments,                          ADMIN",
-      "POST,   /api/payments/Refunds/" + ID + "/retry/,      ADMIN",
+      "POST,   /api/admin/Refunds/" + ID + "/retry/,         ADMIN",
       // lệnh nội bộ đã chuyển sang /internal/**: gateway không có luật nào cho chúng
       "POST,   /internal/seat-instances/free,                DENY",
       "POST,   /internal/payments/initiate,                  DENY",
