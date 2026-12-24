@@ -24,6 +24,11 @@ public final class PaymentSpecs {
     return (root, query, cb) -> bookingId == null ? null : cb.equal(root.get("bookingId"), bookingId);
   }
 
+  public static Specification<Payment> refunded(final Boolean refunded) {
+    return (root, query, cb) -> refunded == null ? null
+        : refunded ? cb.isNotNull(root.get("refundId")) : cb.isNull(root.get("refundId"));
+  }
+
   /** Nửa mở [from, to) theo thời điểm tạo payment. */
   public static Specification<Payment> createdFrom(final Instant from) {
     return (root, query, cb) -> from == null ? null : cb.greaterThanOrEqualTo(root.get("createdAt"), from);

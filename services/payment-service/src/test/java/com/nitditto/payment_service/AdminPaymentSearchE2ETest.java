@@ -72,6 +72,21 @@ class AdminPaymentSearchE2ETest {
   }
 
   @Test
+  void refundedFilter_separatesDuplicatesStillOwedToTheCustomer() throws Exception {
+    final Payment owed = save(UUID.randomUUID(), PaymentGateway.VNPAY, PaymentStatus.DUPLICATE);
+    final Payment settled = save(UUID.randomUUID(), PaymentGateway.VNPAY, PaymentStatus.DUPLICATE);
+    settled.setRefundId("RF-1");
+    this.paymentRepository.saveAndFlush(settled);
+
+    this.mockMvc.perform(get("/api/admin/payments").param("status", "DUPLICATE").param("refunded", "false"))
+        .andExpect(jsonPath("$.data.totalElements").value(1))
+        .andExpect(jsonPath("$.data.content[0].id").value(owed.getId().toString()));
+    this.mockMvc.perform(get("/api/admin/payments").param("status", "DUPLICATE").param("refunded", "true"))
+        .andExpect(jsonPath("$.data.totalElements").value(1))
+        .andExpect(jsonPath("$.data.content[0].id").value(settled.getId().toString()));
+  }
+
+  @Test
   void unknownSortField_isRejected() throws Exception {
     this.mockMvc.perform(get("/api/admin/payments").param("sort", "password"))
         .andExpect(status().isBadRequest());
