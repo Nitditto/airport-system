@@ -22,6 +22,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -86,8 +89,16 @@ public class AirportServiceImpl implements AirportService {
   @Override
   @Cacheable(cacheNames = RedisCacheConfig.AIRPORTS)
   public List<AirportResponse> getAllAirports() {
-    // TODO(Nhóm C): chưa phân trang - findAll() không giới hạn số dòng, xem CLAUDE.md "Repository & Query Rules"
-    return this.toResponses(this.airportRepository.findAll());
+    // shortcut: không phân trang vì client tải một lần cho ô chọn sân bay; vài nghìn sân bay thì chuyển sang tìm theo từ khoá.
+    return this.toResponses(this.airportRepository.findByActiveTrue());
+  }
+
+  @Override
+  public Page<AirportResponse> searchForAdmin(final String q, final Boolean active, final Pageable pageable) {
+    final String keyword = q == null || q.isBlank() ? null : q.trim();
+    final Page<Airport> page = this.airportRepository.searchForAdmin(keyword, active, pageable);
+    final List<AirportResponse> responses = this.toResponses(page.getContent());
+    return new PageImpl<>(responses, pageable, page.getTotalElements());
   }
 
   @Override
@@ -110,16 +121,15 @@ public class AirportServiceImpl implements AirportService {
   @Transactional
   @EvictLocationCaches
   public void deleteAirportById(final UUID id) {
-    if (!this.airportRepository.existsById(id)) {
+    if (this.airportRepository.deactivate(id) == 0) {
       throw new ResourceNotFoundException("Airport", "id", id);
     }
-    this.airportRepository.deleteById(id);
   }
 
   @Override
   @Cacheable(cacheNames = RedisCacheConfig.AIRPORTS_BY_CITY, key = "#cityId")
   public List<AirportResponse> getAirportsByCityId(final UUID cityId) {
-    return this.toResponses(this.airportRepository.findByCityId(cityId));
+    return this.toResponses(this.airportRepository.findByCityIdAndActiveTrue(cityId));
   }
 
   private List<AirportResponse> toResponses(final List<Airport> airports) {

@@ -22,7 +22,7 @@ Quyền **sở hữu** bản ghi (owner A sửa dữ liệu của owner B) **kh�
 |---|---|---|
 | `auth-routes` | `user-service` | `/auth/**` (không JWT; xoá mọi `X-User-*` client tự gửi) |
 | `user-service-core-routes` | `user-service` | `/api/users/**` |
-| `location-service-routes` | `location-service` | `/api/cities/**`, `/api/airports/**` |
+| `location-service-routes` | `location-service` | `/api/cities/**`, `/api/airports/**`, `/api/admin/airports/**` |
 | `airline-core-routes` | `airline-core-service` | `/api/airlines/**`, `/api/aircrafts/**` |
 | `seat-service-routes` | `seat-service` | `/api/cabin-classes/**`, `/api/seat-maps/**`, `/api/seats/**`, `/api/seat-instances/**`, `/api/flight-instance-cabins/**` |
 | `flight-ops-routes` | `flight-ops-service` | `/api/flights/**`, `/api/flight-instances/**`, `/api/flight-schedules/**`, `/api/admin/flight-instances/**` |

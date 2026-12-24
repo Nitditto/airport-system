@@ -35,4 +35,7 @@ public class AirportRequest {
 
   @Valid
   private GeoCode geoCode;
+
+  /** null = giữ nguyên. Chỉ dùng khi sửa; sân bay mới luôn đang dùng. */
+  private Boolean active;
 }

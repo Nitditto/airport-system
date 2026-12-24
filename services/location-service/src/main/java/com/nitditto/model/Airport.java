@@ -44,4 +44,9 @@ public class Airport extends BaseEntity {
 
   @Column(name = "city_id", columnDefinition = "binary(16)", nullable = false)
   private UUID cityId;
+
+  // Không xoá cứng: chuyến bay cũ vẫn trỏ tới id này. DEFAULT 1 để ddl-auto thêm cột không ẩn mọi sân bay cũ.
+  @Builder.Default
+  @Column(name = "active", nullable = false, columnDefinition = "bit(1) not null default 1")
+  private boolean active = true;
 }
