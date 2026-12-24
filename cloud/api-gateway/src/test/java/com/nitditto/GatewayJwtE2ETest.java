@@ -761,6 +761,36 @@ class GatewayJwtE2ETest {
     }
   }
 
+  @Nested
+  @DisplayName("file upload")
+  class FileUpload {
+
+    @Test
+    void multipartCsv_reachesLocationServiceWithBodyAndBoundaryIntact() throws Exception {
+      final String boundary = "e2e-boundary";
+      final String body = "--" + boundary + "\r\n"
+          + "Content-Disposition: form-data; name=\"file\"; filename=\"airports.csv\"\r\n"
+          + "Content-Type: text/csv\r\n\r\n"
+          + "iataCode,name,cityCode,timeZone\r\nHAN,Nội Bài,HAN,Asia/Ho_Chi_Minh\r\n"
+          + "--" + boundary + "--\r\n";
+      final HttpRequest request = HttpRequest.newBuilder(
+              URI.create("http://localhost:" + GatewayJwtE2ETest.this.port + "/api/admin/airports/import"))
+          .header("Authorization", "Bearer " + token(UUID.randomUUID(), ROLE_ADMIN, SECRET, 60_000))
+          .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+          .POST(BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+          .build();
+
+      final HttpResponse<String> response = GatewayJwtE2ETest.this.client.send(request, BodyHandlers.ofString());
+
+      assertThat(response.statusCode()).isEqualTo(200);
+      assertThat(RECEIVED).singleElement().satisfies(received -> {
+        assertThat(received.path()).isEqualTo("/api/admin/airports/import");
+        assertThat(received.headers("Content-Type")).singleElement().asString().contains("boundary=" + boundary);
+        assertThat(received.body()).isEqualTo(body);
+      });
+    }
+  }
+
   private HttpResponse<String> send(final String method, final String path, final String token,
       final Map<String, String> headers, final String body) throws Exception {
     final HttpRequest.Builder builder = HttpRequest.newBuilder(
@@ -803,8 +833,8 @@ class GatewayJwtE2ETest {
   private static void record(final HttpExchange exchange) throws IOException {
     final Map<String, List<String>> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
     exchange.getRequestHeaders().forEach((name, values) -> headers.put(name, new ArrayList<>(values)));
-    RECEIVED.add(new StubRequest(exchange.getRequestMethod(), exchange.getRequestURI().getPath(), headers));
-    exchange.getRequestBody().readAllBytes();
+    final String received = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+    RECEIVED.add(new StubRequest(exchange.getRequestMethod(), exchange.getRequestURI().getPath(), headers, received));
 
     int status = 200;
     String json = "{\"success\":true}";
@@ -826,7 +856,7 @@ class GatewayJwtE2ETest {
     exchange.close();
   }
 
-  private record StubRequest(String method, String path, Map<String, List<String>> headerMap) {
+  private record StubRequest(String method, String path, Map<String, List<String>> headerMap, String body) {
 
     List<String> headers(final String name) {
       return this.headerMap.getOrDefault(name, List.of());

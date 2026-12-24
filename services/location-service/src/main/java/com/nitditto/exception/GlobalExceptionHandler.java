@@ -11,6 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 @Slf4j
 @RestControllerAdvice
@@ -48,6 +50,13 @@ public class GlobalExceptionHandler {
   public ResponseEntity<ApiResponse<Void>> handleUnknownProperty(final PropertyReferenceException ex) {
     return ResponseEntity.status(HttpStatus.BAD_REQUEST)
         .body(ApiResponse.error("Unknown sort property: " + ex.getPropertyName()));
+  }
+
+  // File CSV vượt spring.servlet.multipart.max-file-size, hoặc thiếu phần "file".
+  @ExceptionHandler({MaxUploadSizeExceededException.class, MissingServletRequestPartException.class})
+  public ResponseEntity<ApiResponse<Void>> handleUpload(final Exception ex) {
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(
+        ex instanceof MaxUploadSizeExceededException ? "CSV file is too large" : "CSV file is required"));
   }
 
   @ExceptionHandler(Exception.class)
