@@ -27,6 +27,9 @@ public interface AirlineClient {
   @PostMapping("/api/airlines/batch-by-ids")
   ApiResponse<Map<UUID, AirlineResponse>> getAirlinesByIds(@RequestBody List<UUID> ids);
 
+  @GetMapping("/internal/airlines/locked-ids")
+  ApiResponse<List<UUID>> getLockedAirlineIds();
+
   @PostMapping("/api/aircrafts/batch-by-ids")
   ApiResponse<Map<UUID, AircraftResponse>> getAircraftsByIds(@RequestBody List<UUID> ids);
 

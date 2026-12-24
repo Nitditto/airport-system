@@ -53,6 +53,8 @@ public class FlightInstanceServiceImpl implements FlightInstanceService {
             FlightStatus.DELAYED, FlightStatus.CANCELLED);
 
     private static final int MAX_PUBLIC_PAGE_SIZE = 100;
+    // JPQL `not in` với danh sách rỗng không an toàn giữa các phiên bản Hibernate nên luôn kèm một id không tồn tại.
+    private static final UUID NO_AIRLINE = new UUID(0L, 0L);
 
     private final FlightRepository flightRepository;
     private final FlightInstanceRepository flightInstanceRepository;
@@ -194,9 +196,11 @@ public class FlightInstanceServiceImpl implements FlightInstanceService {
                 ? departureAirport.getTimeZone()
                 : ZoneId.systemDefault();
 
+        final List<UUID> lockedAirlineIds = new ArrayList<>(this.airlineClient.getLockedAirlineIds().getData());
+        lockedAirlineIds.add(NO_AIRLINE);
         final Page<FlightInstance> page = this.flightInstanceRepository.searchOpenForSale(departureAirportId,
                 arrivalAirportId, onDate.atStartOfDay(), onDate.plusDays(1).atStartOfDay(),
-                LocalDateTime.now(zone), Math.max(1, passengers), safePageable);
+                LocalDateTime.now(zone), Math.max(1, passengers), lockedAirlineIds, safePageable);
         if (page.isEmpty()) {
             return Page.empty(safePageable);
         }

@@ -16,6 +16,7 @@ import com.nitditto.repository.spec.AirlineSpecs;
 import com.nitditto.service.AdminAirlineAction;
 import com.nitditto.service.AirlineService;
 import java.time.Clock;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -129,6 +130,12 @@ public class AirlineServiceImpl implements AirlineService {
     this.events.publishEvent(AuditEvent.of(this.clock.instant(), actorId, UserRole.ROLE_SYSTEM_ADMIN,
         action.auditAction(), "AIRLINE", airlineId, airlineId, detail));
     return AirlineMapper.toResponse(this.airlineRepository.save(airline));
+  }
+
+  @Override
+  public List<UUID> getLockedAirlineIds() {
+    return this.airlineRepository.findIdsByStatusIn(
+        Arrays.stream(AirlineStatus.values()).filter(AirlineStatus::isLocked).toList());
   }
 
   @Override

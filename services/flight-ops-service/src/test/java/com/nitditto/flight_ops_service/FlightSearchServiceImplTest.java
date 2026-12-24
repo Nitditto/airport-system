@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.nitditto.client.AirlineClient;
@@ -73,6 +75,7 @@ class FlightSearchServiceImplTest {
 
   @BeforeEach
   void setUp() {
+    lenient().when(this.airlineClient.getLockedAirlineIds()).thenReturn(ApiResponse.success(List.of()));
     final ReferenceDataLoader loader = new ReferenceDataLoader(this.airlineClient, this.locationClient);
     this.service = new FlightSearchServiceImpl(this.flightInstanceRepository, this.flightRepository,
         this.locationClient, this.seatClient, this.pricingClient, loader, new FlightInstanceAssembler(loader));
@@ -107,6 +110,8 @@ class FlightSearchServiceImplTest {
     verify(this.airlineClient, times(1)).getAircraftsByIds(any());
     verify(this.locationClient, times(1)).getAirportsByIds(any());
     verify(this.locationClient, times(1)).getAirportById(this.departureId);
+    // Hãng bị khoá được loại ở DB nên chỉ cần một lời gọi lấy danh sách, không theo số chuyến.
+    verify(this.airlineClient, times(1)).getLockedAirlineIds();
   }
 
   @Test
@@ -184,7 +189,9 @@ class FlightSearchServiceImplTest {
         request().build(), PageRequest.of(0, 20));
 
     assertThat(result.getContent()).isEmpty();
-    verifyNoInteractions(this.seatClient, this.pricingClient, this.airlineClient, this.flightRepository);
+    verifyNoInteractions(this.seatClient, this.pricingClient, this.flightRepository);
+    verify(this.airlineClient).getLockedAirlineIds();
+    verifyNoMoreInteractions(this.airlineClient);
   }
 
   @Test

@@ -30,4 +30,6 @@ public interface AirlineService {
 
   List<AirlineDropDownItem> getAirlineDropDown();
 
+  List<UUID> getLockedAirlineIds();
+
 }

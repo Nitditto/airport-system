@@ -1,5 +1,6 @@
 package com.nitditto.service.integration;
 
+import com.nitditto.client.AirlineClient;
 import com.nitditto.client.FlightClient;
 import com.nitditto.client.PricingClient;
 import com.nitditto.enums.FlightStatus;
@@ -23,6 +24,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class BookingTargetResolver {
 
+  private final AirlineClient airlineClient;
   private final FlightClient flightClient;
   private final PricingClient pricingClient;
 
@@ -40,6 +42,10 @@ public class BookingTargetResolver {
     }
     if (instance.getAirlineId() == null) {
       throw new ResourceNotFoundException("Flight", "id", request.getFlightId());
+    }
+    // Hãng bị tạm dừng/cấm không nhận đặt chỗ mới; booking đã có vẫn thanh toán và bay bình thường.
+    if (this.airlineClient.getLockedAirlineIds().getData().contains(instance.getAirlineId())) {
+      throw new BusinessException("Airline is not accepting new bookings");
     }
 
     final FareResponse fare = this.fare(request.getFareId());

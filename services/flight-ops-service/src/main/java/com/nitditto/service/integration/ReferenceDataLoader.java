@@ -38,6 +38,12 @@ public class ReferenceDataLoader {
         fetch(airportIds, this.locationClient::getAirportsByIds));
   }
 
+  /** Hãng bị tạm dừng hoặc cấm: chuyến của họ không hiện ở tìm kiếm công khai. */
+  public List<UUID> lockedAirlineIds() {
+    final ApiResponse<List<UUID>> response = this.airlineClient.getLockedAirlineIds();
+    return response == null || response.getData() == null ? List.of() : response.getData();
+  }
+
   private static <T> Map<UUID, T> fetch(final Collection<UUID> ids,
       final Function<List<UUID>, ApiResponse<Map<UUID, T>>> batchCall) {
     if (ids == null || ids.isEmpty()) {
