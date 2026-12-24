@@ -42,6 +42,7 @@ class AccessPolicyTest {
       "POST,   /api/admin/bookings/" + ID + "/cancel,     ADMIN",
       "POST,   /api/admin/bookings/" + ID + "/resend-ticket, ADMIN",
       "GET,    /api/admin/flight-instances,                  ADMIN",
+      "GET,    /api/admin/flight-instances/load-factor,      ADMIN",
       "POST,   /api/admin/flight-instances/" + ID + "/cancel, ADMIN",
       "GET,    /api/admin/airports,                          ADMIN",
       "POST,   /api/admin/airports/import,                   ADMIN",
