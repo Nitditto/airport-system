@@ -24,7 +24,7 @@ Quyền **sở hữu** bản ghi (owner A sửa dữ liệu của owner B) **kh�
 | `user-service-core-routes` | `user-service` | `/api/users/**` |
 | `location-service-routes` | `location-service` | `/api/cities/**`, `/api/airports/**`, `/api/admin/airports/**`, `/api/admin/cities/**` |
 | `airline-core-routes` | `airline-core-service` | `/api/airlines/**`, `/api/aircrafts/**` |
-| `seat-service-routes` | `seat-service` | `/api/cabin-classes/**`, `/api/seat-maps/**`, `/api/seats/**`, `/api/seat-instances/**`, `/api/flight-instance-cabins/**` |
+| `seat-service-routes` | `seat-service` | `/api/cabin-classes/**`, `/api/seat-maps/**`, `/api/seats/**`, `/api/seat-instances/**`, `/api/flight-instance-cabins/**`, `/api/aircraft-seat-templates/**`, `/api/admin/seats/**` |
 | `flight-ops-routes` | `flight-ops-service` | `/api/flights/**`, `/api/flight-instances/**`, `/api/flight-schedules/**`, `/api/admin/flight-instances/**` |
 | `pricing-service-routes` | `pricing-service` | `/api/fares/**`, `/api/fare-rules/**`, `/api/baggage-policies/**` |
 | `ancillary-service-routes` | `ancillary-service` | `/api/meals/**`, `/api/ancillaries/**`, `/api/insurance-coverages/**`, `/api/flight-meals/**`, `/api/flight-cabin-ancillaries/**` |
