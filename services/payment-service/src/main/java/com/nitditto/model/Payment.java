@@ -31,7 +31,8 @@ import java.util.UUID;
 }, indexes = {
         @Index(name = "idx_payment_booking_status", columnList = "booking_id, status"),
         @Index(name = "idx_payment_user", columnList = "user_id"),
-        @Index(name = "idx_payment_status_created", columnList = "status, created_at")
+        @Index(name = "idx_payment_status_created", columnList = "status, created_at"),
+        @Index(name = "idx_payment_provider_created", columnList = "provider, created_at")
 })
 @Entity
 public class Payment extends BaseEntity {

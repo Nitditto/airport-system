@@ -1,0 +1,40 @@
+package com.nitditto.controller;
+
+import com.nitditto.enums.PaymentGateway;
+import com.nitditto.enums.PaymentStatus;
+import com.nitditto.payload.dto.PaymentDTO;
+import com.nitditto.payload.response.ApiResponse;
+import com.nitditto.service.AdminPaymentFilter;
+import com.nitditto.service.PaymentService;
+import java.time.Instant;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/admin/payments")
+@RequiredArgsConstructor
+public class AdminPaymentController {
+
+  private final PaymentService paymentService;
+
+  @GetMapping
+  public ResponseEntity<ApiResponse<Page<PaymentDTO>>> search(
+      @RequestParam(required = false) final PaymentStatus status,
+      @RequestParam(required = false) final PaymentGateway provider,
+      @RequestParam(required = false) final UUID bookingId,
+      @RequestParam(required = false) final Instant from,
+      @RequestParam(required = false) final Instant to,
+      @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) final Pageable pageable) {
+    return ResponseEntity.ok(ApiResponse.success(this.paymentService.searchForAdmin(
+        new AdminPaymentFilter(status, provider, bookingId, from, to), pageable)));
+  }
+}

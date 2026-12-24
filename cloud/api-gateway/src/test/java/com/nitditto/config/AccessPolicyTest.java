@@ -28,6 +28,7 @@ class AccessPolicyTest {
       "POST,   /api/airports,                                ADMIN",
       // hoàn tiền: chỉ ADMIN
       "GET,    /api/payments/refunds,                        ADMIN",
+      "GET,    /api/admin/payments,                          ADMIN",
       "POST,   /api/payments/Refunds/" + ID + "/retry/,      ADMIN",
       // lệnh nội bộ đã chuyển sang /internal/**: gateway không có luật nào cho chúng
       "POST,   /internal/seat-instances/free,                DENY",
