@@ -71,6 +71,8 @@ Khách trả hai lần cho một booking: lần sau thành `DUPLICATE` (tiền �
 - Thất bại hoặc không rõ kết quả: refund `FAILED`, **không tự thử lại**; xử lý tiếp ở mục 4 (retry / mark-succeeded).
 - Hoàn xong payment **vẫn giữ `DUPLICATE`** (chỉ gắn `refundId`), để mọi chỗ tìm payment đã trả của booking
   (`SUCCESS`/`REFUNDED`) luôn ra payment thật. Nhật ký: `DUPLICATE_PAYMENT_REFUNDED`.
+- Tìm payment trùng còn nợ khách: `GET /api/admin/payments?status=DUPLICATE&refunded=false`
+  (`refunded=true` là đã có `refundId`).
 
 ## 5. Cấu hình (`payment-service`)
 

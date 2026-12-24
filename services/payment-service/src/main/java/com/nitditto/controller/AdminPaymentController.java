@@ -42,9 +42,10 @@ public class AdminPaymentController {
       @RequestParam(required = false) final UUID bookingId,
       @RequestParam(required = false) final Instant from,
       @RequestParam(required = false) final Instant to,
+      @RequestParam(required = false) final Boolean refunded,
       @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) final Pageable pageable) {
     return ResponseEntity.ok(ApiResponse.success(this.paymentService.searchForAdmin(
-        new AdminPaymentFilter(status, provider, bookingId, from, to), pageable)));
+        new AdminPaymentFilter(status, provider, bookingId, from, to, refunded), pageable)));
   }
 
   @GetMapping("/stats")

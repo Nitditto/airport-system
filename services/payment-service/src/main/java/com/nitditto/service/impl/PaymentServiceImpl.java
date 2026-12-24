@@ -295,6 +295,7 @@ public class PaymentServiceImpl implements PaymentService {
         return this.paymentRepository.findAll(Specification.where(PaymentSpecs.status(filter.status()))
                 .and(PaymentSpecs.provider(filter.provider()))
                 .and(PaymentSpecs.bookingId(filter.bookingId()))
+                .and(PaymentSpecs.refunded(filter.refunded()))
                 .and(PaymentSpecs.createdFrom(filter.from()))
                 .and(PaymentSpecs.createdBefore(filter.to())), pageable).map(PaymentMapper::toDTO);
     }
