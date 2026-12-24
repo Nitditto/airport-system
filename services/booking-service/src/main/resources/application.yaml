@@ -81,3 +81,4 @@ kafka:
     booking-reservation-confirmed: booking.reservation.confirmed
     booking-reservation-cancelled: booking.reservation.cancelled
     booking-reservation-expired: booking.reservation.expired
+    audit-event-recorded: audit.event.recorded

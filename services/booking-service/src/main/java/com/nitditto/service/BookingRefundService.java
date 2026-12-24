@@ -1,5 +1,7 @@
 package com.nitditto.service;
 
+import com.nitditto.enums.AdminRefundMode;
+
 import com.nitditto.enums.RefundStatus;
 import com.nitditto.model.Booking;
 import com.nitditto.payload.dto.PaymentDTO;
@@ -29,6 +31,13 @@ public interface BookingRefundService {
   }
 
   Outcome refundForCancellation(Booking booking, UUID requesterUserId);
+
+  /**
+   * Như {@link #refundForCancellation} nhưng admin chọn số tiền: {@code POLICY} theo chính sách vé, {@code FULL} toàn bộ
+   * số đã trả, {@code NONE} không gửi yêu cầu hoàn. Cùng các bảo đảm: payment đã hoàn thì không hoàn lần hai, lỗi
+   * payment-service nổi lên trước khi booking bị huỷ.
+   */
+  Outcome refundForAdminCancellation(Booking booking, AdminRefundMode mode, String reason, UUID actorId);
 
   /**
    * Hoàn TOÀN BỘ số đã trả cho booking không thể thực hiện (thanh toán đến sau khi booking đã huỷ/hết hạn, hoặc ghế đã mất,

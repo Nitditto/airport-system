@@ -1,5 +1,7 @@
 package com.nitditto.service;
 
+import com.nitditto.enums.AdminRefundMode;
+
 import com.nitditto.enums.BookingStatus;
 import com.nitditto.payload.request.BookingRequest;
 import com.nitditto.payload.response.BookingResponse;
@@ -31,6 +33,12 @@ public interface BookingService {
     Page<BookingResponse> searchForAdmin(AdminBookingFilter filter, Pageable pageable);
 
     BookingResponse cancelBooking(UUID id, UUID requesterUserId);
+
+    /**
+     * Admin huỷ booking bất kỳ với cách hoàn do admin chọn; cùng thứ tự an toàn như {@link #cancelBooking} (ghi nhận hoàn
+     * tiền trước, huỷ sau, nhả ghế cuối). Booking đã huỷ: trả nguyên trạng, không hoàn và không ghi nhật ký lần hai.
+     */
+    BookingResponse cancelByAdmin(UUID id, AdminRefundMode refundMode, String reason, UUID actorId);
 
     void deleteBooking(UUID id, UUID requesterUserId);
 }

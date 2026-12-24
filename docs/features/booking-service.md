@@ -29,6 +29,8 @@ Qua gateway (`/api/bookings`, mọi endpoint cần đăng nhập, quyền role �
 | `GET /api/bookings/user/history` | Lịch sử của người gọi, phân trang |
 | `GET /api/bookings/airline` | Booking của hãng người gọi (owner); lọc `search`, `status`, `flightInstanceId`, phân trang |
 | `PATCH /api/bookings/{id}/cancel` | Chỉ chủ booking; hoàn tiền theo `RefundPolicy` (xem `refund.md`) |
+| `GET /api/admin/bookings` | Chỉ admin; lọc `search`, `userId`, `airlineId`, `flightInstanceId`, `status`, `from`/`to`, phân trang |
+| `POST /api/admin/bookings/{id}/cancel` | Chỉ admin; body `{refundMode: POLICY\|FULL\|NONE, reason}`; ghi nhật ký `BOOKING_CANCELLED_BY_ADMIN` |
 | `DELETE /api/bookings/{id}` | Chỉ chủ booking, chỉ booking `CANCELLED`/`EXPIRED` (xoá vé, hành khách rồi booking); booking đang mở phải huỷ trước |
 
 Nội bộ, không có route ở gateway: `PATCH /internal/bookings/{id}/confirm-payment` (payment-service gọi qua Feign; booking-service tự hỏi lại payment-service xem có payment `SUCCESS` không).
@@ -53,6 +55,7 @@ POST /api/bookings  (Idempotency-Key: cùng key + cùng body → trả lại k�
 - **Thanh toán thất bại** (`payment.transaction.failed`): chỉ ghi log, **không** huỷ booking vì khách còn được thanh toán lại trong hạn; booking `PENDING` hết hạn thì do cơ chế hết hạn bên dưới xử lý và nhả ghế.
 - **Hết hạn:** `booking.payment-window-minutes` (mặc định 15) định nghĩa một chỗ ở `PaymentWindow`, dùng cho cả hạn booking lẫn hạn link cổng. Đọc booking `PENDING` quá hạn tự chuyển `EXPIRED`; `ExpiredBookingSweeper` quét mỗi 60s (lô 50, `BOOKING_EXPIRY_SWEEP_ENABLED`) để việc nhả ghế và email không phải chờ ai mở lại. `seat.hold.ttl-minutes` (seat-service) phải **lớn hơn** cửa sổ này.
 - **Huỷ bởi khách:** `BookingCancellationService` + `BookingRefundService` (hoàn trước, huỷ sau).
+- **Huỷ bởi admin:** cùng thứ tự; admin chọn `POLICY` (theo `RefundPolicy`), `FULL` (toàn bộ số đã trả, khi lỗi phía hãng) hoặc `NONE`. Booking đã huỷ thì trả nguyên trạng, không hoàn và không ghi nhật ký lần hai.
 - **Hãng huỷ chuyến:** consumer `flight.instance.cancelled` (`FlightEventConsumer`) → `FlightCancellationService` huỷ mọi booking mở của chuyến và hoàn toàn bộ; `FlightCancellationSweeper` (60s, lô 20) làm tiếp phần dở.
 
 ## 5. Kafka
@@ -61,6 +64,7 @@ POST /api/bookings  (Idempotency-Key: cùng key + cùng body → trả lại k�
 |---|---|---|
 | Consume | `payment.transaction.succeeded` / `.failed` | Từ payment-service |
 | Consume | `flight.instance.cancelled` | Từ flight-ops-service |
+| Publish | `audit.event.recorded` | Thao tác của admin (`AuditEventProducer`, sau commit); user-service lưu vào nhật ký |
 | Publish | `booking.reservation.confirmed` / `.cancelled` / `.expired` | Qua **outbox**: `BookingOutboxWriter` ghi cùng transaction đổi trạng thái, `BookingOutboxRelay` (1s, lô 50, giữ 7 ngày) gửi Kafka; notification-service gửi email |
 
 Lỗi tạm thời của consumer: thử lại 3 lần cách nhau 2s; hết lượt, lỗi nghiệp vụ (`BusinessException` / `ResourceNotFoundException`, không retry) hoặc payload không đọc được thì message sang **dead letter topic** `<topic gốc>.dlt` (`kafka.dead-letter-suffix`, mặc định `.dlt`, 1 partition) kèm header lý do lỗi, thay vì bị bỏ (`KafkaConsumerConfig`). Xem lại bằng `kafka-console-consumer`; chưa có endpoint replay.

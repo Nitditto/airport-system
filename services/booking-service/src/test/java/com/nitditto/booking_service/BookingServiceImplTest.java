@@ -57,6 +57,8 @@ class BookingServiceImplTest {
   @Mock
   private BookingRepository bookingRepository;
   @Mock
+  private org.springframework.context.ApplicationEventPublisher eventPublisher;
+  @Mock
   private PassengerService passengerService;
   @Mock
   private TicketService ticketService;
@@ -104,7 +106,7 @@ class BookingServiceImplTest {
         this.bookingTargetResolver, this.seatClient, this.ancillaryClient, this.paymentClient, this.fareIntegrationService,
         this.airlineClient, this.seatReservationService, this.bookingEnrichmentService,
         this.bookingConfirmationService, new com.nitditto.service.PaymentWindow(15), this.paymentSettlementService, this.bookingCreationService, this.bookingRefundService,
-        this.bookingCancellationService);
+        this.bookingCancellationService, this.eventPublisher, java.time.Clock.fixed(BOOKING_CREATED_AT, java.time.ZoneOffset.UTC));
   }
 
   @Test
@@ -258,6 +260,76 @@ class BookingServiceImplTest {
   }
 
   // ---- cancelBooking ----
+
+  @Test
+  void adminCancel_confirmedBooking_refundsByTheChosenMode_thenCancels_andAudits() {
+    final Booking booking = this.bookingIn(BookingStatus.CONFIRMED);
+    this.givenBookingExists(booking);
+    final UUID admin = UUID.randomUUID();
+    when(this.bookingRefundService.refundForAdminCancellation(booking, com.nitditto.enums.AdminRefundMode.FULL,
+        "Airline fault", admin)).thenReturn(new BookingRefundService.Outcome(1_150_000.0, RefundStatus.SUCCESS, "Refunded in full"));
+    this.givenCancelledResponseCanBeBuilt(booking);
+
+    final BookingResponse response = this.service.cancelByAdmin(booking.getId(), com.nitditto.enums.AdminRefundMode.FULL,
+        "Airline fault", admin);
+
+    final InOrder order = inOrder(this.bookingRefundService, this.bookingCancellationService,
+        this.seatReservationService);
+    order.verify(this.bookingRefundService).refundForAdminCancellation(booking, com.nitditto.enums.AdminRefundMode.FULL,
+        "Airline fault", admin);
+    order.verify(this.bookingCancellationService).markCancelled(eq(booking.getId()), any());
+    order.verify(this.seatReservationService).freeQuietly(booking.getSeatInstanceIds());
+    verify(this.bookingRefundService, never()).refundForCancellation(any(), any());
+    assertThat(response.getRefundAmount()).isEqualTo(1_150_000.0);
+
+    final org.mockito.ArgumentCaptor<com.nitditto.payload.event.AuditEvent> audit =
+        org.mockito.ArgumentCaptor.forClass(com.nitditto.payload.event.AuditEvent.class);
+    verify(this.eventPublisher).publishEvent(audit.capture());
+    assertThat(audit.getValue().action()).isEqualTo("BOOKING_CANCELLED_BY_ADMIN");
+    assertThat(audit.getValue().actorId()).isEqualTo(admin);
+    assertThat(audit.getValue().resourceId()).isEqualTo(booking.getId());
+    assertThat(audit.getValue().detail()).containsEntry("refundMode", "FULL").containsEntry("reason", "Airline fault")
+        .containsEntry("refundStatus", "SUCCESS").containsEntry("previousStatus", "CONFIRMED");
+  }
+
+  @Test
+  void adminCancel_whenTheRefundCannotBeRecorded_leavesTheBookingUntouched_andWritesNoAudit() {
+    final Booking booking = this.bookingIn(BookingStatus.CONFIRMED);
+    this.givenBookingExists(booking);
+    when(this.bookingRefundService.refundForAdminCancellation(any(), any(), any(), any()))
+        .thenThrow(new IllegalStateException("payment-service unavailable"));
+
+    assertThatThrownBy(() -> this.service.cancelByAdmin(booking.getId(), com.nitditto.enums.AdminRefundMode.POLICY,
+        "x", UUID.randomUUID())).isInstanceOf(IllegalStateException.class);
+
+    verify(this.bookingCancellationService, never()).markCancelled(any(), any());
+    verify(this.eventPublisher, never()).publishEvent(any(Object.class));
+  }
+
+  @Test
+  void adminCancel_alreadyCancelledBooking_doesNothingAgain() {
+    final Booking booking = this.bookingIn(BookingStatus.CANCELLED);
+    this.givenBookingExists(booking);
+    this.givenResponseCanBeBuilt(booking);
+
+    this.service.cancelByAdmin(booking.getId(), com.nitditto.enums.AdminRefundMode.FULL, "x", UUID.randomUUID());
+
+    verify(this.bookingRefundService, never()).refundForAdminCancellation(any(), any(), any(), any());
+    verify(this.bookingCancellationService, never()).markCancelled(any(), any());
+    verify(this.eventPublisher, never()).publishEvent(any(Object.class));
+  }
+
+  @Test
+  void adminCancel_pendingBooking_neverRefunds() {
+    final Booking booking = this.bookingIn(BookingStatus.PENDING);
+    this.givenBookingExists(booking);
+    this.givenCancelledResponseCanBeBuilt(booking);
+
+    this.service.cancelByAdmin(booking.getId(), com.nitditto.enums.AdminRefundMode.FULL, "x", UUID.randomUUID());
+
+    verify(this.bookingRefundService, never()).refundForAdminCancellation(any(), any(), any(), any());
+    verify(this.bookingCancellationService).markCancelled(eq(booking.getId()), any());
+  }
 
   @Test
   void cancel_confirmedBooking_requestsTheRefundBeforeCancelling_andReportsIt() {
