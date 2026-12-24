@@ -1,6 +1,7 @@
 package com.nitditto.service.impl;
 
 import com.nitditto.config.EvictLocationCaches;
+import com.nitditto.event.LocationAudit;
 import com.nitditto.model.Airport;
 import com.nitditto.model.City;
 import com.nitditto.payload.response.ImportResult;
@@ -35,11 +36,12 @@ public class MasterDataImportServiceImpl implements MasterDataImportService {
 
   private final CityRepository cityRepository;
   private final AirportRepository airportRepository;
+  private final LocationAudit audit;
 
   @Override
   @Transactional
   @EvictLocationCaches
-  public ImportResult importCities(final InputStream csv) {
+  public ImportResult importCities(final UUID actorId, final InputStream csv) {
     final List<CsvReader.Row> rows = CsvReader.read(csv, CITY_HEADER, MAX_ROWS);
     final Set<String> existing = new HashSet<>();
     for (final List<String> chunk : chunks(codes(rows, 0))) {
@@ -74,13 +76,14 @@ public class MasterDataImportServiceImpl implements MasterDataImportService {
       return new ImportResult(rows.size(), 0, errors);
     }
     chunks(cities).forEach(this.cityRepository::saveAll);
+    this.audit.record(actorId, "CITIES_IMPORTED", "CITY", null, Map.of("created", String.valueOf(cities.size())));
     return new ImportResult(rows.size(), cities.size(), List.of());
   }
 
   @Override
   @Transactional
   @EvictLocationCaches
-  public ImportResult importAirports(final InputStream csv) {
+  public ImportResult importAirports(final UUID actorId, final InputStream csv) {
     final List<CsvReader.Row> rows = CsvReader.read(csv, AIRPORT_HEADER, MAX_ROWS);
     final Set<String> existing = new HashSet<>();
     for (final List<String> chunk : chunks(codes(rows, 0))) {
@@ -120,6 +123,8 @@ public class MasterDataImportServiceImpl implements MasterDataImportService {
       return new ImportResult(rows.size(), 0, errors);
     }
     chunks(airports).forEach(this.airportRepository::saveAll);
+    this.audit.record(actorId, "AIRPORTS_IMPORTED", "AIRPORT", null,
+        Map.of("created", String.valueOf(airports.size())));
     return new ImportResult(rows.size(), airports.size(), List.of());
   }
 

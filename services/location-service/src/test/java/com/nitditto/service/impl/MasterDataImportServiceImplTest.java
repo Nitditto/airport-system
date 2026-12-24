@@ -4,12 +4,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.nitditto.event.LocationAudit;
 import com.nitditto.model.Airport;
 import com.nitditto.model.City;
 import com.nitditto.payload.response.ImportResult;
@@ -26,15 +31,19 @@ import org.mockito.ArgumentCaptor;
 
 class MasterDataImportServiceImplTest {
 
+  private static final UUID ACTOR = UUID.randomUUID();
+
   private CityRepository cityRepository;
   private AirportRepository airportRepository;
   private MasterDataImportServiceImpl service;
+  private LocationAudit audit;
 
   @BeforeEach
   void setUp() {
     this.cityRepository = mock(CityRepository.class);
     this.airportRepository = mock(AirportRepository.class);
-    this.service = new MasterDataImportServiceImpl(this.cityRepository, this.airportRepository);
+    this.audit = mock(LocationAudit.class);
+    this.service = new MasterDataImportServiceImpl(this.cityRepository, this.airportRepository, this.audit);
   }
 
   private static InputStream csv(final String text) {
@@ -55,9 +64,11 @@ class MasterDataImportServiceImplTest {
     }
     when(this.cityRepository.findByCityCodeIn(anyCollection())).thenReturn(List.of());
 
-    final ImportResult result = this.service.importCities(csv(text.toString()));
+    final ImportResult result = this.service.importCities(ACTOR, csv(text.toString()));
 
     assertEquals(450, result.created());
+    verify(this.audit).record(eq(ACTOR), eq("CITIES_IMPORTED"), eq("CITY"), isNull(),
+        eq(java.util.Map.of("created", "450")));
     assertTrue(result.errors().isEmpty());
     verify(this.cityRepository, times(3)).findByCityCodeIn(anyCollection());
     @SuppressWarnings("unchecked")
@@ -71,7 +82,7 @@ class MasterDataImportServiceImplTest {
   void importCities_reportsEveryBadLine_andWritesNothing() {
     when(this.cityRepository.findByCityCodeIn(anyCollection())).thenReturn(List.of(city("HAN")));
 
-    final ImportResult result = this.service.importCities(csv("""
+    final ImportResult result = this.service.importCities(ACTOR, csv("""
         cityCode,name,countryCode,countryName
         han,Hà Nội,VN,Việt Nam
         DAD,Đà Nẵng,VN,Việt Nam
@@ -83,6 +94,7 @@ class MasterDataImportServiceImplTest {
     assertEquals(0, result.created());
     assertEquals(List.of(2, 4, 5, 6), result.errors().stream().map(ImportResult.RowError::line).toList());
     verify(this.cityRepository, never()).saveAll(any());
+    verify(this.audit, never()).record(any(), anyString(), anyString(), any(), anyMap());
   }
 
   @Test
@@ -91,7 +103,7 @@ class MasterDataImportServiceImplTest {
     when(this.cityRepository.findByCityCodeIn(anyCollection())).thenReturn(List.of(hanoi));
     when(this.airportRepository.findByIataCodeIn(anyCollection())).thenReturn(List.of());
 
-    final ImportResult ok = this.service.importAirports(csv("""
+    final ImportResult ok = this.service.importAirports(ACTOR, csv("""
         iataCode,name,cityCode,timeZone
         han,"Nội Bài, Hà Nội",han,Asia/Ho_Chi_Minh
         """));
@@ -106,7 +118,7 @@ class MasterDataImportServiceImplTest {
     assertEquals("Asia/Ho_Chi_Minh", airport.getTimeZone());
     assertTrue(airport.isActive());
 
-    final ImportResult bad = this.service.importAirports(csv("""
+    final ImportResult bad = this.service.importAirports(ACTOR, csv("""
         iataCode,name,cityCode,timeZone
         VII,Vinh,VII,Asia/Ho_Chi_Minh
         HPH,Cát Bi,HAN,Mars/Base
