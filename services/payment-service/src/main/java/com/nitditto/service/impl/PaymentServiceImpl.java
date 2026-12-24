@@ -18,6 +18,8 @@ import com.nitditto.payload.request.PaymentVerifyRequest;
 import com.nitditto.payload.response.PaymentInitiateResponse;
 import com.nitditto.payload.response.PaymentLinkResponse;
 import com.nitditto.repository.PaymentRepository;
+import com.nitditto.repository.spec.PaymentSpecs;
+import com.nitditto.service.AdminPaymentFilter;
 import com.nitditto.service.PaymentRecordService;
 import com.nitditto.service.PaymentService;
 import com.nitditto.service.gateway.ExchangeRateService;
@@ -33,6 +35,7 @@ import org.json.JSONObject;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -285,6 +288,15 @@ public class PaymentServiceImpl implements PaymentService {
             log.warn("User {} tried to verify payment {} owned by another user", callerUserId, payment.getId());
             throw new ForbiddenException("You are not allowed to verify this payment");
         }
+    }
+
+    @Override
+    public Page<PaymentDTO> searchForAdmin(final AdminPaymentFilter filter, final Pageable pageable) {
+        return this.paymentRepository.findAll(Specification.where(PaymentSpecs.status(filter.status()))
+                .and(PaymentSpecs.provider(filter.provider()))
+                .and(PaymentSpecs.bookingId(filter.bookingId()))
+                .and(PaymentSpecs.createdFrom(filter.from()))
+                .and(PaymentSpecs.createdBefore(filter.to())), pageable).map(PaymentMapper::toDTO);
     }
 
     @Override

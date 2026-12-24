@@ -26,6 +26,8 @@ public interface PaymentService {
 
     PaymentDTO verifyPayment(PaymentVerifyRequest request, UUID callerUserId);
 
+    Page<PaymentDTO> searchForAdmin(AdminPaymentFilter filter, Pageable pageable);
+
     Page<PaymentDTO> getAllPayments(UUID userId, Pageable pageable);
 
     Map<UUID, PaymentDTO> getPaymentsByBookingIds(List<UUID> bookingIds);
