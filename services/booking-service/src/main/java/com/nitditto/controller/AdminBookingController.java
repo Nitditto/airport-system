@@ -1,0 +1,41 @@
+package com.nitditto.controller;
+
+import com.nitditto.enums.BookingStatus;
+import com.nitditto.payload.response.ApiResponse;
+import com.nitditto.payload.response.BookingResponse;
+import com.nitditto.service.AdminBookingFilter;
+import com.nitditto.service.BookingService;
+import java.time.Instant;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/admin/bookings")
+@RequiredArgsConstructor
+public class AdminBookingController {
+
+  private final BookingService bookingService;
+
+  @GetMapping
+  public ResponseEntity<ApiResponse<Page<BookingResponse>>> search(
+      @RequestParam(required = false) final String search,
+      @RequestParam(required = false) final UUID userId,
+      @RequestParam(required = false) final UUID airlineId,
+      @RequestParam(required = false) final UUID flightInstanceId,
+      @RequestParam(required = false) final BookingStatus status,
+      @RequestParam(required = false) final Instant from,
+      @RequestParam(required = false) final Instant to,
+      @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) final Pageable pageable) {
+    return ResponseEntity.ok(ApiResponse.success(this.bookingService.searchForAdmin(
+        new AdminBookingFilter(search, userId, airlineId, flightInstanceId, status, from, to), pageable)));
+  }
+}

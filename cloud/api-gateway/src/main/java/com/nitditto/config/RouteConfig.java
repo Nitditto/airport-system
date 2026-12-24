@@ -105,7 +105,8 @@ public class RouteConfig {
 
     @Bean
     public RouterFunction<ServerResponse> bookingServiceRoutes() {
-        return this.route("booking-service-routes", "booking-service", "/api/bookings/**");
+        return this.route("booking-service-routes", "booking-service", "/api/bookings/**",
+                "/api/admin/bookings/**");
     }
 
     @Bean
