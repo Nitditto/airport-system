@@ -4,10 +4,12 @@ import com.nitditto.enums.BookingStatus;
 import com.nitditto.mapper.BookingMapper;
 import com.nitditto.model.Booking;
 import com.nitditto.payload.request.BookingRequest;
+import com.nitditto.payload.response.FareRulesResponse;
 import com.nitditto.repository.BookingRepository;
 import com.nitditto.service.BookingCreationService;
 import com.nitditto.service.PassengerService;
 import com.nitditto.service.TicketService;
+import com.nitditto.service.integration.BookingTargetResolver.BookingTarget;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -27,10 +29,11 @@ public class BookingCreationServiceImpl implements BookingCreationService {
 
   @Override
   @Transactional(propagation = Propagation.REQUIRES_NEW)
-  public Booking createPending(final BookingRequest request, final UUID userId, final UUID airlineId,
+  public Booking createPending(final BookingRequest request, final UUID userId, final BookingTarget target,
       final List<UUID> seatInstanceIds) {
     final Booking booking = BookingMapper.toEntity(request, userId, this.generateBookingReference(), seatInstanceIds);
-    booking.setAirlineId(airlineId);
+    booking.setAirlineId(target.airlineId());
+    snapshotRefundRules(booking, target.fare() == null ? null : target.fare().getFareRules());
     final Booking saved = this.bookingRepository.saveAndFlush(booking);
 
     this.ticketService.generateTicketsForBooking(saved.getId(),
@@ -52,6 +55,15 @@ public class BookingCreationServiceImpl implements BookingCreationService {
     this.bookingRepository.save(booking);
     this.ticketService.cancelTicketsForBooking(bookingId);
     log.info("Abandoned pending booking {} because payment could not be initiated", bookingId);
+  }
+
+  private static void snapshotRefundRules(final Booking booking, final FareRulesResponse rules) {
+    // Fare không có rules thì RefundPolicy coi là không hoàn; chốt false để giữ đúng kết quả đó.
+    booking.setFareRefundable(rules != null && Boolean.TRUE.equals(rules.getIsRefundable()));
+    if (rules != null) {
+      booking.setFareCancellationFee(rules.getCancellationFee());
+      booking.setFareRefundDeadlineDays(rules.getRefundDeadlineDays());
+    }
   }
 
   private String generateBookingReference() {

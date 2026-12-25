@@ -10,10 +10,13 @@ import com.nitditto.enums.BookingStatus;
 import com.nitditto.model.Booking;
 import com.nitditto.payload.request.BookingRequest;
 import com.nitditto.payload.request.PassengerRequest;
+import com.nitditto.payload.response.FareResponse;
+import com.nitditto.payload.response.FareRulesResponse;
 import com.nitditto.repository.BookingRepository;
 import com.nitditto.service.PassengerService;
 import com.nitditto.service.TicketService;
 import com.nitditto.service.impl.BookingCreationServiceImpl;
+import com.nitditto.service.integration.BookingTargetResolver.BookingTarget;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -55,13 +58,21 @@ class BookingCreationServiceImplTest {
     });
     when(this.passengerService.createPassengers(any(), any(), any())).thenReturn(List.of());
 
-    final Booking saved = this.service.createPending(request(seatId), userId, airlineId, List.of(seatId));
+    final FareRulesResponse rules = FareRulesResponse.builder().isRefundable(true).cancellationFee(50_000.0)
+        .refundDeadlineDays(2).build();
+    final BookingTarget target = new BookingTarget(airlineId, UUID.randomUUID(),
+        FareResponse.builder().fareRules(rules).build());
+
+    final Booking saved = this.service.createPending(request(seatId), userId, target, List.of(seatId));
 
     final ArgumentCaptor<Booking> captor = ArgumentCaptor.forClass(Booking.class);
     verify(this.bookingRepository).saveAndFlush(captor.capture());
     assertThat(captor.getValue().getBookingStatus()).isEqualTo(BookingStatus.PENDING);
     assertThat(captor.getValue().getAirlineId()).isEqualTo(airlineId);
     assertThat(captor.getValue().getBookingReference()).startsWith("BK");
+    assertThat(captor.getValue().getFareRefundable()).isTrue();
+    assertThat(captor.getValue().getFareCancellationFee()).isEqualTo(50_000.0);
+    assertThat(captor.getValue().getFareRefundDeadlineDays()).isEqualTo(2);
     assertThat(saved.getId()).isEqualTo(this.bookingId);
     verify(this.passengerService).createPassengers(any(), any(), any());
     verify(this.ticketService).generateTicketsForBooking(any(), any());

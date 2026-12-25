@@ -163,7 +163,7 @@ class BookingServiceImplTest {
 
     this.service.createBooking(request(this.seatA), this.userId);
 
-    verify(this.bookingCreationService).createPending(any(), eq(this.userId), eq(this.airlineId),
+    verify(this.bookingCreationService).createPending(any(), eq(this.userId), eq(this.target),
         eq(List.of(this.seatA)));
   }
 

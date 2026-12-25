@@ -116,6 +116,21 @@ class BookingRefundServiceImplTest {
   }
 
   @Test
+  void rulesSnapshottedAtBooking_winOverTheCurrentFareRules() {
+    this.booking.setFareRefundable(true);
+    this.booking.setFareCancellationFee(200_000.0);
+    this.booking.setFareRefundDeadlineDays(1);
+    this.givenPayment(PaymentStatus.SUCCESS);
+    this.givenDeparture(NOW.plusSeconds(10L * 24 * 3600), "Asia/Ho_Chi_Minh");
+    when(this.paymentClient.requestRefund(any())).thenReturn(ApiResponse.success(this.refund(RefundStatus.SUCCESS)));
+
+    final BookingRefundService.Outcome outcome = this.service.refundForCancellation(this.booking, this.userId);
+
+    verify(this.pricingClient, never()).getFareRulesByFareId(any());
+    assertThat(outcome.amount()).isEqualTo(950_000.0);
+  }
+
+  @Test
   void departureTimeIsInterpretedInTheDepartureAirportsTimeZone() {
     this.givenPayment(PaymentStatus.SUCCESS);
     this.givenRules(true, 0.0, 3);
