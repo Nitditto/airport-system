@@ -32,7 +32,8 @@ public class Notification extends BaseEntity {
   private UUID eventId;
 
   @Enumerated(EnumType.STRING)
-  @Column(name = "type", length = 32, nullable = false)
+  // varchar thay vì ENUM của MySQL: ddl-auto: update không thêm được giá trị mới vào ENUM đã có.
+  @Column(name = "type", columnDefinition = "varchar(32)", nullable = false)
   private NotificationType type;
 
   @Column(name = "booking_id", columnDefinition = "binary(16)")

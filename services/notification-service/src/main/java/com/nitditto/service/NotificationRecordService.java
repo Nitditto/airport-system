@@ -2,7 +2,6 @@ package com.nitditto.service;
 
 import com.nitditto.model.Notification;
 import com.nitditto.model.NotificationType;
-import com.nitditto.payload.event.BookingReservationEvent;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -10,7 +9,7 @@ import java.util.UUID;
 public interface NotificationRecordService {
 
   /** Bản ghi cho lần gửi này (tạo mới hoặc lần thử lại), hoặc rỗng nếu event đã được gửi xong trước đó. */
-  Optional<Notification> begin(BookingReservationEvent event, NotificationType type, String subject);
+  Optional<Notification> begin(UUID eventId, NotificationType type, UUID bookingId, String recipient, String subject);
 
   void markSent(UUID notificationId);
 

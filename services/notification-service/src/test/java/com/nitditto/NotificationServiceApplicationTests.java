@@ -18,6 +18,7 @@ import com.nitditto.model.Notification;
 import com.nitditto.model.NotificationStatus;
 import com.nitditto.model.NotificationType;
 import com.nitditto.payload.event.BookingReservationEvent;
+import com.nitditto.payload.event.PasswordResetRequestedEvent;
 import com.nitditto.repository.NotificationRepository;
 import com.nitditto.service.NotificationService;
 import jakarta.mail.Session;
@@ -182,6 +183,26 @@ class NotificationServiceApplicationTests {
       }
     }
     throw new AssertionError("No record on " + topic);
+  }
+
+  @Test
+  void passwordReset_sendsLinkWithToken_andSkipsExpiredLinks() throws Exception {
+    final java.time.Instant now = java.time.Instant.now();
+    final PasswordResetRequestedEvent live = PasswordResetRequestedEvent.of(now, UUID.randomUUID(), "an@example.com",
+        "Nguyen An", "tok_ABC-123", now.plus(Duration.ofMinutes(30)));
+    final PasswordResetRequestedEvent expired = PasswordResetRequestedEvent.of(now, UUID.randomUUID(),
+        "an@example.com", "Nguyen An", "tok_OLD", now.minusSeconds(1));
+
+    this.notificationService.notifyPasswordReset(live);
+    this.notificationService.notifyPasswordReset(expired);
+
+    final ArgumentCaptor<MimeMessage> sent = ArgumentCaptor.forClass(MimeMessage.class);
+    verify(this.mailSender, times(1)).send(sent.capture());
+    assertThat(sent.getValue().getSubject()).isEqualTo("Đặt lại mật khẩu SkyLine");
+    assertThat((String) sent.getValue().getContent())
+        .contains("Nguyen An", "http://localhost:5173/reset-password?token=tok_ABC-123");
+    assertThat(this.notificationRepository.findByEventId(live.eventId())).get()
+        .extracting(Notification::getType).isEqualTo(NotificationType.PASSWORD_RESET);
   }
 
   @Test

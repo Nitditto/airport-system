@@ -3,7 +3,6 @@ package com.nitditto.service.impl;
 import com.nitditto.model.Notification;
 import com.nitditto.model.NotificationStatus;
 import com.nitditto.model.NotificationType;
-import com.nitditto.payload.event.BookingReservationEvent;
 import com.nitditto.repository.NotificationRepository;
 import com.nitditto.service.NotificationRecordService;
 import java.time.Clock;
@@ -24,9 +23,9 @@ public class NotificationRecordServiceImpl implements NotificationRecordService 
   private final Clock clock;
 
   @Override
-  public Optional<Notification> begin(final BookingReservationEvent event, final NotificationType type,
-      final String subject) {
-    final Optional<Notification> existing = this.notificationRepository.findByEventId(event.eventId());
+  public Optional<Notification> begin(final UUID eventId, final NotificationType type, final UUID bookingId,
+      final String recipient, final String subject) {
+    final Optional<Notification> existing = this.notificationRepository.findByEventId(eventId);
     if (existing.isPresent()) {
       final Notification notification = existing.get();
       if (notification.getStatus() == NotificationStatus.SENT) {
@@ -38,10 +37,10 @@ public class NotificationRecordServiceImpl implements NotificationRecordService 
     // Cùng bookingId luôn vào cùng partition nên một event không bị hai consumer xử lý song song;
     // unique(event_id) vẫn là lưới an toàn cuối cùng.
     return Optional.of(this.notificationRepository.saveAndFlush(Notification.builder()
-        .eventId(event.eventId())
+        .eventId(eventId)
         .type(type)
-        .bookingId(event.bookingId())
-        .recipient(event.contactEmail())
+        .bookingId(bookingId)
+        .recipient(recipient)
         .subject(subject)
         .status(NotificationStatus.PENDING)
         .attempts(1)
