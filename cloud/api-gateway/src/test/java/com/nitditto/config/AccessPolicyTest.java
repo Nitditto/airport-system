@@ -105,6 +105,7 @@ class AccessPolicyTest {
       "POST,   /api/flight-schedules/" + ID + "/generate,    OWNER",
       "POST,   /api/seat-maps/" + ID + "/apply-pricing,      OWNER",
       "POST,   /api/fares/copy,                              OWNER",
+      "POST,   /api/flight-extras/copy,                      OWNER",
       "POST,   /api/flights/batch-by-ids,                    OWNER",
       "POST,   /api/flight-extras/flight/" + ID + "/apply-defaults, OWNER",
       "GET,    /api/aircraft-seat-templates,                 AUTHENTICATED",

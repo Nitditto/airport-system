@@ -8,7 +8,7 @@ import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.model.BaggagePolicy;
 import com.nitditto.model.Fare;
 import com.nitditto.model.FareRules;
-import com.nitditto.payload.request.FareCopyRequest;
+import com.nitditto.payload.request.FlightCopyRequest;
 import com.nitditto.payload.response.CabinClassResponse;
 import com.nitditto.payload.response.FareCopyResponse;
 import com.nitditto.payload.response.FlightResponse;
@@ -47,7 +47,7 @@ public class FareCopyServiceImpl implements FareCopyService {
 
     @Override
     @Transactional
-    public FareCopyResponse copyFares(final UUID userId, final FareCopyRequest request) {
+    public FareCopyResponse copyFares(final UUID userId, final FlightCopyRequest request) {
         final UUID airlineId = this.ownershipGuard.writableAirlineIdOf(userId);
         this.ownershipGuard.requireFlightOwned(airlineId, request.sourceFlightId());
         final List<Fare> sourceFares = this.fareRepository.findByFlightId(request.sourceFlightId());
