@@ -1,8 +1,11 @@
 package com.nitditto.controller;
 
+import com.nitditto.payload.request.FareCopyRequest;
 import com.nitditto.payload.request.FareRequest;
 import com.nitditto.payload.response.ApiResponse;
+import com.nitditto.payload.response.FareCopyResponse;
 import com.nitditto.payload.response.FareResponse;
+import com.nitditto.service.FareCopyService;
 import com.nitditto.service.FareService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
@@ -23,6 +26,7 @@ import java.util.UUID;
 public class FareController {
 
     private final FareService fareService;
+    private final FareCopyService fareCopyService;
 
     @PostMapping
     public ResponseEntity<ApiResponse<FareResponse>> createFare(
@@ -30,6 +34,13 @@ public class FareController {
             @Valid @RequestBody final FareRequest fareRequest) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(this.fareService.createFare(userId, fareRequest)));
+    }
+
+    @PostMapping("/copy")
+    public ResponseEntity<ApiResponse<FareCopyResponse>> copyFares(@RequestHeader("X-User-Id") final UUID userId,
+            @RequestBody @Valid final FareCopyRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(this.fareCopyService.copyFares(userId, request)));
     }
 
     @GetMapping

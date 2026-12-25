@@ -104,6 +104,8 @@ class AccessPolicyTest {
       // POST không phải sửa/xoá hãng nên admin không đóng vai chủ hãng được.
       "POST,   /api/flight-schedules/" + ID + "/generate,    OWNER",
       "POST,   /api/seat-maps/" + ID + "/apply-pricing,      OWNER",
+      "POST,   /api/fares/copy,                              OWNER",
+      "POST,   /api/flights/batch-by-ids,                    OWNER",
       "POST,   /api/flight-extras/flight/" + ID + "/apply-defaults, OWNER",
       "GET,    /api/aircraft-seat-templates,                 AUTHENTICATED",
       "POST,   /api/aircraft-seat-templates/apply,           OWNER",

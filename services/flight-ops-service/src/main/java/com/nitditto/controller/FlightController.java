@@ -6,6 +6,9 @@ import com.nitditto.payload.response.ApiResponse;
 import com.nitditto.payload.response.FlightResponse;
 import com.nitditto.service.FlightService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 
@@ -44,6 +47,13 @@ public class FlightController {
   @GetMapping("/{id}")
   public ResponseEntity<ApiResponse<FlightResponse>> getFlightById(@PathVariable final UUID id) {
     return ResponseEntity.ok(ApiResponse.success(this.flightService.getFlightById(id)));
+  }
+
+  // Nội bộ (pricing gọi khi nhân bản giá vé); dữ liệu chuyến vốn công khai qua tìm kiếm.
+  @PostMapping("/batch-by-ids")
+  public ResponseEntity<ApiResponse<Map<UUID, FlightResponse>>> getFlightsByIds(
+      @RequestBody @Size(max = 200, message = "At most 200 ids per batch request") final List<UUID> ids) {
+    return ResponseEntity.ok(ApiResponse.success(this.flightService.getFlightsByIds(ids)));
   }
 
   @GetMapping("/airline")

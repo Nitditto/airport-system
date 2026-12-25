@@ -20,7 +20,9 @@ import com.nitditto.service.integration.ReferenceData;
 import com.nitditto.service.integration.ReferenceDataLoader;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import lombok.RequiredArgsConstructor;
@@ -128,6 +130,20 @@ public class FlightServiceImpl implements FlightService {
     private Flight findOwnedFlight(final UUID airlineId, final UUID id) {
         return this.flightRepository.findByAirlineIdAndId(airlineId, id)
                 .orElseThrow(() -> new ResourceNotFoundException("Flight", "id", id));
+    }
+
+    @Override
+    public Map<UUID, FlightResponse> getFlightsByIds(final List<UUID> ids) {
+        final List<Flight> flights = this.flightRepository.findAllById(ids.stream().distinct().toList());
+        if (flights.isEmpty()) {
+            return Map.of();
+        }
+        final ReferenceData referenceData = this.loadReferenceData(flights);
+        final Map<UUID, FlightResponse> responseById = new HashMap<>();
+        for (final Flight flight : flights) {
+            responseById.put(flight.getId(), toResponse(flight, referenceData));
+        }
+        return responseById;
     }
 
     private void requireOwnAircraft(final UUID aircraftId, final UUID airlineId) {
