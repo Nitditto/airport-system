@@ -44,6 +44,8 @@ class SeatOwnershipTest {
   private CabinClassRepository cabinClassRepository;
   @Mock
   private AirlineClient airlineClient;
+  @Mock
+  private com.nitditto.repository.SeatInstanceRepository seatInstanceRepository;
 
   private SeatServiceImpl seatService;
   private CabinClassServiceImpl cabinClassService;
@@ -58,7 +60,7 @@ class SeatOwnershipTest {
     this.seatService = new SeatServiceImpl(this.seatRepository, this.seatMapRepository,
         this.cabinClassRepository, guard, new SeatPricingProperties(0, 0));
     this.cabinClassService = new CabinClassServiceImpl(this.cabinClassRepository, this.seatMapRepository,
-        this.seatRepository, guard);
+        this.seatRepository, guard, this.seatInstanceRepository, java.time.Clock.systemUTC());
     when(this.airlineClient.getAirlineByOwner(this.ownerId)).thenReturn(
         ApiResponse.success(AirlineResponse.builder().id(this.ownAirlineId).status(AirlineStatus.ACTIVE).build()));
   }

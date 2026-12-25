@@ -22,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -41,6 +42,7 @@ public class SeatMapServiceImpl implements SeatMapService {
     private final AirlineOwnershipGuard ownershipGuard;
     private final SeatInstanceRepository seatInstanceRepository;
     private final SeatPricingProperties pricingProperties;
+    private final Clock clock;
 
     @Override
     @Transactional
@@ -114,6 +116,7 @@ public class SeatMapServiceImpl implements SeatMapService {
         final SeatMap updatedSeatMap = this.seatMapRepository.save(seatMap);
 
         if (layoutChanged || cabinClassChanged) {
+            this.requireNoSoldSeats(updatedSeatMap.getId());
             if (layoutChanged) {
                 // Form chỉ khai lưới đều trái/phải: bố cục theo mẫu và số hàng bắt đầu không còn đúng nữa.
                 updatedSeatMap.setLayout(null);
@@ -162,6 +165,12 @@ public class SeatMapServiceImpl implements SeatMapService {
         return updated;
     }
 
+    private void requireNoSoldSeats(final UUID seatMapId) {
+        if (this.seatInstanceRepository.existsSoldOrHeldBySeatMapId(seatMapId, this.clock.instant())) {
+            throw new BusinessException("Seats of this seat map are sold or held on a flight; its layout cannot change");
+        }
+    }
+
     private void requireFrontRowsWithinMap(final SeatMapRequest request) {
         if (request.getFrontRows() != null && request.getFrontRows() > request.getTotalRows()) {
             throw new BusinessException("Front rows cannot exceed total rows");
@@ -172,6 +181,7 @@ public class SeatMapServiceImpl implements SeatMapService {
     @Transactional
     public void deleteSeatMap(final UUID userId, final UUID seatMapId) {
         this.findOwnedSeatMap(this.ownershipGuard.writableAirlineIdOf(userId), seatMapId);
+        this.requireNoSoldSeats(seatMapId);
         this.seatRepository.deleteBySeatMapId(seatMapId);
         this.seatMapRepository.deleteById(seatMapId);
     }

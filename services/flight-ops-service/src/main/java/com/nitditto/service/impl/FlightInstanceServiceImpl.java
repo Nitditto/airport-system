@@ -23,6 +23,7 @@ import com.nitditto.payload.response.AirportResponse;
 import com.nitditto.payload.response.FlightInstanceResponse;
 import com.nitditto.repository.FlightInstanceRepository;
 import com.nitditto.repository.FlightRepository;
+import com.nitditto.service.AircraftInService;
 import com.nitditto.service.AirlineOwnershipGuard;
 import com.nitditto.service.FlightInstanceService;
 import com.nitditto.service.integration.FlightInstanceAssembler;
@@ -93,6 +94,7 @@ public class FlightInstanceServiceImpl implements FlightInstanceService {
 
         // get aircraft data from airline-core-service
         final AircraftResponse aircraftResponse = this.airlineClient.getAircraftById(flight.getAircraftId()).getData();
+        AircraftInService.require(aircraftResponse);
 
         final FlightInstance flightInstance = this.flightInstanceRepository.save(
                 this.toEntity(flightInstanceRequest, flight, aircraftResponse));
@@ -128,6 +130,7 @@ public class FlightInstanceServiceImpl implements FlightInstanceService {
 
         final List<UUID> aircraftIds = flightById.values().stream().map(Flight::getAircraftId).distinct().toList();
         final Map<UUID, AircraftResponse> aircraftById = this.airlineClient.getAircraftsByIds(aircraftIds).getData();
+        aircraftById.values().forEach(AircraftInService::require);
 
         final List<FlightInstance> flightInstances = new ArrayList<>(flightInstanceRequests.size());
         for (final FlightInstanceRequest request : flightInstanceRequests) {

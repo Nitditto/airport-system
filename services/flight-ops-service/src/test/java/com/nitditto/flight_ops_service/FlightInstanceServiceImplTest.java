@@ -110,6 +110,19 @@ class FlightInstanceServiceImplTest {
   }
 
   @Test
+  void createFlightInstances_onAircraftInMaintenance_isRejectedWithoutSaving() {
+    final Flight flight = flight(this.airlineId);
+    when(this.flightRepository.findAllById(List.of(flight.getId()))).thenReturn(List.of(flight));
+    when(this.airlineClient.getAircraftsByIds(List.of(this.aircraftId))).thenReturn(ApiResponse.success(Map.of(
+        this.aircraftId, AircraftResponse.builder().totalSeats(180)
+            .status(com.nitditto.enums.AircraftStatus.MAINTENANCE).build())));
+
+    assertThatThrownBy(() -> this.service.createFlightInstances(this.airlineId, List.of(request(flight.getId()))))
+        .isInstanceOf(com.nitditto.exception.BusinessException.class);
+    verify(this.flightInstanceRepository, never()).saveAll(any());
+  }
+
+  @Test
   void createFlightInstances_rejectsFlightOfAnotherAirline_withoutCallingAircraftOrSaving() {
     final Flight foreignFlight = flight(UUID.randomUUID());
     when(this.flightRepository.findAllById(List.of(foreignFlight.getId())))

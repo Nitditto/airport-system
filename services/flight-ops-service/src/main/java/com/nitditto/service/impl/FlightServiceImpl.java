@@ -13,6 +13,7 @@ import com.nitditto.payload.response.FlightResponse;
 import com.nitditto.repository.FlightInstanceRepository;
 import com.nitditto.repository.FlightRepository;
 import com.nitditto.repository.FlightScheduleRepository;
+import com.nitditto.service.AircraftInService;
 import com.nitditto.service.AirlineOwnershipGuard;
 import com.nitditto.service.FlightService;
 import com.nitditto.service.integration.ReferenceData;
@@ -134,6 +135,7 @@ public class FlightServiceImpl implements FlightService {
         if (aircraft == null || !airlineId.equals(aircraft.getAirlineId())) {
             throw new ResourceNotFoundException("Aircraft", "id", aircraftId);
         }
+        AircraftInService.require(aircraft);
     }
 
     private FlightResponse convertToFLightResponse(final Flight flight) {
