@@ -5,12 +5,14 @@ import com.nitditto.exception.NotificationDeliveryException;
 import com.nitditto.model.Notification;
 import com.nitditto.model.NotificationType;
 import com.nitditto.payload.event.BookingReservationEvent;
+import com.nitditto.payload.event.PasswordResetRequestedEvent;
 import com.nitditto.service.NotificationRecordService;
 import com.nitditto.service.NotificationService;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import java.nio.charset.StandardCharsets;
 import java.text.NumberFormat;
+import java.time.Clock;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
@@ -65,10 +67,12 @@ public class NotificationServiceImpl implements NotificationService {
   private final TemplateEngine templateEngine;
   private final String from;
   private final String frontendUrl;
+  private final Clock clock;
 
   public NotificationServiceImpl(final NotificationRecordService recordService, final JavaMailSender mailSender,
       final TemplateEngine templateEngine, @Value("${app.mail.from}") final String from,
-      @Value("${app.mail.frontend-url:http://localhost:5173}") final String frontendUrl) {
+      @Value("${app.mail.frontend-url:http://localhost:5173}") final String frontendUrl, final Clock clock) {
+    this.clock = clock;
     this.recordService = recordService;
     this.mailSender = mailSender;
     this.templateEngine = templateEngine;
@@ -80,7 +84,8 @@ public class NotificationServiceImpl implements NotificationService {
   public void notifyBooking(final BookingReservationEvent event, final NotificationType type) {
     final Copy copy = COPY.get(type);
     final String subject = String.format(copy.subject(), event.bookingReference());
-    final Optional<Notification> started = this.recordService.begin(event, type, subject);
+    final Optional<Notification> started = this.recordService.begin(event.eventId(), type, event.bookingId(),
+        event.contactEmail(), subject);
     if (started.isEmpty()) {
       log.info("Skip duplicate notification eventId={} bookingId={} type={}", event.eventId(), event.bookingId(), type);
       return;
@@ -94,6 +99,36 @@ public class NotificationServiceImpl implements NotificationService {
       this.recordService.markFailed(notification.getId(), ex.getMessage());
       log.warn("Notification failed eventId={} bookingId={} type={} attempt={}: {}", event.eventId(),
           event.bookingId(), type, notification.getAttempts(), ex.getMessage());
+      throw new NotificationDeliveryException("Could not send notification " + event.eventId(), ex);
+    }
+  }
+
+  @Override
+  public void notifyPasswordReset(final PasswordResetRequestedEvent event) {
+    if (!event.expiresAt().isAfter(this.clock.instant())) {
+      log.info("Skip expired password reset eventId={} userId={}", event.eventId(), event.userId());
+      return;
+    }
+    final String subject = "Đặt lại mật khẩu SkyLine";
+    final Optional<Notification> started = this.recordService.begin(event.eventId(), NotificationType.PASSWORD_RESET,
+        null, event.email(), subject);
+    if (started.isEmpty()) {
+      log.info("Skip duplicate password reset eventId={} userId={}", event.eventId(), event.userId());
+      return;
+    }
+    final Context context = new Context(VI);
+    context.setVariable("fullName", event.fullName());
+    // Token base64url nên không cần mã hoá thêm khi nối vào URL.
+    context.setVariable("ctaUrl", this.frontendUrl + "/reset-password?token=" + event.resetToken());
+    final Notification notification = started.get();
+    try {
+      this.send(event.email(), subject, this.templateEngine.process("mail/password-reset", context));
+      this.recordService.markSent(notification.getId());
+      log.info("Sent password reset eventId={} userId={}", event.eventId(), event.userId());
+    } catch (final MailException | MessagingException ex) {
+      this.recordService.markFailed(notification.getId(), ex.getMessage());
+      log.warn("Password reset email failed eventId={} userId={}: {}", event.eventId(), event.userId(),
+          ex.getMessage());
       throw new NotificationDeliveryException("Could not send notification " + event.eventId(), ex);
     }
   }

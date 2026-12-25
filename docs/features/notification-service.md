@@ -89,6 +89,16 @@ FROM notifications WHERE status <> 'SENT' ORDER BY created_at DESC;
 
 Cùng `bookingId` luôn vào cùng partition nên một event không bị hai consumer xử lý song song.
 
+### Email đặt lại mật khẩu
+
+- user-service `POST /auth/password/forgot` (luôn 200) lưu SHA-256 của token, hạn 30 phút, tối đa 3 link mỗi giờ mỗi
+  tài khoản, rồi phát `PasswordResetRequestedEvent` lên `user.password.reset-requested` (key `userId`) sau commit.
+- `PasswordResetConsumer` gửi email `mail/password-reset` có link `<frontend-url>/reset-password?token=...`; link đã hết
+  hạn lúc tới lượt gửi thì bỏ qua. Bản ghi `notifications` loại `PASSWORD_RESET`, `bookingId` rỗng, không lưu token.
+- `POST /auth/password/reset` đặt mật khẩu mới, đánh dấu mọi link của tài khoản đã dùng, tăng `tokenVersion` (mọi phiên
+  cũ hết hiệu lực). `toString()` của event không in token vì Spring Kafka log payload khi gửi lỗi.
+- Không đưa topic này vào danh sách gửi lại DLT của admin: link chỉ sống 30 phút, người dùng xin link mới.
+
 ### Dead letter topic (DLT)
 
 | Topic | Nhận gì |

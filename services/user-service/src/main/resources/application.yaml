@@ -54,6 +54,7 @@ spring:
 kafka:
   topics:
     audit-event-recorded: audit.event.recorded
+    password-reset-requested: user.password.reset-requested
 
 eureka:
   client:

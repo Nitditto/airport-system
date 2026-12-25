@@ -96,7 +96,7 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
     });
   }
 
-  private static String hash(final String raw) {
+  static String hash(final String raw) {
     try {
       return HexFormat.of().formatHex(
           MessageDigest.getInstance("SHA-256").digest(raw.getBytes(StandardCharsets.UTF_8)));
