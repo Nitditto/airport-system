@@ -34,6 +34,7 @@ class PaymentOutcomePublisherTest {
 
   private static final String SUCCEEDED = "payment.transaction.succeeded";
   private static final String FAILED = "payment.transaction.failed";
+  private static final String REFUNDED = "payment.refund.succeeded";
 
   @Mock
   private KafkaTemplate<String, Object> kafkaTemplate;
@@ -48,7 +49,7 @@ class PaymentOutcomePublisherTest {
 
   @BeforeEach
   void setUp() {
-    this.publisher = new PaymentOutcomePublisher(this.kafkaTemplate, this.bookingClient, SUCCEEDED, FAILED);
+    this.publisher = new PaymentOutcomePublisher(this.kafkaTemplate, this.bookingClient, SUCCEEDED, FAILED, REFUNDED);
   }
 
   @Test
@@ -79,6 +80,17 @@ class PaymentOutcomePublisherTest {
     when(this.bookingClient.confirmPayment(this.bookingId)).thenThrow(new RuntimeException("connect timed out"));
 
     assertThatCode(() -> this.publisher.onSucceeded(this.succeeded)).doesNotThrowAnyException();
+  }
+
+  @Test
+  void onRefundSucceeded_publishesKafkaKeyedByBooking() {
+    when(this.kafkaTemplate.send(anyString(), anyString(), any())).thenReturn(pending());
+
+    this.publisher.onRefundSucceeded(new com.nitditto.event.RefundSucceededEvent(UUID.randomUUID(), UUID.randomUUID(),
+        this.bookingId, 1_200_000d));
+
+    verify(this.kafkaTemplate).send(eq(REFUNDED), eq(this.bookingId.toString()),
+        any(com.nitditto.payload.event.PaymentRefundSucceededEvent.class));
   }
 
   @Test

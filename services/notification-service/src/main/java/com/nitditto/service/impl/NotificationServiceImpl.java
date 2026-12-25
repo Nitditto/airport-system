@@ -60,7 +60,14 @@ public class NotificationServiceImpl implements NotificationService {
       NotificationType.BOOKING_RESCHEDULED, new Copy("Chuyến bay của đặt chỗ %s đổi giờ khởi hành",
           "Chuyến bay đã đổi giờ khởi hành",
           "Hãng đã đổi giờ khởi hành, giờ mới ở bên dưới. Vé của bạn vẫn dùng được, hãy có mặt tại sân bay theo giờ mới.",
-          "Xem chi tiết đặt chỗ", "/bookings"));
+          "Xem chi tiết đặt chỗ", "/bookings"),
+      NotificationType.PAYMENT_FAILED, new Copy("Thanh toán cho đặt chỗ %s chưa thành công",
+          "Thanh toán chưa thành công",
+          "Bạn chưa bị trừ tiền cho lần thanh toán này. Ghế vẫn được giữ đến hết thời hạn thanh toán, bạn có thể "
+              + "thanh toán lại trong trang đặt chỗ.",
+          "Thanh toán lại", "/bookings"),
+      NotificationType.BOOKING_REFUNDED, new Copy("Đã hoàn tiền cho đặt chỗ %s", "Đã hoàn tiền",
+          "Khoản hoàn cho đặt chỗ đã huỷ đã được chuyển đi.", "Xem chi tiết đặt chỗ", "/bookings"));
 
   private final NotificationRecordService recordService;
   private final JavaMailSender mailSender;
@@ -147,7 +154,7 @@ public class NotificationServiceImpl implements NotificationService {
         event.departureTime() == null ? null : event.departureTime().format(TIME_FORMAT));
     context.setVariable("departDate",
         event.departureTime() == null ? null : capitalize(event.departureTime().format(DATE_FORMAT)));
-    final boolean cancelled = type == NotificationType.BOOKING_CANCELLED;
+    final boolean cancelled = type == NotificationType.BOOKING_CANCELLED || type == NotificationType.BOOKING_REFUNDED;
     // Chỉ hiện số đã trả khi thật sự đã thanh toán: đơn hết hạn hoặc huỷ trước khi trả thì không có khoản nào.
     final boolean paid = type == NotificationType.BOOKING_CONFIRMED || cancelled && event.refundAmount() != null;
     context.setVariable("total", paid && event.totalAmount() != null ? money(event.totalAmount()) : null);

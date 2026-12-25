@@ -1,5 +1,6 @@
 package com.nitditto.event;
 
+import com.nitditto.payload.event.PaymentRefundSucceededEvent;
 import com.nitditto.payload.event.PaymentTransactionFailedEvent;
 import com.nitditto.payload.event.PaymentTransactionSucceededEvent;
 import java.util.UUID;
@@ -35,10 +36,13 @@ public class PaymentOutcomePublisher {
   private final BookingClient bookingClient;
   private final String succeededTopic;
   private final String failedTopic;
+  private final String refundSucceededTopic;
 
   public PaymentOutcomePublisher(final KafkaTemplate<String, Object> kafkaTemplate, final BookingClient bookingClient,
       @Value("${kafka.topics.payment-transaction-succeeded}") final String succeededTopic,
-      @Value("${kafka.topics.payment-transaction-failed}") final String failedTopic) {
+      @Value("${kafka.topics.payment-transaction-failed}") final String failedTopic,
+      @Value("${kafka.topics.payment-refund-succeeded}") final String refundSucceededTopic) {
+    this.refundSucceededTopic = refundSucceededTopic;
     this.kafkaTemplate = kafkaTemplate;
     this.bookingClient = bookingClient;
     this.succeededTopic = succeededTopic;
@@ -56,6 +60,13 @@ public class PaymentOutcomePublisher {
   public void onFailed(final PaymentFailedEvent event) {
     final PaymentTransactionFailedEvent integration = event.toIntegrationEvent();
     this.publishQuietly(this.failedTopic, event.bookingId(), integration.eventId(), integration);
+  }
+
+  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+  public void onRefundSucceeded(final RefundSucceededEvent event) {
+    final PaymentRefundSucceededEvent integration = PaymentRefundSucceededEvent.of(event.refundId(), event.paymentId(),
+        event.bookingId(), event.amount());
+    this.publishQuietly(this.refundSucceededTopic, event.bookingId(), integration.eventId(), integration);
   }
 
   private void publishQuietly(final String topic, final UUID bookingId, final UUID eventId, final Object payload) {

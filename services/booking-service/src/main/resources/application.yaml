@@ -77,10 +77,13 @@ kafka:
   topics:
     payment-transaction-succeeded: payment.transaction.succeeded
     payment-transaction-failed: payment.transaction.failed
+    payment-refund-succeeded: payment.refund.succeeded
     flight-instance-cancelled: flight.instance.cancelled
     flight-instance-rescheduled: flight.instance.rescheduled
     booking-reservation-confirmed: booking.reservation.confirmed
     booking-reservation-cancelled: booking.reservation.cancelled
     booking-reservation-expired: booking.reservation.expired
     booking-reservation-rescheduled: booking.reservation.rescheduled
+    booking-reservation-payment-failed: booking.reservation.payment-failed
+    booking-reservation-refunded: booking.reservation.refunded
     audit-event-recorded: audit.event.recorded

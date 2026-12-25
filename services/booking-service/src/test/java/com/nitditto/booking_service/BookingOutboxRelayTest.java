@@ -53,7 +53,8 @@ class BookingOutboxRelayTest {
   private final BookingOutboxRelay relay = new BookingOutboxRelay(this.outboxRepository, this.bookingRepository,
       this.passengerRepository, this.flightClient, this.paymentClient, this.kafkaTemplate,
       Clock.fixed(NOW, ZoneOffset.UTC), "booking.reservation.confirmed", "booking.reservation.cancelled",
-      "booking.reservation.expired", "booking.reservation.rescheduled", 50, 7);
+      "booking.reservation.expired", "booking.reservation.rescheduled",
+      "booking.reservation.payment-failed", "booking.reservation.refunded", 50, 7);
 
   private final UUID bookingId = UUID.randomUUID();
 
@@ -114,6 +115,20 @@ class BookingOutboxRelayTest {
     this.relay.publishPending();
 
     verify(this.kafkaTemplate).send(eq("booking.reservation.rescheduled"), eq(this.bookingId.toString()), any());
+  }
+
+  @Test
+  void paymentFailedAndRefundRows_goToTheirOwnTopics() {
+    final BookingOutboxEvent failed = this.pending(BookingStatus.PENDING);
+    failed.setKind(BookingOutboxEvent.Kind.PAYMENT_FAILED);
+    final BookingOutboxEvent refunded = this.pending(BookingStatus.CANCELLED);
+    refunded.setKind(BookingOutboxEvent.Kind.REFUND_SUCCEEDED);
+    this.givenPending(failed, refunded);
+
+    this.relay.publishPending();
+
+    verify(this.kafkaTemplate).send(eq("booking.reservation.payment-failed"), eq(this.bookingId.toString()), any());
+    verify(this.kafkaTemplate).send(eq("booking.reservation.refunded"), eq(this.bookingId.toString()), any());
   }
 
   @Test

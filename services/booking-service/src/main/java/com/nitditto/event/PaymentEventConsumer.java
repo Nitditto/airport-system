@@ -1,8 +1,10 @@
 package com.nitditto.event;
 
+import com.nitditto.payload.event.PaymentRefundSucceededEvent;
 import com.nitditto.payload.event.PaymentTransactionFailedEvent;
 import com.nitditto.payload.event.PaymentTransactionSucceededEvent;
 import com.nitditto.enums.BookingStatus;
+import com.nitditto.service.PaymentNoticeService;
 import com.nitditto.service.PaymentSettlementService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,6 +26,7 @@ import org.springframework.stereotype.Component;
 public class PaymentEventConsumer {
 
   private final PaymentSettlementService paymentSettlementService;
+  private final PaymentNoticeService paymentNoticeService;
 
   @KafkaListener(topics = "${kafka.topics.payment-transaction-succeeded}", groupId = "${spring.application.name}")
   public void handlePaymentSucceeded(final PaymentTransactionSucceededEvent event) {
@@ -38,5 +41,13 @@ public class PaymentEventConsumer {
     // Không huỷ booking: người dùng còn được thanh toán lại trong thời hạn; booking hết hạn sẽ do expireIfStale xử lý.
     log.warn("Received PaymentTransactionFailedEvent eventId={} bookingId={} paymentId={} reason={}", event.eventId(),
         event.bookingId(), event.paymentId(), event.failureReason());
+    this.paymentNoticeService.notifyPaymentFailed(event);
+  }
+
+  @KafkaListener(topics = "${kafka.topics.payment-refund-succeeded}", groupId = "${spring.application.name}")
+  public void handleRefundSucceeded(final PaymentRefundSucceededEvent event) {
+    log.info("Received PaymentRefundSucceededEvent eventId={} bookingId={} refundId={}", event.eventId(),
+        event.bookingId(), event.refundId());
+    this.paymentNoticeService.notifyRefundSucceeded(event);
   }
 }

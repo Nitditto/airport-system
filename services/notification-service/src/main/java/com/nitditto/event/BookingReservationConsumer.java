@@ -28,6 +28,16 @@ public class BookingReservationConsumer {
     this.notificationService.notifyBooking(event, NotificationType.BOOKING_EXPIRED);
   }
 
+  @KafkaListener(topics = "${kafka.topics.booking-reservation-payment-failed}", groupId = "${spring.application.name}")
+  public void onPaymentFailed(final BookingReservationEvent event) {
+    this.notificationService.notifyBooking(event, NotificationType.PAYMENT_FAILED);
+  }
+
+  @KafkaListener(topics = "${kafka.topics.booking-reservation-refunded}", groupId = "${spring.application.name}")
+  public void onRefunded(final BookingReservationEvent event) {
+    this.notificationService.notifyBooking(event, NotificationType.BOOKING_REFUNDED);
+  }
+
   @KafkaListener(topics = "${kafka.topics.booking-reservation-rescheduled}", groupId = "${spring.application.name}")
   public void onRescheduled(final BookingReservationEvent event) {
     this.notificationService.notifyBooking(event, NotificationType.BOOKING_RESCHEDULED);

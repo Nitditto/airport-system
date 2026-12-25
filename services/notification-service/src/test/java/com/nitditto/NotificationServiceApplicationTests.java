@@ -186,6 +186,26 @@ class NotificationServiceApplicationTests {
   }
 
   @Test
+  void paymentFailedAndRefundedEmails_explainWhatHappenedToTheMoney() throws Exception {
+    final BookingReservationEvent failed = BookingReservationEvent.of(UUID.randomUUID(), "BKPAY001",
+        BookingStatus.PENDING, "khach@example.com", "VN123", "HAN", "SGN", LocalDateTime.of(2026, 12, 1, 6, 15),
+        1_500_000d, List.of("Nguyen An"), null, null);
+    final BookingReservationEvent refunded = BookingReservationEvent.of(UUID.randomUUID(), "BKREF003",
+        BookingStatus.CANCELLED, "khach@example.com", "VN123", "HAN", "SGN", LocalDateTime.of(2026, 12, 1, 6, 15),
+        1_500_000d, List.of("Nguyen An"), 1_200_000d, RefundStatus.SUCCESS);
+
+    this.notificationService.notifyBooking(failed, NotificationType.PAYMENT_FAILED);
+    this.notificationService.notifyBooking(refunded, NotificationType.BOOKING_REFUNDED);
+
+    final ArgumentCaptor<MimeMessage> sent = ArgumentCaptor.forClass(MimeMessage.class);
+    verify(this.mailSender, times(2)).send(sent.capture());
+    assertThat(sent.getAllValues().get(0).getSubject()).isEqualTo("Thanh toán cho đặt chỗ BKPAY001 chưa thành công");
+    assertThat((String) sent.getAllValues().get(0).getContent()).contains("chưa bị trừ tiền").doesNotContain("Đã thanh toán");
+    assertThat(sent.getAllValues().get(1).getSubject()).isEqualTo("Đã hoàn tiền cho đặt chỗ BKREF003");
+    assertThat((String) sent.getAllValues().get(1).getContent()).contains("Đã hoàn 1.200.000");
+  }
+
+  @Test
   void passwordReset_sendsLinkWithToken_andSkipsExpiredLinks() throws Exception {
     final java.time.Instant now = java.time.Instant.now();
     final PasswordResetRequestedEvent live = PasswordResetRequestedEvent.of(now, UUID.randomUUID(), "an@example.com",

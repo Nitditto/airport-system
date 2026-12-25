@@ -1,5 +1,6 @@
 package com.nitditto.service.impl;
 
+import com.nitditto.event.RefundSucceededEvent;
 import com.nitditto.enums.PaymentGateway;
 import com.nitditto.enums.PaymentStatus;
 import com.nitditto.enums.RefundStatus;
@@ -121,6 +122,7 @@ public class RefundServiceImpl implements RefundService {
       final Refund saved = this.refundRepository.saveAndFlush(refund);
       log.info("Refund {} marked succeeded manually for booking {} (provider transaction {})", refundId,
           refund.getBookingId(), providerTransactionNo);
+      this.events.publishEvent(succeeded(refund));
       this.events.publishEvent(AuditEvent.of(this.clock.instant(), actorId, UserRole.ROLE_SYSTEM_ADMIN,
           "REFUND_MARKED_SUCCEEDED", "REFUND", refundId, null, Map.of("bookingId", String.valueOf(refund.getBookingId()),
               "previousStatus", previous.name(), "providerTransactionNo", providerTransactionNo, "reason", reason)));
@@ -303,6 +305,10 @@ public class RefundServiceImpl implements RefundService {
         new RazorpayRefundService.Command(razorpayPaymentId, minor, requestId), null);
   }
 
+  private static RefundSucceededEvent succeeded(final Refund refund) {
+    return new RefundSucceededEvent(refund.getId(), refund.getPaymentId(), refund.getBookingId(), refund.getAmount());
+  }
+
   private RefundResponse record(final UUID refundId, final UUID paymentId, final VNPayRefundService.Result result) {
     final Refund refund = this.refundRepository.findById(refundId).orElseThrow();
     switch (result.outcome()) {
@@ -316,6 +322,7 @@ public class RefundServiceImpl implements RefundService {
         this.paymentRepository.save(payment);
         log.info("Refund {} succeeded for booking {} (provider transaction {})", refundId, refund.getBookingId(),
             result.transactionNo());
+        this.events.publishEvent(succeeded(refund));
       }
       case REJECTED -> {
         refund.setStatus(RefundStatus.FAILED);
