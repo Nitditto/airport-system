@@ -15,6 +15,7 @@ import com.nitditto.exception.BusinessException;
 import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.model.User;
 import com.nitditto.payload.request.CreateUserRequest;
+import com.nitditto.payload.request.UpdateProfileRequest;
 import com.nitditto.payload.response.CreatedUserResponse;
 import com.nitditto.repository.UserRepository;
 import com.nitditto.service.impl.UserServiceImpl;
@@ -63,6 +64,18 @@ class UserServiceImplTest {
     actor.setId(this.actorId);
     lenient().when(this.userRepository.findByRoleAndStatus(UserRole.ROLE_SYSTEM_ADMIN, UserStatus.ACTIVE))
         .thenReturn(List.of(actor));
+  }
+
+  @Test
+  void updateProfile_trimsName_andStoresBlankPhoneAsNull() {
+    when(this.userRepository.findById(this.targetId)).thenReturn(Optional.of(this.target));
+    when(this.userRepository.save(this.target)).thenReturn(this.target);
+
+    this.service.updateProfile(this.targetId, new UpdateProfileRequest("  Nguyễn An ", "  "));
+
+    assertThat(this.target.getFullName()).isEqualTo("Nguyễn An");
+    assertThat(this.target.getPhone()).isNull();
+    assertThat(this.target.getEmail()).isEqualTo("t@x.vn");
   }
 
   @Test
