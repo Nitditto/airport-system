@@ -8,6 +8,7 @@ import com.nitditto.service.AdminFlightInstanceFilter;
 import java.time.Clock;
 import com.nitditto.client.LocationClient;
 import com.nitditto.payload.event.FlightInstanceCancelledEvent;
+import com.nitditto.payload.event.FlightInstanceRescheduledEvent;
 import com.nitditto.payload.event.FlightInstanceCreatedEvent;
 import com.nitditto.enums.FlightStatus;
 import com.nitditto.exception.BusinessException;
@@ -241,8 +242,14 @@ public class FlightInstanceServiceImpl implements FlightInstanceService {
             final FlightInstanceRequest flightInstanceRequest) {
         final FlightInstance existing = this.findOwnedInstance(userId, id);
         checkOwnerStatusChange(existing, flightInstanceRequest);
+        final LocalDateTime previousDeparture = existing.getDepartureDateTime();
         FlightInstanceMapper.updateEntity(flightInstanceRequest, existing);
         final FlightInstance saved = this.flightInstanceRepository.save(existing);
+        if (saved.getStatus() != FlightStatus.CANCELLED && previousDeparture != null
+                && !previousDeparture.equals(saved.getDepartureDateTime())) {
+            this.eventPublisher.publishEvent(FlightInstanceRescheduledEvent.of(saved.getId(), saved.getFlightId(),
+                    previousDeparture, saved.getDepartureDateTime()));
+        }
         // Phát cả khi chuyến đã ở CANCELLED: lưu lại lần nữa là cách chạy lại việc huỷ booking nếu lần trước dở dang.
         // booking-service xử lý idempotent theo từng booking.
         if (flightInstanceRequest.getStatus() == FlightStatus.CANCELLED) {

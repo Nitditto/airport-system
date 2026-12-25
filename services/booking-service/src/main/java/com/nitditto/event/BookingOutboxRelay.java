@@ -62,6 +62,7 @@ public class BookingOutboxRelay {
   private final PaymentClient paymentClient;
   private final KafkaTemplate<String, Object> kafkaTemplate;
   private final Map<BookingStatus, String> topics;
+  private final String rescheduledTopic;
   private final Clock clock;
   private final int batchSize;
   private final Duration retention;
@@ -73,6 +74,7 @@ public class BookingOutboxRelay {
       @Value("${kafka.topics.booking-reservation-confirmed}") final String confirmedTopic,
       @Value("${kafka.topics.booking-reservation-cancelled}") final String cancelledTopic,
       @Value("${kafka.topics.booking-reservation-expired}") final String expiredTopic,
+      @Value("${kafka.topics.booking-reservation-rescheduled}") final String rescheduledTopic,
       @Value("${booking.outbox.batch-size:50}") final int batchSize,
       @Value("${booking.outbox.retention-days:7}") final long retentionDays) {
     this.outboxRepository = outboxRepository;
@@ -84,6 +86,7 @@ public class BookingOutboxRelay {
     this.clock = clock;
     this.topics = Map.of(BookingStatus.CONFIRMED, confirmedTopic, BookingStatus.CANCELLED, cancelledTopic,
         BookingStatus.EXPIRED, expiredTopic);
+    this.rescheduledTopic = rescheduledTopic;
     this.batchSize = batchSize;
     this.retention = Duration.ofDays(retentionDays);
   }
@@ -145,7 +148,8 @@ public class BookingOutboxRelay {
 
   private SendResult send(final BookingOutboxEvent row, final Booking booking, final Enrichment data) {
     row.setAttempts(row.getAttempts() + 1);
-    final String topic = this.topics.get(row.getBookingStatus());
+    final String topic = row.getKind() == BookingOutboxEvent.Kind.FLIGHT_RESCHEDULED ? this.rescheduledTopic
+        : this.topics.get(row.getBookingStatus());
     if (topic == null) {
       return this.permanentFailure(row, "No topic for booking status " + row.getBookingStatus());
     }

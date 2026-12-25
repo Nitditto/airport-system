@@ -12,7 +12,7 @@
 | **Why** | Khách cần biên nhận và thông báo đổi trạng thái mà không phải mở web. Tách thành service riêng để SMTP chậm/lỗi không ảnh hưởng luồng đặt vé. |
 | **Who** | booking-service phát event; notification-service nhận và gửi. Người nhận là `Booking.contactInfo.email`. |
 | **When** | Sau khi trạng thái booking đã **commit**: event ghi vào outbox cùng transaction, relay gửi Kafka trong khoảng 1 giây. |
-| **Where** | Topic `booking.reservation.{confirmed,cancelled,expired}`; lịch sử gửi ở DB `airline_notification`, bảng `notifications`. |
+| **Where** | Topic `booking.reservation.{confirmed,cancelled,expired,rescheduled}` (`rescheduled`: hãng đổi giờ khởi hành, email giờ mới); lịch sử gửi ở DB `airline_notification`, bảng `notifications`. |
 | **How** | Kafka → consumer → ghi bản ghi (chống trùng theo `eventId`) → Thymeleaf → `JavaMailSender` → đánh dấu `SENT`/`FAILED`. |
 
 ## Luồng
@@ -93,7 +93,7 @@ Cùng `bookingId` luôn vào cùng partition nên một event không bị hai co
 
 | Topic | Nhận gì |
 |---|---|
-| `booking.reservation.{confirmed,cancelled,expired}.dlt` | message hết lượt thử lại (SMTP lỗi) và payload không đọc được (không thử lại) |
+| `booking.reservation.{confirmed,cancelled,expired,rescheduled}.dlt` | message hết lượt thử lại (SMTP lỗi) và payload không đọc được (không thử lại) |
 
 - Topic DLT do notification-service tạo lúc khởi động (`KafkaConsumerConfig`, 1 partition), key giữ nguyên `bookingId`.
 - Payload giữ nguyên: event đọc được ghi lại JSON, payload hỏng giữ byte gốc. Header `kafka_dlt-exception-fqcn`,

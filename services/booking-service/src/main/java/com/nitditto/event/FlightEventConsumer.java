@@ -1,7 +1,9 @@
 package com.nitditto.event;
 
 import com.nitditto.payload.event.FlightInstanceCancelledEvent;
+import com.nitditto.payload.event.FlightInstanceRescheduledEvent;
 import com.nitditto.service.FlightCancellationService;
+import com.nitditto.service.FlightRescheduleService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -18,6 +20,7 @@ import org.springframework.stereotype.Component;
 public class FlightEventConsumer {
 
   private final FlightCancellationService flightCancellationService;
+  private final FlightRescheduleService flightRescheduleService;
 
   @KafkaListener(topics = "${kafka.topics.flight-instance-cancelled}", groupId = "${spring.application.name}")
   public void handleFlightCancelled(final FlightInstanceCancelledEvent event) {
@@ -30,5 +33,12 @@ public class FlightEventConsumer {
       log.debug("Flight {} was registered concurrently", event.flightInstanceId());
     }
     this.flightCancellationService.process(event.flightInstanceId());
+  }
+
+  @KafkaListener(topics = "${kafka.topics.flight-instance-rescheduled}", groupId = "${spring.application.name}")
+  public void handleFlightRescheduled(final FlightInstanceRescheduledEvent event) {
+    log.info("Received FlightInstanceRescheduledEvent eventId={} flightInstanceId={}", event.eventId(),
+        event.flightInstanceId());
+    this.flightRescheduleService.notifyConfirmedBookings(event);
   }
 }

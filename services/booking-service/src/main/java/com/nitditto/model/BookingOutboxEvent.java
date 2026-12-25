@@ -39,6 +39,9 @@ public class BookingOutboxEvent extends BaseEntity {
   /** FAILED = lỗi vĩnh viễn khi gửi (không phải Kafka tạm chết): không gửi lại, giữ để tra. */
   public enum Status { PENDING, PUBLISHED, SKIPPED, FAILED }
 
+  /** Dòng không phải đổi trạng thái booking; null = đổi trạng thái (gửi theo {@code bookingStatus}). */
+  public enum Kind { FLIGHT_RESCHEDULED }
+
   @Column(name = "event_id", columnDefinition = "binary(16)", nullable = false, unique = true)
   private UUID eventId;
 
@@ -69,4 +72,8 @@ public class BookingOutboxEvent extends BaseEntity {
 
   @Column(name = "published_at")
   private Instant publishedAt;
+
+  @Enumerated(EnumType.STRING)
+  @Column(name = "kind", columnDefinition = "varchar(30)")
+  private Kind kind;
 }

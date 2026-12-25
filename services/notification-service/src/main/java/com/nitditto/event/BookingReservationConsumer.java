@@ -27,4 +27,9 @@ public class BookingReservationConsumer {
   public void onExpired(final BookingReservationEvent event) {
     this.notificationService.notifyBooking(event, NotificationType.BOOKING_EXPIRED);
   }
+
+  @KafkaListener(topics = "${kafka.topics.booking-reservation-rescheduled}", groupId = "${spring.application.name}")
+  public void onRescheduled(final BookingReservationEvent event) {
+    this.notificationService.notifyBooking(event, NotificationType.BOOKING_RESCHEDULED);
+  }
 }
