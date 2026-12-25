@@ -18,7 +18,7 @@ import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.model.BaggagePolicy;
 import com.nitditto.model.Fare;
 import com.nitditto.model.FareRules;
-import com.nitditto.payload.request.FareCopyRequest;
+import com.nitditto.payload.request.FlightCopyRequest;
 import com.nitditto.payload.response.AircraftResponse;
 import com.nitditto.payload.response.AirlineResponse;
 import com.nitditto.payload.response.ApiResponse;
@@ -112,7 +112,7 @@ class FareCopyServiceImplTest {
     when(this.fareRuleRepository.findByFareIdIn(any())).thenReturn(List.of(rules));
     when(this.baggagePolicyRepository.findByFareIdIn(any())).thenReturn(List.<BaggagePolicy>of());
 
-    final FareCopyResponse response = this.service.copyFares(this.ownerId, new FareCopyRequest(this.sourceId,
+    final FareCopyResponse response = this.service.copyFares(this.ownerId, new FlightCopyRequest(this.sourceId,
         List.of(this.sameAircraftFlight, this.noBusinessFlight, this.sourceId)));
 
     assertThat(response).isEqualTo(new FareCopyResponse(2, 2));
@@ -137,7 +137,7 @@ class FareCopyServiceImplTest {
     when(this.flightClient.getFlightsByIds(List.of(foreign))).thenReturn(
         ApiResponse.success(Map.of(foreign, this.flight(foreign, UUID.randomUUID(), this.aircraftB))));
 
-    assertThatThrownBy(() -> this.service.copyFares(this.ownerId, new FareCopyRequest(this.sourceId, List.of(foreign))))
+    assertThatThrownBy(() -> this.service.copyFares(this.ownerId, new FlightCopyRequest(this.sourceId, List.of(foreign))))
         .isInstanceOf(ResourceNotFoundException.class);
     verify(this.fareRepository, never()).saveAll(any());
   }

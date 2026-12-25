@@ -10,6 +10,8 @@ public interface FlightMealRepository extends JpaRepository<FlightMeal, UUID> {
 
     List<FlightMeal> findByFlightId(UUID flightId);
 
+    List<FlightMeal> findByFlightIdIn(List<UUID> flightIds);
+
     boolean existsByFlightIdAndMealId(UUID flightId, UUID mealId);
 
     boolean existsByFlightIdAndMealIdAndIdNot(UUID flightId, UUID mealId, UUID id);

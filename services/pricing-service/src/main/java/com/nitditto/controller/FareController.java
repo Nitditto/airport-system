@@ -1,6 +1,6 @@
 package com.nitditto.controller;
 
-import com.nitditto.payload.request.FareCopyRequest;
+import com.nitditto.payload.request.FlightCopyRequest;
 import com.nitditto.payload.request.FareRequest;
 import com.nitditto.payload.response.ApiResponse;
 import com.nitditto.payload.response.FareCopyResponse;
@@ -38,7 +38,7 @@ public class FareController {
 
     @PostMapping("/copy")
     public ResponseEntity<ApiResponse<FareCopyResponse>> copyFares(@RequestHeader("X-User-Id") final UUID userId,
-            @RequestBody @Valid final FareCopyRequest request) {
+            @RequestBody @Valid final FlightCopyRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(this.fareCopyService.copyFares(userId, request)));
     }
