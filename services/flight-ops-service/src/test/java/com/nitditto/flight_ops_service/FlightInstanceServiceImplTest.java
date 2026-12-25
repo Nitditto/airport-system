@@ -272,6 +272,8 @@ class FlightInstanceServiceImplTest {
     assertThat(pageable.getValue().getPageSize()).isEqualTo(100);
   }
 
+  private static final LocalDateTime DEPARTURE = LocalDateTime.of(2027, 1, 10, 8, 0);
+
   private FlightInstance instance(final Flight flight, final UUID departureId, final UUID arrivalId) {
     return FlightInstance.builder().flightId(flight.getId()).airlineId(this.airlineId)
         .departureAirportId(departureId).arrivalAirportId(arrivalId).build();
@@ -424,11 +426,48 @@ class FlightInstanceServiceImplTest {
     final UUID ownerId = UUID.randomUUID();
     final FlightInstance existing = this.stubOwnedInstance(ownerId,
         withId(instance(flight(this.airlineId), UUID.randomUUID(), UUID.randomUUID())));
+    existing.setStatus(FlightStatus.SCHEDULED);
+    existing.setDepartureDateTime(DEPARTURE);
     final FlightInstanceRequest request = FlightInstanceRequest.builder().flightId(existing.getFlightId())
-        .status(FlightStatus.DELAYED).build();
+        .status(FlightStatus.DELAYED).departureDateTime(DEPARTURE.plusHours(2)).build();
 
     this.service.updateFlightInstance(ownerId, existing.getId(), request);
 
-    verify(this.eventPublisher, never()).publishEvent(any(Object.class));
+    assertThat(existing.getStatus()).isEqualTo(FlightStatus.DELAYED);
+    verify(this.eventPublisher, never()).publishEvent(any(FlightInstanceCancelledEvent.class));
+  }
+
+  @Test
+  void updateFlightInstance_toDelayed_needsALaterDepartureTime() {
+    final UUID ownerId = UUID.randomUUID();
+    final FlightInstance existing = this.stubOwnedInstance(ownerId,
+        withId(instance(flight(this.airlineId), UUID.randomUUID(), UUID.randomUUID())));
+    existing.setStatus(FlightStatus.SCHEDULED);
+    existing.setDepartureDateTime(DEPARTURE);
+    final FlightInstanceRequest request = FlightInstanceRequest.builder().flightId(existing.getFlightId())
+        .status(FlightStatus.DELAYED).departureDateTime(DEPARTURE).build();
+
+    assertThatThrownBy(() -> this.service.updateFlightInstance(ownerId, existing.getId(), request))
+        .isInstanceOf(BusinessException.class).hasMessageContaining("later than the current one");
+    assertThat(existing.getStatus()).isEqualTo(FlightStatus.SCHEDULED);
+  }
+
+  @Test
+  void updateFlightInstance_followsTheStatusSteps_andRejectsGoingBack() {
+    final UUID ownerId = UUID.randomUUID();
+    final FlightInstance existing = this.stubOwnedInstance(ownerId,
+        withId(instance(flight(this.airlineId), UUID.randomUUID(), UUID.randomUUID())));
+    existing.setStatus(FlightStatus.BOARDING);
+
+    this.service.updateFlightInstance(ownerId, existing.getId(), FlightInstanceRequest.builder()
+        .flightId(existing.getFlightId()).status(FlightStatus.DEPARTED).build());
+    assertThat(existing.getStatus()).isEqualTo(FlightStatus.DEPARTED);
+
+    for (final FlightStatus target : List.of(FlightStatus.SCHEDULED, FlightStatus.BOARDING, FlightStatus.COMPLETED)) {
+      assertThatThrownBy(() -> this.service.updateFlightInstance(ownerId, existing.getId(), FlightInstanceRequest
+          .builder().flightId(existing.getFlightId()).status(target).build()))
+          .isInstanceOf(BusinessException.class);
+    }
+    assertThat(existing.getStatus()).isEqualTo(FlightStatus.DEPARTED);
   }
 }

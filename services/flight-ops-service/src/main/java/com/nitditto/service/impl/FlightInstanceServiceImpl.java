@@ -57,6 +57,15 @@ public class FlightInstanceServiceImpl implements FlightInstanceService {
     private static final Set<FlightStatus> CANCELLABLE = EnumSet.of(FlightStatus.SCHEDULED, FlightStatus.BOARDING,
             FlightStatus.DELAYED, FlightStatus.CANCELLED);
 
+    // Bước owner được chuyển; ở lại trạng thái cũ luôn được phép. IN_AIR/LANDED/DIVERTED/COMPLETED owner không chọn được.
+    private static final Map<FlightStatus, Set<FlightStatus>> OWNER_NEXT_STATUSES = Map.of(
+            FlightStatus.SCHEDULED, EnumSet.of(FlightStatus.BOARDING, FlightStatus.DELAYED, FlightStatus.CANCELLED),
+            FlightStatus.DELAYED, EnumSet.of(FlightStatus.BOARDING, FlightStatus.CANCELLED),
+            FlightStatus.BOARDING, EnumSet.of(FlightStatus.DEPARTED, FlightStatus.DELAYED, FlightStatus.CANCELLED),
+            FlightStatus.DEPARTED, EnumSet.of(FlightStatus.ARRIVED),
+            FlightStatus.IN_AIR, EnumSet.of(FlightStatus.ARRIVED),
+            FlightStatus.LANDED, EnumSet.of(FlightStatus.ARRIVED));
+
     private static final int MAX_PUBLIC_PAGE_SIZE = 100;
     // JPQL `not in` với danh sách rỗng không an toàn giữa các phiên bản Hibernate nên luôn kèm một id không tồn tại.
     private static final UUID NO_AIRLINE = new UUID(0L, 0L);
@@ -231,11 +240,7 @@ public class FlightInstanceServiceImpl implements FlightInstanceService {
     public FlightInstanceResponse updateFlightInstance(final UUID userId, final UUID id,
             final FlightInstanceRequest flightInstanceRequest) {
         final FlightInstance existing = this.findOwnedInstance(userId, id);
-        if (flightInstanceRequest.getStatus() == FlightStatus.CANCELLED && !CANCELLABLE.contains(existing.getStatus())) {
-            // Huỷ chuyến kéo theo huỷ và hoàn 100% mọi booking: không cho áp lên chuyến đã bay/xong (lách chính sách hoàn).
-            throw new BusinessException("A flight instance that is already " + existing.getStatus()
-                    + " can no longer be cancelled");
-        }
+        checkOwnerStatusChange(existing, flightInstanceRequest);
         FlightInstanceMapper.updateEntity(flightInstanceRequest, existing);
         final FlightInstance saved = this.flightInstanceRepository.save(existing);
         // Phát cả khi chuyến đã ở CANCELLED: lưu lại lần nữa là cách chạy lại việc huỷ booking nếu lần trước dở dang.
@@ -279,6 +284,26 @@ public class FlightInstanceServiceImpl implements FlightInstanceService {
     @Transactional
     public void deleteFlightInstance(final UUID userId, final UUID id) {
         this.flightInstanceRepository.delete(this.findOwnedInstance(userId, id));
+    }
+
+    private static void checkOwnerStatusChange(final FlightInstance existing, final FlightInstanceRequest request) {
+        final FlightStatus current = existing.getStatus() == null ? FlightStatus.SCHEDULED : existing.getStatus();
+        final FlightStatus target = request.getStatus();
+        if (target == null || target == current) {
+            return;
+        }
+        if (target == FlightStatus.CANCELLED && !CANCELLABLE.contains(current)) {
+            // Huỷ chuyến kéo theo huỷ và hoàn 100% mọi booking: không cho áp lên chuyến đã bay/xong (lách chính sách hoàn).
+            throw new BusinessException("A flight instance that is already " + current + " can no longer be cancelled");
+        }
+        if (!OWNER_NEXT_STATUSES.getOrDefault(current, Set.of()).contains(target)) {
+            throw new BusinessException("A flight instance cannot move from " + current + " to " + target);
+        }
+        if (target == FlightStatus.DELAYED && (request.getDepartureDateTime() == null
+                || existing.getDepartureDateTime() != null
+                && !request.getDepartureDateTime().isAfter(existing.getDepartureDateTime()))) {
+            throw new BusinessException("A delayed flight instance needs a departure time later than the current one");
+        }
     }
 
     // Chuyến của hãng khác trả 404 như không tồn tại: không để owner dò id của hãng khác.
