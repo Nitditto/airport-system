@@ -11,7 +11,7 @@ Database-per-service: entity chỉ lưu **id tham chiếu** (`UUID`) tới dữ 
 | Kênh | Dùng khi | Ví dụ trong code |
 |---|---|---|
 | **Feign (đồng bộ)** | Request gốc cần kết quả ngay để trả response | booking → seat-service giữ ghế; booking → payment-service `initiate`; flight-ops nạp hãng/máy bay/sân bay cho danh sách chuyến; payment → booking `confirm-payment` |
-| **Kafka (bất đồng bộ)** | Báo sự kiện, nhiều bên nghe, không bắt request gốc chờ | `payment.transaction.succeeded/failed` (payment → booking); `flight.instance.created` (flight-ops → seat); `flight.instance.cancelled` (flight-ops → booking); `booking.reservation.confirmed/cancelled/expired` (booking → notification, qua outbox); `seat.inventory.changed` (seat-service → flight-ops, đồng bộ `availableSeats`) |
+| **Kafka (bất đồng bộ)** | Báo sự kiện, nhiều bên nghe, không bắt request gốc chờ | `payment.transaction.succeeded/failed` (payment → booking); `flight.instance.created` (flight-ops → seat); `flight.instance.cancelled`, `flight.instance.rescheduled` (flight-ops → booking); `booking.reservation.confirmed/cancelled/expired/rescheduled` (booking → notification, qua outbox); `seat.inventory.changed` (seat-service → flight-ops, đồng bộ `availableSeats`) |
 
 Một số luồng dùng **cả hai** có chủ ý: payment-service gửi Kafka rồi mới gọi HTTP `confirm-payment` (đường bền vững + đường nhanh), `confirmPayment` ở booking idempotent nên nhận cả hai là an toàn.
 

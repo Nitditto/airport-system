@@ -53,7 +53,7 @@ class BookingOutboxRelayTest {
   private final BookingOutboxRelay relay = new BookingOutboxRelay(this.outboxRepository, this.bookingRepository,
       this.passengerRepository, this.flightClient, this.paymentClient, this.kafkaTemplate,
       Clock.fixed(NOW, ZoneOffset.UTC), "booking.reservation.confirmed", "booking.reservation.cancelled",
-      "booking.reservation.expired", 50, 7);
+      "booking.reservation.expired", "booking.reservation.rescheduled", 50, 7);
 
   private final UUID bookingId = UUID.randomUUID();
 
@@ -103,6 +103,17 @@ class BookingOutboxRelayTest {
     final BookingReservationEvent event = (BookingReservationEvent) payload.getValue();
     assertThat(event.refundAmount()).isEqualTo(1_200_000d);
     assertThat(event.refundStatus()).isEqualTo(RefundStatus.PENDING);
+  }
+
+  @Test
+  void rescheduledRow_goesToTheRescheduledTopic() {
+    final BookingOutboxEvent row = this.pending(BookingStatus.CONFIRMED);
+    row.setKind(BookingOutboxEvent.Kind.FLIGHT_RESCHEDULED);
+    this.givenPending(row);
+
+    this.relay.publishPending();
+
+    verify(this.kafkaTemplate).send(eq("booking.reservation.rescheduled"), eq(this.bookingId.toString()), any());
   }
 
   @Test

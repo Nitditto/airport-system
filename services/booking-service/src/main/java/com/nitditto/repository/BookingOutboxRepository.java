@@ -2,6 +2,7 @@ package com.nitditto.repository;
 
 import com.nitditto.model.BookingOutboxEvent;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -20,6 +21,9 @@ public interface BookingOutboxRepository extends JpaRepository<BookingOutboxEven
   Page<BookingOutboxEvent> findByStatus(BookingOutboxEvent.Status status, Pageable pageable);
 
   List<BookingOutboxEvent> findByBookingIdOrderByCreatedAtAsc(UUID bookingId);
+
+  @Query("select e.eventId from BookingOutboxEvent e where e.eventId in :eventIds")
+  List<UUID> findEventIdsIn(@Param("eventIds") Collection<UUID> eventIds);
 
   @Transactional
   @Modifying

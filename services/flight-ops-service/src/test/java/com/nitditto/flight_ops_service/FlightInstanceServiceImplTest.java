@@ -17,6 +17,7 @@ import com.nitditto.client.AirlineClient;
 import com.nitditto.enums.AirlineStatus;
 import com.nitditto.enums.FlightStatus;
 import com.nitditto.payload.event.FlightInstanceCancelledEvent;
+import com.nitditto.payload.event.FlightInstanceRescheduledEvent;
 import com.nitditto.client.LocationClient;
 import com.nitditto.exception.BusinessException;
 import com.nitditto.exception.ResourceNotFoundException;
@@ -435,6 +436,11 @@ class FlightInstanceServiceImplTest {
 
     assertThat(existing.getStatus()).isEqualTo(FlightStatus.DELAYED);
     verify(this.eventPublisher, never()).publishEvent(any(FlightInstanceCancelledEvent.class));
+    final ArgumentCaptor<FlightInstanceRescheduledEvent> event =
+        ArgumentCaptor.forClass(FlightInstanceRescheduledEvent.class);
+    verify(this.eventPublisher).publishEvent(event.capture());
+    assertThat(event.getValue().previousDepartureDateTime()).isEqualTo(DEPARTURE);
+    assertThat(event.getValue().departureDateTime()).isEqualTo(DEPARTURE.plusHours(2));
   }
 
   @Test

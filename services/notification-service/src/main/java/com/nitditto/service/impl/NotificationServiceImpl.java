@@ -54,7 +54,11 @@ public class NotificationServiceImpl implements NotificationService {
       NotificationType.BOOKING_EXPIRED, new Copy("Đặt chỗ %s đã hết hạn thanh toán",
           "Đặt chỗ đã hết hạn thanh toán",
           "Chúng tôi chưa nhận được thanh toán trong thời gian giữ chỗ nên ghế đã được trả lại. Bạn chưa bị trừ tiền.",
-          "Tìm chuyến bay khác", "/"));
+          "Tìm chuyến bay khác", "/"),
+      NotificationType.BOOKING_RESCHEDULED, new Copy("Chuyến bay của đặt chỗ %s đổi giờ khởi hành",
+          "Chuyến bay đã đổi giờ khởi hành",
+          "Hãng đã đổi giờ khởi hành, giờ mới ở bên dưới. Vé của bạn vẫn dùng được, hãy có mặt tại sân bay theo giờ mới.",
+          "Xem chi tiết đặt chỗ", "/bookings"));
 
   private final NotificationRecordService recordService;
   private final JavaMailSender mailSender;
