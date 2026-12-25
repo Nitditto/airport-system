@@ -508,6 +508,17 @@ class BookingServiceImplTest {
         .isInstanceOf(com.nitditto.exception.ForbiddenException.class);
   }
 
+  @Test
+  void getFlightManifest_ownerWithoutAirline_isForbidden() {
+    when(this.airlineClient.getAirlineByOwner(this.userId)).thenReturn(ApiResponse.success(null));
+
+    assertThatThrownBy(() -> this.service.getFlightManifest(this.userId, UUID.randomUUID()))
+        .isInstanceOf(com.nitditto.exception.ForbiddenException.class);
+
+    verify(this.bookingRepository, never()).findAll(any(org.springframework.data.jpa.domain.Specification.class),
+        any(org.springframework.data.domain.Sort.class));
+  }
+
   private Booking bookingIn(final BookingStatus status) {
     final Booking booking = new Booking();
     booking.setId(UUID.randomUUID());

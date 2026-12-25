@@ -2,6 +2,7 @@ package com.nitditto.controller;
 
 import lombok.RequiredArgsConstructor;
 
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.data.domain.Page;
@@ -70,6 +71,12 @@ public class BookingController {
       @PageableDefault(sort = "createdAt", direction = Sort.Direction.DESC) final Pageable pageable) {
     return ResponseEntity.ok(ApiResponse.success(
         this.bookingService.getAllBookingsByAirline(userId, search, status, flightInstanceId, pageable)));
+  }
+
+  @GetMapping("/airline/flight-instances/{flightInstanceId}/manifest")
+  public ResponseEntity<ApiResponse<List<BookingResponse>>> getFlightManifest(
+      @PathVariable final UUID flightInstanceId, @RequestHeader("X-User-Id") final UUID userId) {
+    return ResponseEntity.ok(ApiResponse.success(this.bookingService.getFlightManifest(userId, flightInstanceId)));
   }
 
   @GetMapping("/user/history")

@@ -63,6 +63,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -231,6 +232,20 @@ public class BookingServiceImpl implements BookingService {
                 .and(BookingSpecs.flightInstanceId(flightInstanceId))
                 .and(BookingSpecs.search(search));
         return mapPageToResponses(this.bookingRepository.findAll(spec, pageable));
+    }
+
+    // Không phân trang: số booking đã xác nhận của một suất bay bị chặn bởi số ghế của máy bay.
+    @Override
+    public List<BookingResponse> getFlightManifest(final UUID userId, final UUID flightInstanceId) {
+        final UUID airlineId = this.airlineIdOwnedBy(userId);
+        if (airlineId == null) {
+            throw new ForbiddenException("You do not own an airline");
+        }
+        final Specification<Booking> spec = Specification
+                .where(BookingSpecs.airlineId(airlineId))
+                .and(BookingSpecs.status(BookingStatus.CONFIRMED))
+                .and(BookingSpecs.flightInstanceId(flightInstanceId));
+        return convertToBookingResponses(this.bookingRepository.findAll(spec, Sort.by("createdAt")));
     }
 
     @Override
