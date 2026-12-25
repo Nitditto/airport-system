@@ -96,4 +96,22 @@ class FlightLoadFactorServiceImplTest {
         .isInstanceOf(BusinessException.class);
     verify(this.flightInstanceRepository, never()).sumSeatsByAirline(any(), any());
   }
+
+  @Test
+  void forOwner_sumsOnlyTheOwnersAirline_andReturnsZerosWithoutFlights() {
+    final UUID owner = UUID.randomUUID();
+    final AirlineResponse vn = new AirlineResponse();
+    vn.setId(VN);
+    vn.setIataCode("VN");
+    vn.setName("Vietnam Airlines");
+    when(this.airlineClient.getAirlineByOwner(owner)).thenReturn(ApiResponse.success(vn));
+    final LocalDateTime from = LocalDateTime.of(2026, 12, 1, 0, 0);
+    final LocalDateTime to = LocalDateTime.of(2026, 12, 8, 0, 0);
+    when(this.flightInstanceRepository.sumSeatsOfAirline(VN, from, to)).thenReturn(sum(VN, 4, 720, 600), (FlightInstanceRepository.AirlineSeats) null);
+
+    assertThat(this.service.forOwner(owner, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 7)))
+        .isEqualTo(new AirlineLoadFactorRow(VN, "VN", "Vietnam Airlines", 4, 720, 600));
+    assertThat(this.service.forOwner(owner, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 7)))
+        .isEqualTo(new AirlineLoadFactorRow(VN, "VN", "Vietnam Airlines", 0, 0, 0));
+  }
 }

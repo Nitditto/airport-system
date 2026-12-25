@@ -108,4 +108,11 @@ public interface FlightInstanceRepository extends JpaRepository<FlightInstance, 
       + "WHERE f.departureDateTime >= :from AND f.departureDateTime < :to "
       + "AND f.status <> com.nitditto.enums.FlightStatus.CANCELLED AND f.totalSeats > 0 GROUP BY f.airlineId")
   List<AirlineSeats> sumSeatsByAirline(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+  @Query("SELECT f.airlineId AS airlineId, COUNT(f) AS flights, SUM(f.totalSeats) AS seats, "
+      + "SUM(f.totalSeats - f.availableSeats) AS sold FROM FlightInstance f WHERE f.airlineId = :airlineId "
+      + "AND f.departureDateTime >= :from AND f.departureDateTime < :to "
+      + "AND f.status <> com.nitditto.enums.FlightStatus.CANCELLED AND f.totalSeats > 0 GROUP BY f.airlineId")
+  AirlineSeats sumSeatsOfAirline(@Param("airlineId") UUID airlineId, @Param("from") LocalDateTime from,
+      @Param("to") LocalDateTime to);
 }

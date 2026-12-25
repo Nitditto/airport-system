@@ -5,6 +5,8 @@ import com.nitditto.client.PaymentClient;
 import com.nitditto.enums.BookingStatus;
 import com.nitditto.enums.PaymentStatus;
 import com.nitditto.exception.BusinessException;
+import com.nitditto.exception.ForbiddenException;
+import feign.FeignException;
 import com.nitditto.payload.dto.PaymentDTO;
 import com.nitditto.payload.response.AirlineReportRow;
 import com.nitditto.payload.response.AirlineResponse;
@@ -51,17 +53,48 @@ public class BookingReportServiceImpl implements BookingReportService {
 
   @Override
   public List<AirlineReportRow> byAirline(final LocalDate from, final LocalDate to) {
+    checkRange(from, to);
+    // shortcut: tải một dòng (id, hãng, trạng thái) cho mỗi booking trong khoảng rồi gom ở Java, tiền lấy từ
+    // payment-service theo lô 200; chuyển sang bảng tổng hợp khi mỗi khoảng báo cáo lên hàng trăm nghìn booking.
+    return this.build(this.bookingRepository.findByCreatedAtGreaterThanEqualAndCreatedAtLessThan(
+        from.atStartOfDay(this.zone).toInstant(), to.plusDays(1).atStartOfDay(this.zone).toInstant()));
+  }
+
+  @Override
+  public AirlineReportRow forOwner(final UUID ownerId, final LocalDate from, final LocalDate to) {
+    checkRange(from, to);
+    final AirlineResponse airline = this.ownedAirline(ownerId);
+    final List<AirlineReportRow> report = this.build(this.bookingRepository
+        .findByAirlineIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(airline.getId(),
+            from.atStartOfDay(this.zone).toInstant(), to.plusDays(1).atStartOfDay(this.zone).toInstant()));
+    return report.isEmpty()
+        ? new AirlineReportRow(airline.getId(), airline.getIataCode(), airline.getName(), 0, 0, 0, 0, 0, 0d)
+        : report.get(0);
+  }
+
+  // Owner chưa có hãng (airline-core 404 hoặc data null) -> 403, như danh sách booking của hãng.
+  private AirlineResponse ownedAirline(final UUID ownerId) {
+    try {
+      final AirlineResponse airline = this.airlineClient.getAirlineByOwner(ownerId).getData();
+      if (airline != null) {
+        return airline;
+      }
+    } catch (final FeignException.NotFound ex) {
+      // rơi xuống 403 bên dưới
+    }
+    throw new ForbiddenException("You do not own an airline");
+  }
+
+  private static void checkRange(final LocalDate from, final LocalDate to) {
     if (from == null || to == null || to.isBefore(from)) {
       throw new BusinessException("from and to are required and to must not be before from");
     }
     if (ChronoUnit.DAYS.between(from, to) + 1 > MAX_DAYS) {
       throw new BusinessException("The report covers at most " + MAX_DAYS + " days");
     }
-    // shortcut: tải một dòng (id, hãng, trạng thái) cho mỗi booking trong khoảng rồi gom ở Java, tiền lấy từ
-    // payment-service theo lô 200; chuyển sang bảng tổng hợp khi mỗi khoảng báo cáo lên hàng trăm nghìn booking.
-    final List<BookingRepository.AirlineStatus> rows = this.bookingRepository
-        .findByCreatedAtGreaterThanEqualAndCreatedAtLessThan(from.atStartOfDay(this.zone).toInstant(),
-            to.plusDays(1).atStartOfDay(this.zone).toInstant());
+  }
+
+  private List<AirlineReportRow> build(final List<BookingRepository.AirlineStatus> rows) {
     final Map<UUID, Map<BookingStatus, Long>> counts = new HashMap<>();
     final Map<UUID, UUID> airlineOfPaidBooking = new HashMap<>();
     for (final BookingRepository.AirlineStatus row : rows) {
