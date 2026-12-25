@@ -432,6 +432,8 @@ class RefundServiceE2ETest {
     assertThat(event.actorId()).isEqualTo(ACTOR);
     assertThat(event.detail()).containsEntry("previousStatus", "FAILED").containsEntry("providerTransactionNo", "VNP777")
         .containsEntry("reason", "Refunded in portal");
+    assertThat(this.applicationEvents.stream(com.nitditto.event.RefundSucceededEvent.class))
+        .singleElement().satisfies(e -> assertThat(e.bookingId()).isEqualTo(payment.getBookingId()));
 
     // Đã đánh dấu: retry chỉ trả kết quả, không gọi cổng lần nữa.
     assertThat(this.refundService.retry(failed.getRefundId(), true, ACTOR).getStatus()).isEqualTo(RefundStatus.SUCCESS);

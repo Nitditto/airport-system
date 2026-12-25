@@ -40,9 +40,14 @@ public class BookingTimelineServiceImpl implements BookingTimelineService {
 
     boolean confirmed = false;
     for (final BookingOutboxEvent row : this.outboxRepository.findByBookingIdOrderByCreatedAtAsc(bookingId)) {
-      if (row.getKind() == BookingOutboxEvent.Kind.FLIGHT_RESCHEDULED) {
-        entries.add(new BookingTimelineEntry(row.getCreatedAt(), Type.FLIGHT_RESCHEDULED, null, null, row.getStatus(),
-            row.getPublishedAt()));
+      if (row.getKind() != null) {
+        final Type kindType = switch (row.getKind()) {
+          case FLIGHT_RESCHEDULED -> Type.FLIGHT_RESCHEDULED;
+          case PAYMENT_FAILED -> Type.PAYMENT_FAILED;
+          case REFUND_SUCCEEDED -> Type.REFUNDED;
+        };
+        entries.add(new BookingTimelineEntry(row.getCreatedAt(), kindType, row.getRefundAmount(),
+            row.getRefundStatus(), row.getStatus(), row.getPublishedAt()));
         continue;
       }
       final Type type = switch (row.getBookingStatus()) {

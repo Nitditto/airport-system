@@ -3,4 +3,5 @@ kafka:
   topics:
     payment-transaction-succeeded: payment.transaction.succeeded
     payment-transaction-failed: payment.transaction.failed
+    payment-refund-succeeded: payment.refund.succeeded
     audit-event-recorded: audit.event.recorded

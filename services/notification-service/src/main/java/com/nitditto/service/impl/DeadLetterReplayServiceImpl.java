@@ -59,14 +59,16 @@ public class DeadLetterReplayServiceImpl implements DeadLetterReplayService {
       @Value("${kafka.topics.booking-reservation-confirmed}") final String confirmed,
       @Value("${kafka.topics.booking-reservation-cancelled}") final String cancelled,
       @Value("${kafka.topics.booking-reservation-expired}") final String expired,
-      @Value("${kafka.topics.booking-reservation-rescheduled}") final String rescheduled) {
+      @Value("${kafka.topics.booking-reservation-rescheduled}") final String rescheduled,
+      @Value("${kafka.topics.booking-reservation-payment-failed}") final String paymentFailed,
+      @Value("${kafka.topics.booking-reservation-refunded}") final String refunded) {
     this.deadLetterTemplate = deadLetterTemplate;
     this.eventPublisher = eventPublisher;
     this.clock = clock;
     this.bootstrapServers = bootstrapServers;
     this.suffix = suffix;
     this.groupId = applicationName + "-dlt-replay";
-    this.topics = List.of(confirmed, cancelled, expired, rescheduled);
+    this.topics = List.of(confirmed, cancelled, expired, rescheduled, paymentFailed, refunded);
   }
 
   @Override

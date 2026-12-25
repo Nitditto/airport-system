@@ -61,14 +61,15 @@ public class DeadLetterReplayServiceImpl implements DeadLetterReplayService {
       @Value("${kafka.topics.payment-transaction-succeeded}") final String paymentSucceeded,
       @Value("${kafka.topics.payment-transaction-failed}") final String paymentFailed,
       @Value("${kafka.topics.flight-instance-cancelled}") final String flightCancelled,
-      @Value("${kafka.topics.flight-instance-rescheduled}") final String flightRescheduled) {
+      @Value("${kafka.topics.flight-instance-rescheduled}") final String flightRescheduled,
+      @Value("${kafka.topics.payment-refund-succeeded}") final String refundSucceeded) {
     this.deadLetterTemplate = new KafkaTemplate<>(deadLetterProducerFactory);
     this.eventPublisher = eventPublisher;
     this.clock = clock;
     this.bootstrapServers = bootstrapServers;
     this.suffix = suffix;
     this.groupId = applicationName + "-dlt-replay";
-    this.topics = List.of(paymentSucceeded, paymentFailed, flightCancelled, flightRescheduled);
+    this.topics = List.of(paymentSucceeded, paymentFailed, flightCancelled, flightRescheduled, refundSucceeded);
   }
 
   @Override

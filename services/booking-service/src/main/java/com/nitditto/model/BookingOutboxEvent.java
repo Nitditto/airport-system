@@ -40,7 +40,7 @@ public class BookingOutboxEvent extends BaseEntity {
   public enum Status { PENDING, PUBLISHED, SKIPPED, FAILED }
 
   /** Dòng không phải đổi trạng thái booking; null = đổi trạng thái (gửi theo {@code bookingStatus}). */
-  public enum Kind { FLIGHT_RESCHEDULED }
+  public enum Kind { FLIGHT_RESCHEDULED, PAYMENT_FAILED, REFUND_SUCCEEDED }
 
   @Column(name = "event_id", columnDefinition = "binary(16)", nullable = false, unique = true)
   private UUID eventId;

@@ -70,11 +70,12 @@ POST /api/bookings  (Idempotency-Key: cùng key + cùng body → trả lại k�
 
 | Hướng | Topic | Ghi chú |
 |---|---|---|
-| Consume | `payment.transaction.succeeded` / `.failed` | Từ payment-service |
+| Consume | `payment.transaction.succeeded` / `.failed` | Từ payment-service; `.failed` khi booking còn PENDING thì `PaymentNoticeService` ghi dòng outbox `kind = PAYMENT_FAILED` |
+| Consume | `payment.refund.succeeded` | Từ payment-service khi refund thành SUCCESS (cổng hoặc admin đánh dấu tay): booking đã huỷ mà email huỷ chưa báo "đã hoàn" thì ghi dòng outbox `kind = REFUND_SUCCEEDED` |
 | Consume | `flight.instance.cancelled` | Từ flight-ops-service |
 | Consume | `flight.instance.rescheduled` | Từ flight-ops-service khi owner đổi giờ khởi hành: `FlightRescheduleService` ghi một dòng outbox `kind = FLIGHT_RESCHEDULED` cho mỗi booking CONFIRMED (id dòng cố định theo event + booking nên event gửi lại không xếp email lần hai) |
 | Publish | `audit.event.recorded` | Thao tác của admin (`AuditEventProducer`, sau commit); user-service lưu vào nhật ký |
-| Publish | `booking.reservation.confirmed` / `.cancelled` / `.expired` / `.rescheduled` | Qua **outbox**: `BookingOutboxWriter` ghi cùng transaction đổi trạng thái, `BookingOutboxRelay` (1s, lô 50, giữ 7 ngày) gửi Kafka; notification-service gửi email |
+| Publish | `booking.reservation.confirmed` / `.cancelled` / `.expired` / `.rescheduled` / `.payment-failed` / `.refunded` | Qua **outbox**: `BookingOutboxWriter` ghi cùng transaction đổi trạng thái, `BookingOutboxRelay` (1s, lô 50, giữ 7 ngày) gửi Kafka; notification-service gửi email |
 
 Lỗi tạm thời của consumer: thử lại 3 lần cách nhau 2s; hết lượt, lỗi nghiệp vụ (`BusinessException` / `ResourceNotFoundException`, không retry) hoặc payload không đọc được thì message sang **dead letter topic** `<topic gốc>.dlt` (`kafka.dead-letter-suffix`, mặc định `.dlt`, 1 partition) kèm header lý do lỗi, thay vì bị bỏ (`KafkaConsumerConfig`). Admin gửi lại qua `GET /api/admin/bookings/dlt` (số message chờ) và `POST /api/admin/bookings/dlt/{topic}/replay?max=100` (tối đa 500), cùng cơ chế với notification-service (`notification-service.md`). Consumer khử trùng theo `eventId` nên replay hai lần không xử lý hai lần.
 
