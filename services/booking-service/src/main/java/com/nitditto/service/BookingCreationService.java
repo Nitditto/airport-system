@@ -2,6 +2,7 @@ package com.nitditto.service;
 
 import com.nitditto.model.Booking;
 import com.nitditto.payload.request.BookingRequest;
+import com.nitditto.service.integration.BookingTargetResolver.BookingTarget;
 import java.util.List;
 import java.util.UUID;
 
@@ -13,7 +14,7 @@ import java.util.UUID;
 public interface BookingCreationService {
 
   /** Tạo booking PENDING kèm hành khách và vé trong một transaction; trả về booking đã commit. */
-  Booking createPending(BookingRequest request, UUID userId, UUID airlineId, List<UUID> seatInstanceIds);
+  Booking createPending(BookingRequest request, UUID userId, BookingTarget target, List<UUID> seatInstanceIds);
 
   /**
    * Huỷ booking PENDING vừa tạo khi không khởi tạo được thanh toán (người dùng chưa nhận được link thanh toán

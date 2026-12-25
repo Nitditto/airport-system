@@ -91,4 +91,11 @@ public class Booking extends BaseEntity {
 
     @Embedded
     private ContactInfo contactInfo;
+
+    // Luật hoàn chốt lúc đặt: owner sửa/xoá fare sau đó không đổi quyền hoàn của khách. null = booking cũ, đọc luật hiện tại.
+    private Boolean fareRefundable;
+
+    private Double fareCancellationFee;
+
+    private Integer fareRefundDeadlineDays;
 }

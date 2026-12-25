@@ -160,6 +160,11 @@ public class BookingRefundServiceImpl implements BookingRefundService {
 
   /** Fare không có rules (404 từ pricing-service) = không hoàn; lỗi khác nổi lên (không đoán chính sách khi chưa biết). */
   private FareRulesResponse fareRulesOf(final Booking booking) {
+    if (booking.getFareRefundable() != null) {
+      return FareRulesResponse.builder().isRefundable(booking.getFareRefundable())
+          .cancellationFee(booking.getFareCancellationFee())
+          .refundDeadlineDays(booking.getFareRefundDeadlineDays()).build();
+    }
     if (booking.getFareId() == null) {
       return null;
     }

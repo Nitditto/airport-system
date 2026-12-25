@@ -31,6 +31,7 @@ Cùng các thông số frontend đang hiển thị cho khách (`isRefundable`, `
 | Không có hạn (`null`/`0`) | Hoàn đến lúc khởi hành |
 | Còn lại | Hoàn `đã thanh toán − cancellationFee`, làm tròn số nguyên; phí ≥ số đã trả thì không hoàn |
 
+- Ba thông số trên được **chốt vào booking lúc đặt** (`fareRefundable`, `fareCancellationFee`, `fareRefundDeadlineDays`): owner sửa hay xoá fare sau đó không đổi quyền hoàn của khách đã đặt. Booking tạo trước khi có các cột này (`fareRefundable` = null) vẫn đọc FareRules hiện tại từ pricing-service. Migration `022-booking-refund-rules-snapshot.sql`.
 - `cancellationFee` được hiểu là **số tiền cố định** cùng đơn vị với fare (không phải %), `null` = 0.
 - Giờ bay tính theo **múi giờ sân bay đi** (mặc định `Asia/Ho_Chi_Minh` nếu thiếu).
 - Booking chưa thanh toán (`PENDING`) khi huỷ: không có gì để hoàn, chỉ nhả ghế.

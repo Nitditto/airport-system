@@ -128,7 +128,7 @@ public class BookingServiceImpl implements BookingService {
         this.seatReservationService.hold(userId, seatInstanceIds, target);
         final Booking booking;
         try {
-            booking = this.bookingCreationService.createPending(request, userId, target.airlineId(), seatInstanceIds);
+            booking = this.bookingCreationService.createPending(request, userId, target, seatInstanceIds);
         } catch (final RuntimeException ex) {
             this.seatReservationService.releaseQuietly(userId, seatInstanceIds);
             throw ex;
