@@ -28,6 +28,7 @@ Qua gateway (`/api/bookings`, mọi endpoint cần đăng nhập, quyền role �
 | `GET /api/bookings/{id}` | Chủ booking, chủ hãng của chuyến, hoặc `SYSTEM_ADMIN` (chỉ đọc, `BookingReadAccess`) |
 | `GET /api/bookings/user/history` | Lịch sử của người gọi, phân trang |
 | `GET /api/bookings/airline` | Booking của hãng người gọi (owner); lọc `search`, `status`, `flightInstanceId`, phân trang |
+| `GET /api/bookings/airline/flight-instances/{id}/manifest` | Danh sách hành khách của một suất bay thuộc hãng người gọi: mọi booking CONFIRMED (không phân trang, kèm hành khách, ghế, vé, suất ăn, dịch vụ) |
 | `PATCH /api/bookings/{id}/cancel` | Chỉ chủ booking; hoàn tiền theo `RefundPolicy` (xem `refund.md`) |
 | `GET /api/admin/bookings` | Chỉ admin; lọc `search`, `userId`, `airlineId`, `flightInstanceId`, `status`, `from`/`to`, phân trang |
 | `GET /api/admin/bookings/stats?days=30` | Chỉ admin; `byStatus` (mọi booking theo trạng thái) và `daily` (booking tạo mỗi ngày theo giờ `admin.stats.zone`, mặc định Asia/Ho_Chi_Minh), `days` 1 đến 90 |

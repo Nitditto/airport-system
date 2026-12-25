@@ -10,6 +10,7 @@ import com.nitditto.payload.response.PaymentInitiateResponse;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
+import java.util.List;
 import java.util.UUID;
 
 public interface BookingService {
@@ -24,6 +25,8 @@ public interface BookingService {
 
     /** Xác nhận booking sau khi thanh toán thành công (payment-service gọi); idempotent, tự kiểm tra lại thanh toán. */
     BookingResponse confirmPayment(UUID id);
+
+    List<BookingResponse> getFlightManifest(UUID userId, UUID flightInstanceId);
 
     Page<BookingResponse> getAllBookingsByAirline(UUID userId, String search, BookingStatus status,
             UUID flightInstanceId, Pageable pageable);

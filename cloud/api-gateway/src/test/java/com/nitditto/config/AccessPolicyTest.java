@@ -94,6 +94,7 @@ class AccessPolicyTest {
       "POST,   /api/cities/batch-by-ids,                     ADMIN",
       "POST,   /api/unknown/batch-by-ids,                    DENY",
       "POST,   /api/bookings,                                AUTHENTICATED",
+      "GET,    /api/bookings/airline/flight-instances/" + ID + "/manifest, AUTHENTICATED",
       "GET,    /api/users/profile,                           AUTHENTICATED",
       // dữ liệu của hãng
       "GET,    /api/flights/" + ID + ",                      AUTHENTICATED",
