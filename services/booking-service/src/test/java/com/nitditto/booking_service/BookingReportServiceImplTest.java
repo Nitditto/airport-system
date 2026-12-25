@@ -133,4 +133,29 @@ class BookingReportServiceImplTest {
     verify(this.bookingRepository, never()).findByCreatedAtGreaterThanEqualAndCreatedAtLessThan(
         any(), any());
   }
+
+  @Test
+  void forOwner_readsOnlyTheOwnersAirline_andReturnsZerosWhenEmpty() {
+    final UUID owner = UUID.randomUUID();
+    final AirlineResponse vn = new AirlineResponse();
+    vn.setId(VN);
+    vn.setIataCode("VN");
+    vn.setName("Vietnam Airlines");
+    when(this.airlineClient.getAirlineByOwner(owner)).thenReturn(ApiResponse.success(vn));
+    final LocalDate day = LocalDate.of(2026, 12, 1);
+    when(this.bookingRepository.findByAirlineIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(VN,
+        Instant.parse("2026-11-30T17:00:00Z"), Instant.parse("2026-12-01T17:00:00Z"))).thenReturn(List.of());
+
+    assertThat(this.service.forOwner(owner, day, day))
+        .isEqualTo(new AirlineReportRow(VN, "VN", "Vietnam Airlines", 0, 0, 0, 0, 0, 0));
+  }
+
+  @Test
+  void forOwner_withoutAirline_isForbidden() {
+    final UUID owner = UUID.randomUUID();
+    when(this.airlineClient.getAirlineByOwner(owner)).thenReturn(ApiResponse.success(null));
+
+    assertThatThrownBy(() -> this.service.forOwner(owner, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 1)))
+        .isInstanceOf(com.nitditto.exception.ForbiddenException.class);
+  }
 }

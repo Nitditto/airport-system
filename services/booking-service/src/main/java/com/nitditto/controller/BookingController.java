@@ -2,12 +2,14 @@ package com.nitditto.controller;
 
 import lombok.RequiredArgsConstructor;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -24,10 +26,12 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.nitditto.enums.BookingStatus;
 import com.nitditto.payload.request.BookingRequest;
+import com.nitditto.payload.response.AirlineReportRow;
 import com.nitditto.payload.response.ApiResponse;
 import com.nitditto.payload.response.BookingResponse;
 import com.nitditto.payload.response.PaymentInitiateResponse;
 import com.nitditto.service.BookingReadAccess;
+import com.nitditto.service.BookingReportService;
 import com.nitditto.service.BookingService;
 import com.nitditto.service.IdempotencyService;
 
@@ -40,6 +44,7 @@ public class BookingController {
 
   private final BookingService bookingService;
   private final IdempotencyService idempotencyService;
+  private final BookingReportService bookingReportService;
 
   @PostMapping
   public ResponseEntity<ApiResponse<PaymentInitiateResponse>> createBooking(
@@ -71,6 +76,14 @@ public class BookingController {
       @PageableDefault(sort = "createdAt", direction = Sort.Direction.DESC) final Pageable pageable) {
     return ResponseEntity.ok(ApiResponse.success(
         this.bookingService.getAllBookingsByAirline(userId, search, status, flightInstanceId, pageable)));
+  }
+
+  @GetMapping("/airline/report")
+  public ResponseEntity<ApiResponse<AirlineReportRow>> getAirlineReport(
+      @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) final LocalDate from,
+      @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) final LocalDate to,
+      @RequestHeader("X-User-Id") final UUID userId) {
+    return ResponseEntity.ok(ApiResponse.success(this.bookingReportService.forOwner(userId, from, to)));
   }
 
   @GetMapping("/airline/flight-instances/{flightInstanceId}/manifest")

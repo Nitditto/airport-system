@@ -1,9 +1,11 @@
 package com.nitditto.controller;
 
 import com.nitditto.payload.request.FlightInstanceRequest;
+import com.nitditto.payload.response.AirlineLoadFactorRow;
 import com.nitditto.payload.response.ApiResponse;
 import com.nitditto.payload.response.FlightInstanceResponse;
 import com.nitditto.service.FlightInstanceService;
+import com.nitditto.service.FlightLoadFactorService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
@@ -14,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -34,6 +37,16 @@ public class FlightInstanceController {
 
 
   private final FlightInstanceService flightInstanceService;
+  private final FlightLoadFactorService flightLoadFactorService;
+
+  // Khai báo trước /{id} để "load-factor" không bị coi là id.
+  @GetMapping("/load-factor")
+  public ResponseEntity<ApiResponse<AirlineLoadFactorRow>> getOwnLoadFactor(
+      @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) final LocalDate from,
+      @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) final LocalDate to,
+      @RequestHeader("X-User-Id") final UUID userId) {
+    return ResponseEntity.ok(ApiResponse.success(this.flightLoadFactorService.forOwner(userId, from, to)));
+  }
 
   @PostMapping
   public ResponseEntity<ApiResponse<FlightInstanceResponse>> createFlightInstance(
