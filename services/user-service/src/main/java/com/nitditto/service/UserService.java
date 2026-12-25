@@ -4,6 +4,7 @@ import com.nitditto.enums.UserRole;
 import com.nitditto.enums.UserStatus;
 import com.nitditto.payload.dto.UserDTO;
 import com.nitditto.payload.request.CreateUserRequest;
+import com.nitditto.payload.request.UpdateProfileRequest;
 import com.nitditto.payload.response.CreatedUserResponse;
 import java.util.List;
 import java.util.Map;
@@ -36,4 +37,7 @@ public interface UserService {
 
   /** Khoá/mở khoá tài khoản (ADMIN). Khoá tăng tokenVersion; admin không tự khoá chính mình. */
   UserDTO updateUserStatus(UUID actorId, UUID targetId, UserStatus status);
+
+  /** Chính chủ sửa tên và số điện thoại; SĐT rỗng được lưu là null. */
+  UserDTO updateProfile(UUID userId, UpdateProfileRequest request);
 }

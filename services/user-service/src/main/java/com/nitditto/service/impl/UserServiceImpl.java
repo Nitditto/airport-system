@@ -9,6 +9,7 @@ import com.nitditto.model.User;
 import com.nitditto.payload.dto.UserDTO;
 import com.nitditto.payload.event.AuditEvent;
 import com.nitditto.payload.request.CreateUserRequest;
+import com.nitditto.payload.request.UpdateProfileRequest;
 import com.nitditto.payload.response.CreatedUserResponse;
 import com.nitditto.repository.UserRepository;
 import com.nitditto.repository.spec.UserSpecs;
@@ -115,6 +116,17 @@ public class UserServiceImpl implements UserService {
       this.audit(actorId, status == UserStatus.LOCKED ? "USER_LOCKED" : "USER_UNLOCKED", targetId, Map.of());
       log.info("User status changed: userId={} status={} actorId={}", targetId, status, actorId);
     }
+    return UserMapper.toDTO(this.userRepository.save(user));
+  }
+
+  @Override
+  @Transactional
+  public UserDTO updateProfile(final UUID userId, final UpdateProfileRequest request) {
+    final User user = this.userRepository.findById(userId)
+        .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
+    user.setFullName(request.getFullName().trim());
+    user.setPhone(request.getPhone() == null || request.getPhone().isBlank() ? null : request.getPhone().trim());
+    log.info("User profile updated: userId={}", userId);
     return UserMapper.toDTO(this.userRepository.save(user));
   }
 

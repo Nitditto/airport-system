@@ -5,6 +5,7 @@ import com.nitditto.enums.UserStatus;
 import com.nitditto.payload.dto.UserDTO;
 import com.nitditto.payload.request.ChangePasswordRequest;
 import com.nitditto.payload.request.CreateUserRequest;
+import com.nitditto.payload.request.UpdateProfileRequest;
 import com.nitditto.payload.response.AuthResponse;
 import com.nitditto.payload.response.CreatedUserResponse;
 import com.nitditto.payload.request.UserRoleRequest;
@@ -29,6 +30,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -85,6 +87,12 @@ public class UserController {
       @RequestHeader("X-User-Id") final UUID actorId) {
     return ResponseEntity.ok().cacheControl(CacheControl.noStore())
         .body(ApiResponse.success(this.userService.resetPassword(actorId, id)));
+  }
+
+  @PutMapping("/me")
+  public ResponseEntity<ApiResponse<UserDTO>> updateProfile(@RequestHeader("X-User-Id") final UUID userId,
+      @RequestBody @Valid final UpdateProfileRequest request) {
+    return ResponseEntity.ok(ApiResponse.success(this.userService.updateProfile(userId, request)));
   }
 
   @PostMapping("/me/password")
