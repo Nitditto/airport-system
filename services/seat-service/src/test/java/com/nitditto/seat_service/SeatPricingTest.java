@@ -138,7 +138,8 @@ class SeatPricingTest {
     when(this.seatInstanceRepository.updateSurchargeOfAvailable(any(), eq(150_000.0))).thenReturn(40);
     when(this.seatInstanceRepository.updateSurchargeOfAvailable(any(), eq(50_000.0))).thenReturn(20);
     final SeatMapServiceImpl service = new SeatMapServiceImpl(this.seatMapRepository, this.cabinClassRepository,
-        this.seatRepository, this.seatService, this.guard, this.seatInstanceRepository, DEFAULTS);
+        this.seatRepository, this.seatService, this.guard, this.seatInstanceRepository, DEFAULTS,
+        java.time.Clock.systemUTC());
 
     final int updated = service.applyPricingToAvailableInstances(this.ownerId, map.getId());
 
@@ -158,7 +159,8 @@ class SeatPricingTest {
         AirlineResponse.builder().id(this.airlineId).status(AirlineStatus.ACTIVE).build()));
     when(this.seatMapRepository.findById(foreign.getId())).thenReturn(Optional.of(foreign));
     final SeatMapServiceImpl service = new SeatMapServiceImpl(this.seatMapRepository, this.cabinClassRepository,
-        this.seatRepository, this.seatService, this.guard, this.seatInstanceRepository, DEFAULTS);
+        this.seatRepository, this.seatService, this.guard, this.seatInstanceRepository, DEFAULTS,
+        java.time.Clock.systemUTC());
 
     org.assertj.core.api.Assertions.assertThatThrownBy(
         () -> service.applyPricingToAvailableInstances(this.ownerId, foreign.getId()))

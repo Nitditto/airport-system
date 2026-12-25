@@ -2,6 +2,7 @@ package com.nitditto.service.impl;
 
 import com.nitditto.client.AirlineClient;
 import com.nitditto.enums.AirlineStatus;
+import com.nitditto.exception.BusinessException;
 import com.nitditto.model.Flight;
 import com.nitditto.model.FlightSchedule;
 import com.nitditto.payload.response.AirlineResponse;
@@ -110,6 +111,10 @@ public class FlightScheduleRenewalServiceImpl implements FlightScheduleRenewalSe
   private int renewOne(final FlightSchedule schedule, final Flight flight, final int budget) {
     try {
       return this.generationService.generateAhead(schedule, flight, budget).generated();
+    } catch (final BusinessException ex) {
+      // Máy bay đang bảo dưỡng: bỏ qua đêm nay, máy bay hoạt động lại thì lần chạy sau sinh bù.
+      log.warn("Skipped flight schedule renewal scheduleId={}: {}", schedule.getId(), ex.getMessage());
+      return 0;
     } catch (final RuntimeException ex) {
       // Lịch lỗi (vd. máy bay không còn) sẽ được thử lại ở lần chạy sau; không chặn các lịch khác.
       log.error("Could not renew flight schedule scheduleId={}: {}", schedule.getId(), ex.getMessage(), ex);

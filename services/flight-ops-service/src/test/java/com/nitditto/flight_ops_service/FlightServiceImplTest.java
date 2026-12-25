@@ -144,6 +144,23 @@ class FlightServiceImplTest {
   }
 
   @Test
+  void updateFlight_toAircraftInMaintenance_isRejected() {
+    final Flight own = this.flight();
+    final UUID maintenanceId = UUID.randomUUID();
+    when(this.airlineClient.getAirlineByOwner(this.ownerId)).thenReturn(
+        ApiResponse.success(AirlineResponse.builder().id(this.airlineId).status(AirlineStatus.ACTIVE).build()));
+    when(this.flightRepository.findByAirlineIdAndId(this.airlineId, own.getId())).thenReturn(Optional.of(own));
+    when(this.airlineClient.getAircraftById(maintenanceId)).thenReturn(ApiResponse.success(AircraftResponse.builder()
+        .id(maintenanceId).airlineId(this.airlineId).status(com.nitditto.enums.AircraftStatus.MAINTENANCE).build()));
+    final FlightRequest request = new FlightRequest();
+    request.setAircraftId(maintenanceId);
+
+    assertThatThrownBy(() -> this.service.updateFlight(this.ownerId, own.getId(), request))
+        .isInstanceOf(com.nitditto.exception.BusinessException.class);
+    verify(this.flightRepository, never()).save(any());
+  }
+
+  @Test
   void updateFlight_toAircraftOfAnotherAirline_isRejected() {
     final Flight own = this.flight();
     final UUID foreignAircraftId = UUID.randomUUID();

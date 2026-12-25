@@ -9,6 +9,7 @@ import com.nitditto.model.SeatMap;
 import com.nitditto.payload.request.CabinClassRequest;
 import com.nitditto.payload.response.CabinClassResponse;
 import com.nitditto.repository.CabinClassRepository;
+import com.nitditto.repository.SeatInstanceRepository;
 import com.nitditto.repository.SeatMapRepository;
 import com.nitditto.repository.SeatRepository;
 import com.nitditto.service.AirlineOwnershipGuard;
@@ -16,6 +17,7 @@ import com.nitditto.service.CabinClassService;
 
 import lombok.RequiredArgsConstructor;
 
+import java.time.Clock;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +37,8 @@ public class CabinClassServiceImpl implements CabinClassService {
     private final SeatMapRepository seatMapRepository;
     private final SeatRepository seatRepository;
     private final AirlineOwnershipGuard ownershipGuard;
+    private final SeatInstanceRepository seatInstanceRepository;
+    private final Clock clock;
 
     @Override
     @Transactional
@@ -139,6 +143,9 @@ public class CabinClassServiceImpl implements CabinClassService {
     @Transactional
     public void deleteCabinClass(final UUID userId, UUID id) {
         this.findOwnedCabinClass(userId, id);
+        if (this.seatInstanceRepository.existsSoldOrHeldByCabinClassId(id, this.clock.instant())) {
+            throw new BusinessException("Seats of this cabin class are sold or held on a flight; it cannot be deleted");
+        }
         // Tự xoá các thực thể con trước (Seat, SeatMap), sau đó xoá CabinClass trong cùng 1 transaction
         seatRepository.deleteByCabinClassId(id);
         seatMapRepository.deleteByCabinClassId(id);
