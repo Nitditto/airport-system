@@ -1,23 +1,26 @@
 package com.nitditto.service.impl;
 
 import com.nitditto.client.FlightClient;
+import com.nitditto.client.PaymentClient;
 import com.nitditto.client.PricingClient;
 import com.nitditto.client.SeatClient;
-import com.nitditto.enums.BookingStatus;
-import com.nitditto.enums.TicketStatus;
 import com.nitditto.exception.BusinessException;
 import com.nitditto.exception.ForbiddenException;
 import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.mapper.FlightInstanceTimes;
 import com.nitditto.model.Booking;
-import com.nitditto.model.Ticket;
+import com.nitditto.model.SeatChangeOrder;
 import com.nitditto.payload.request.SeatChangeRequest;
+import com.nitditto.payload.request.PaymentInitiateRequest;
 import com.nitditto.payload.request.SeatHoldRequest;
 import com.nitditto.payload.response.ApiResponse;
-import com.nitditto.payload.response.BookingResponse;
 import com.nitditto.payload.response.FareResponse;
 import com.nitditto.payload.response.FlightInstanceResponse;
+import com.nitditto.payload.response.PaymentInitiateResponse;
+import com.nitditto.payload.response.SeatChangeResponse;
+import com.nitditto.payload.response.SeatHoldResponse;
 import com.nitditto.repository.BookingRepository;
+import com.nitditto.repository.SeatChangeOrderRepository;
 import com.nitditto.repository.TicketRepository;
 import com.nitditto.service.BookingService;
 import com.nitditto.service.SeatChangeService;
@@ -26,7 +29,6 @@ import feign.FeignException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -46,6 +48,8 @@ public class SeatChangeServiceImpl implements SeatChangeService {
   static final Duration CHANGE_CLOSES_BEFORE = Duration.ofHours(1);
 
   private final BookingRepository bookingRepository;
+  private final SeatChangeOrderRepository orderRepository;
+  private final PaymentClient paymentClient;
   private final TicketRepository ticketRepository;
   private final BookingService bookingService;
   private final SeatReservationService seatReservationService;
@@ -55,21 +59,26 @@ public class SeatChangeServiceImpl implements SeatChangeService {
   private final Clock clock;
 
   @Override
-  public BookingResponse changeSeat(final UUID bookingId, final UUID userId, final SeatChangeRequest request) {
+  public SeatChangeResponse changeSeat(final UUID bookingId, final UUID userId, final SeatChangeRequest request) {
     final Booking booking = this.bookingRepository.findById(bookingId)
         .orElseThrow(() -> new ResourceNotFoundException("Booking", "id", bookingId));
     if (!userId.equals(booking.getUserId())) {
       throw new ForbiddenException("You can only change seats of your own booking");
     }
-    this.requireChangeable(booking, request);
-    this.requireNoSurcharge(request);
+    SeatChangeRules.requireChangeable(booking, this.ticketRepository.findByBookingId(bookingId),
+        request.fromSeatInstanceId(), request.toSeatInstanceId());
+    if (!this.clock.instant().isBefore(this.departureOf(booking).minus(CHANGE_CLOSES_BEFORE))) {
+      throw new BusinessException("Seats can be changed until 1 hour before departure");
+    }
+    final double difference = this.surchargeOf(request.toSeatInstanceId()) - this.surchargeOf(request.fromSeatInstanceId());
+    if (difference > 0) {
+      return this.startPaidChange(booking, userId, request, difference);
+    }
 
     final List<UUID> newSeat = List.of(request.toSeatInstanceId());
     this.holdNewSeat(userId, booking, newSeat);
     this.seatReservationService.confirmBooked(userId, newSeat);
-    final List<UUID> seats = new ArrayList<>(booking.getSeatInstanceIds());
-    seats.set(seats.indexOf(request.fromSeatInstanceId()), request.toSeatInstanceId());
-    booking.setSeatInstanceIds(seats);
+    booking.setSeatInstanceIds(SeatChangeRules.swap(booking, request.fromSeatInstanceId(), request.toSeatInstanceId()));
     try {
       this.bookingRepository.save(booking);
     } catch (final RuntimeException ex) {
@@ -80,36 +89,42 @@ public class SeatChangeServiceImpl implements SeatChangeService {
     this.seatReservationService.freeQuietly(List.of(request.fromSeatInstanceId()));
     log.info("Seat changed bookingId={} from={} to={}", bookingId, request.fromSeatInstanceId(),
         request.toSeatInstanceId());
-    return this.bookingService.getBookingForVerifiedGuest(bookingId);
+    return new SeatChangeResponse(this.bookingService.getBookingForVerifiedGuest(bookingId), null, null, null);
   }
 
-  private void requireChangeable(final Booking booking, final SeatChangeRequest request) {
-    if (booking.getBookingStatus() != BookingStatus.CONFIRMED) {
-      throw new BusinessException("Only confirmed bookings can change seats");
+  private SeatChangeResponse startPaidChange(final Booking booking, final UUID userId, final SeatChangeRequest request,
+      final double amount) {
+    if (request.paymentGateway() == null) {
+      throw new BusinessException("Choose a payment gateway to pay for the more expensive seat");
     }
-    final List<UUID> seats = booking.getSeatInstanceIds() == null ? List.of() : booking.getSeatInstanceIds();
-    if (!seats.contains(request.fromSeatInstanceId())) {
-      throw new BusinessException("The current seat does not belong to this booking");
+    final List<UUID> newSeat = List.of(request.toSeatInstanceId());
+    final SeatHoldResponse hold = this.holdNewSeat(userId, booking, newSeat);
+    final SeatChangeOrder order;
+    try {
+      order = this.orderRepository.save(SeatChangeOrder.builder().bookingId(booking.getId()).userId(userId)
+          .fromSeatInstanceId(request.fromSeatInstanceId()).toSeatInstanceId(request.toSeatInstanceId())
+          .amount(amount).status(SeatChangeOrder.Status.PENDING)
+          .expiresAt(hold == null ? null : hold.getExpiresAt()).build());
+    } catch (final RuntimeException ex) {
+      this.seatReservationService.releaseQuietly(userId, newSeat);
+      throw ex;
     }
-    if (seats.contains(request.toSeatInstanceId())) {
-      throw new BusinessException("The new seat is already part of this booking");
+    final PaymentInitiateResponse payment;
+    try {
+      // Link hết hạn cùng lúc ghế mới hết giữ chỗ: không trả tiền được cho ghế đã nhả.
+      payment = this.paymentClient.initiatePayment(PaymentInitiateRequest.builder().userId(userId)
+          .bookingId(order.getId()).amount(amount).paymentGateway(request.paymentGateway())
+          .description("Seat change for booking " + booking.getBookingReference())
+          .expiresAt(order.getExpiresAt()).build()).getBody().getData();
+    } catch (final RuntimeException ex) {
+      log.error("Payment initiation failed for seat change order {}", order.getId(), ex);
+      order.setStatus(SeatChangeOrder.Status.FAILED);
+      this.orderRepository.save(order);
+      this.seatReservationService.releaseQuietly(userId, newSeat);
+      throw ex;
     }
-    for (final Ticket ticket : this.ticketRepository.findByBookingId(booking.getId())) {
-      if (ticket.getTicketStatus() != TicketStatus.BOOKED) {
-        throw new BusinessException("Seats cannot be changed after check-in");
-      }
-    }
-    if (!this.clock.instant().isBefore(this.departureOf(booking).minus(CHANGE_CLOSES_BEFORE))) {
-      throw new BusinessException("Seats can be changed until 1 hour before departure");
-    }
-  }
-
-  private void requireNoSurcharge(final SeatChangeRequest request) {
-    final double current = this.surchargeOf(request.fromSeatInstanceId());
-    final double next = this.surchargeOf(request.toSeatInstanceId());
-    if (next > current) {
-      throw new BusinessException("The new seat costs more than the current one; paid seat changes are not supported yet");
-    }
+    log.info("Seat change awaiting payment orderId={} bookingId={} amount={}", order.getId(), booking.getId(), amount);
+    return new SeatChangeResponse(null, order.getId(), amount, payment.getCheckoutUrl());
   }
 
   private double surchargeOf(final UUID seatInstanceId) {
@@ -118,11 +133,11 @@ public class SeatChangeServiceImpl implements SeatChangeService {
   }
 
   // Giữ ghế mới trong đúng chuyến và hạng của fare, như lúc đặt (seat-service từ chối ghế khác chuyến/hạng).
-  private void holdNewSeat(final UUID userId, final Booking booking, final List<UUID> newSeat) {
+  private SeatHoldResponse holdNewSeat(final UUID userId, final Booking booking, final List<UUID> newSeat) {
     final FareResponse fare = this.pricingClient.getFareById(booking.getFareId()).getData();
     try {
-      this.seatClient.hold(userId, SeatHoldRequest.builder().seatInstanceIds(newSeat)
-          .flightInstanceId(booking.getFlightInstanceId()).cabinClassId(fare.getCabinClassId()).build());
+      return this.seatClient.hold(userId, SeatHoldRequest.builder().seatInstanceIds(newSeat)
+          .flightInstanceId(booking.getFlightInstanceId()).cabinClassId(fare.getCabinClassId()).build()).getData();
     } catch (final FeignException.BadRequest ex) {
       throw new BusinessException("The new seat is not available or is not in your cabin");
     }

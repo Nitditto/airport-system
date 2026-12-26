@@ -54,6 +54,8 @@ class BookingRefundServiceImplTest {
   private PricingClient pricingClient;
   @Mock
   private FlightClient flightClient;
+  @Mock
+  private com.nitditto.repository.SeatChangeOrderRepository seatChangeOrderRepository;
 
   private BookingRefundServiceImpl service;
 
@@ -63,7 +65,7 @@ class BookingRefundServiceImplTest {
   @BeforeEach
   void setUp() {
     this.service = new BookingRefundServiceImpl(this.paymentClient, this.pricingClient, this.flightClient,
-        Clock.fixed(NOW, ZoneOffset.UTC));
+        this.seatChangeOrderRepository, Clock.fixed(NOW, ZoneOffset.UTC));
     this.booking.setId(UUID.randomUUID());
     this.booking.setBookingReference("BKTEST001");
     this.booking.setFareId(UUID.randomUUID());

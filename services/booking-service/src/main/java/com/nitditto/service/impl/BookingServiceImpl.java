@@ -218,7 +218,8 @@ public class BookingServiceImpl implements BookingService {
         // Chạy trong transaction riêng và commit trước khi đọc lại, nên bản đọc bên dưới thấy trạng thái mới.
         this.paymentSettlementService.settle(id);
         // Lệnh nội bộ (payment-service gọi qua Eureka, gateway chỉ cho ADMIN): không kiểm tra chủ booking ở đây.
-        return convertToBookingResponses(List.of(this.findBooking(id))).get(0);
+        // id của đơn đổi ghế không phải booking: trả null, payment-service không dùng nội dung trả về.
+        return this.bookingRepository.findById(id).map(b -> convertToBookingResponses(List.of(b)).get(0)).orElse(null);
     }
 
     @Override

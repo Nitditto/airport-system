@@ -9,6 +9,8 @@ import com.nitditto.client.PricingClient;
 import com.nitditto.enums.PaymentStatus;
 import com.nitditto.enums.RefundStatus;
 import com.nitditto.model.Booking;
+import com.nitditto.model.SeatChangeOrder;
+import com.nitditto.repository.SeatChangeOrderRepository;
 import com.nitditto.payload.dto.PaymentDTO;
 import com.nitditto.payload.request.RefundRequest;
 import com.nitditto.payload.response.ApiResponse;
@@ -41,6 +43,7 @@ public class BookingRefundServiceImpl implements BookingRefundService {
   private final PaymentClient paymentClient;
   private final PricingClient pricingClient;
   private final FlightClient flightClient;
+  private final SeatChangeOrderRepository seatChangeOrderRepository;
   private final Clock clock;
 
   @Override
@@ -87,7 +90,33 @@ public class BookingRefundServiceImpl implements BookingRefundService {
     final RefundResponse refund = this.paymentClient.requestRefund(RefundRequest.builder()
         .bookingId(booking.getId()).amount(decision.amount()).reason(refundReason)
         .requestedBy(requesterUserId == null ? null : requesterUserId.toString()).build()).getData();
+    this.refundSeatChanges(booking, refundReason, requesterUserId);
     return new Outcome(decision.amount(), refund.getStatus(), noteFor(decision, refund));
+  }
+
+  /**
+   * Huỷ có hoàn tiền thì phụ thu đổi ghế đã trả được hoàn đủ (không trừ phí huỷ lần hai). payment-service giữ mỗi lần
+   * đổi ghế như một khoản riêng, nên hoàn theo id đơn đổi ghế.
+   */
+  private void refundSeatChanges(final Booking booking, final String reason, final UUID requesterUserId) {
+    final List<UUID> orderIds = this.seatChangeOrderRepository
+        .findByBookingIdAndStatus(booking.getId(), SeatChangeOrder.Status.COMPLETED).stream()
+        .map(SeatChangeOrder::getId).toList();
+    if (orderIds.isEmpty()) {
+      return;
+    }
+    final Map<UUID, PaymentDTO> payments = this.findPayments(orderIds);
+    // shortcut: payment-service chưa có API hoàn theo lô, mỗi lần đổi ghế có phụ thu một lời gọi (thường 1-2); thêm API
+    // lô khi số lần đổi ghế mỗi đơn lớn lên.
+    for (final UUID orderId : orderIds) {
+      final PaymentDTO payment = payments.get(orderId);
+      if (payment == null || payment.getPaymentStatus() != PaymentStatus.SUCCESS || payment.getAmount() == null) {
+        continue;
+      }
+      this.paymentClient.requestRefund(RefundRequest.builder().bookingId(orderId).amount(payment.getAmount())
+          .reason(truncate(reason + " (seat change)", 255))
+          .requestedBy(requesterUserId == null ? null : requesterUserId.toString()).build());
+    }
   }
 
   @Override
