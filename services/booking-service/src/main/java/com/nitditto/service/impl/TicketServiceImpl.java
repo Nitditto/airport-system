@@ -31,15 +31,17 @@ public class TicketServiceImpl implements TicketService {
     @Override
     @Transactional
     public List<TicketResponse> generateTicketsForBooking(final UUID bookingId,
-            final List<PassengerResponse> passengers) {
+            final List<PassengerResponse> passengers, final List<UUID> seatInstanceIds) {
         final List<Ticket> tickets = new ArrayList<>(passengers.size());
-        for (final PassengerResponse passenger : passengers) {
+        for (int i = 0; i < passengers.size(); i++) {
+            final PassengerResponse passenger = passengers.get(i);
             tickets.add(Ticket.builder()
                     .ticketNumber(generateUniqueTicketNumber())
                     .ticketStatus(TicketStatus.BOOKED)
                     .issuedAt(Instant.now())
                     .bookingId(bookingId)
                     .passengerId(passenger.getId())
+                    .seatInstanceId(i < seatInstanceIds.size() ? seatInstanceIds.get(i) : null)
                     .build());
         }
         return this.ticketRepository.saveAllAndFlush(tickets)

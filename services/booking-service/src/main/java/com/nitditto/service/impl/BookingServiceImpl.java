@@ -19,6 +19,7 @@ import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.mapper.BookingEnrichmentContext;
 import com.nitditto.mapper.BookingMapper;
 import com.nitditto.model.Booking;
+import com.nitditto.payload.response.SeatInstanceResponse;
 import com.nitditto.payload.request.BookingRequest;
 import com.nitditto.payload.request.PassengerRequest;
 import com.nitditto.payload.request.PaymentInitiateRequest;
@@ -418,6 +419,7 @@ public class BookingServiceImpl implements BookingService {
         final List<BookingResponse> responses = new ArrayList<>(bookings.size());
         for (final Booking booking : bookings) {
             final BookingEnrichmentContext context = contexts.get(booking.getId());
+            fillTicketSeats(ticketsByBookingId.getOrDefault(booking.getId(), List.of()), context);
             this.reconcile(booking, context);
             responses.add(BookingMapper.toResponse(booking, context));
         }
@@ -445,6 +447,21 @@ public class BookingServiceImpl implements BookingService {
             booking.setBookingStatus(status);
         } catch (final RuntimeException ex) {
             log.warn("Could not reconcile booking {}: {}", booking.getBookingReference(), ex.getMessage());
+        }
+    }
+
+    private static void fillTicketSeats(final List<TicketResponse> tickets, final BookingEnrichmentContext context) {
+        if (context == null || context.seatInstances() == null) {
+            return;
+        }
+        final Map<UUID, SeatInstanceResponse> seatById = context.seatInstances().stream()
+                .collect(Collectors.toMap(SeatInstanceResponse::getId, Function.identity(), (a, b) -> a));
+        for (final TicketResponse ticket : tickets) {
+            final SeatInstanceResponse seat = ticket.getSeatInstanceId() == null ? null
+                    : seatById.get(ticket.getSeatInstanceId());
+            if (seat != null && seat.getSeat() != null) {
+                ticket.setSeatNumber(seat.getSeat().getSeatNumber());
+            }
         }
     }
 

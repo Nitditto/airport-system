@@ -36,8 +36,9 @@ public class BookingCreationServiceImpl implements BookingCreationService {
     snapshotRefundRules(booking, target.fare() == null ? null : target.fare().getFareRules());
     final Booking saved = this.bookingRepository.saveAndFlush(booking);
 
+    // createPassengers giữ thứ tự request, seatInstanceIds lấy cùng thứ tự từ request.getPassengers().
     this.ticketService.generateTicketsForBooking(saved.getId(),
-        this.passengerService.createPassengers(request.getPassengers(), saved.getId(), userId));
+        this.passengerService.createPassengers(request.getPassengers(), saved.getId(), userId), seatInstanceIds);
 
     log.info("Created pending booking {} (id={}) for user {}", saved.getBookingReference(), saved.getId(), userId);
     return saved;

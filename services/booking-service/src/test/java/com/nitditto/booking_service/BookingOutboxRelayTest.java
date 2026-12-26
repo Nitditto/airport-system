@@ -114,7 +114,7 @@ class BookingOutboxRelayTest {
   @Test
   void confirmedRow_carriesTicketDetails_cancelledRowDoesNot() {
     final TicketDetails details = new TicketDetails(null, "2h 05m", "SkyLine", "Phổ thông tiêu chuẩn",
-        CabinClassType.ECONOMY, List.of(new TicketLine("Nguyen An", "7380000000011")), List.of("14A"), 1, 23d, 7d,
+        CabinClassType.ECONOMY, List.of(new TicketLine("Nguyen An", "7380000000011", "14A")), List.of("14A"), 1, 23d, 7d,
         List.of(), 0d, 0d);
     when(this.ticketDetailsService.load(any(), any(), any())).thenReturn(Map.of(this.bookingId, details));
     this.givenPending(this.pending(BookingStatus.CONFIRMED), this.pending(BookingStatus.CANCELLED));

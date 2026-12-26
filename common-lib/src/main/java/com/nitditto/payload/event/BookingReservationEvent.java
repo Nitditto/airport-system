@@ -62,6 +62,7 @@ public record BookingReservationEvent(
       Double extrasAmount) {
   }
 
-  public record TicketLine(String passengerName, String ticketNumber) {
+  /** {@code seatNumber} null khi vé chưa gắn ghế (vé cũ của đơn nhiều khách). */
+  public record TicketLine(String passengerName, String ticketNumber, String seatNumber) {
   }
 }

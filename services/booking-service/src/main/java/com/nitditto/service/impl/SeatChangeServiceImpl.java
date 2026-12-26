@@ -10,6 +10,7 @@ import com.nitditto.exception.ResourceNotFoundException;
 import com.nitditto.mapper.FlightInstanceTimes;
 import com.nitditto.model.Booking;
 import com.nitditto.model.SeatChangeOrder;
+import com.nitditto.model.Ticket;
 import com.nitditto.payload.request.SeatChangeRequest;
 import com.nitditto.payload.request.PaymentInitiateRequest;
 import com.nitditto.payload.request.SeatHoldRequest;
@@ -37,6 +38,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 @Slf4j
 @Service
@@ -56,6 +58,7 @@ public class SeatChangeServiceImpl implements SeatChangeService {
   private final SeatClient seatClient;
   private final PricingClient pricingClient;
   private final FlightClient flightClient;
+  private final TransactionOperations transactionOperations;
   private final Clock clock;
 
   @Override
@@ -65,8 +68,8 @@ public class SeatChangeServiceImpl implements SeatChangeService {
     if (!userId.equals(booking.getUserId())) {
       throw new ForbiddenException("You can only change seats of your own booking");
     }
-    SeatChangeRules.requireChangeable(booking, this.ticketRepository.findByBookingId(bookingId),
-        request.fromSeatInstanceId(), request.toSeatInstanceId());
+    final List<Ticket> tickets = this.ticketRepository.findByBookingId(bookingId);
+    SeatChangeRules.requireChangeable(booking, tickets, request.fromSeatInstanceId(), request.toSeatInstanceId());
     if (!this.clock.instant().isBefore(this.departureOf(booking).minus(CHANGE_CLOSES_BEFORE))) {
       throw new BusinessException("Seats can be changed until 1 hour before departure");
     }
@@ -78,9 +81,14 @@ public class SeatChangeServiceImpl implements SeatChangeService {
     final List<UUID> newSeat = List.of(request.toSeatInstanceId());
     this.holdNewSeat(userId, booking, newSeat);
     this.seatReservationService.confirmBooked(userId, newSeat);
-    booking.setSeatInstanceIds(SeatChangeRules.swap(booking, request.fromSeatInstanceId(), request.toSeatInstanceId()));
+    final List<Ticket> changed = SeatChangeRules.swap(booking, tickets, request.fromSeatInstanceId(),
+        request.toSeatInstanceId());
     try {
-      this.bookingRepository.save(booking);
+      // Booking và vé đổi cùng lúc: lệch nhau thì vé hiện ghế đã trả lại cho người khác mua.
+      this.transactionOperations.executeWithoutResult(status -> {
+        this.bookingRepository.save(booking);
+        this.ticketRepository.saveAll(changed);
+      });
     } catch (final RuntimeException ex) {
       this.seatReservationService.freeQuietly(newSeat);
       throw ex;

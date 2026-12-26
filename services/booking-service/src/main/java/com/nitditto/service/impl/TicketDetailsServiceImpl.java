@@ -90,7 +90,7 @@ public class TicketDetailsServiceImpl implements TicketDetailsService {
           fare != null ? fare.getName() : null,
           booking.getCabinClassType(),
           ticketLines(tickets.getOrDefault(booking.getId(), List.of()),
-              passengersByBookingId.getOrDefault(booking.getId(), List.of())),
+              passengersByBookingId.getOrDefault(booking.getId(), List.of()), seats),
           bookingSeats.stream().map(s -> s.getSeat() != null ? s.getSeat().getSeatNumber() : null)
               .filter(Objects::nonNull).sorted().toList(),
           baggage != null ? baggage.getCheckInBaggagePieces() : null,
@@ -104,12 +104,19 @@ public class TicketDetailsServiceImpl implements TicketDetailsService {
     return result;
   }
 
-  private static List<TicketLine> ticketLines(final List<Ticket> tickets, final List<Passenger> passengers) {
+  private static List<TicketLine> ticketLines(final List<Ticket> tickets, final List<Passenger> passengers,
+      final Map<UUID, SeatInstanceResponse> seats) {
     final Map<UUID, Passenger> byId = passengers.stream()
         .collect(Collectors.toMap(Passenger::getId, Function.identity(), (a, b) -> a));
     return tickets.stream().sorted(Comparator.comparing(Ticket::getTicketNumber,
             Comparator.nullsLast(Comparator.naturalOrder())))
-        .map(t -> new TicketLine(fullName(byId.get(t.getPassengerId())), t.getTicketNumber())).toList();
+        .map(t -> new TicketLine(fullName(byId.get(t.getPassengerId())), t.getTicketNumber(),
+            seatNumber(get(seats, t.getSeatInstanceId()))))
+        .toList();
+  }
+
+  private static String seatNumber(final SeatInstanceResponse seat) {
+    return seat != null && seat.getSeat() != null ? seat.getSeat().getSeatNumber() : null;
   }
 
   // Họ trước tên như vé và UI ("Nguyễn An").

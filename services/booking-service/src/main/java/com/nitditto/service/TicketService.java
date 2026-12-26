@@ -9,7 +9,9 @@ import java.util.UUID;
 
 public interface TicketService {
 
-    List<TicketResponse> generateTicketsForBooking(UUID bookingId, List<PassengerResponse> passengers);
+    /** {@code seatInstanceIds} cùng thứ tự với {@code passengers}: ghế thứ i là ghế của hành khách thứ i. */
+    List<TicketResponse> generateTicketsForBooking(UUID bookingId, List<PassengerResponse> passengers,
+            List<UUID> seatInstanceIds);
 
     Map<UUID, List<TicketResponse>> findByBookingIds(List<UUID> bookingIds);
 

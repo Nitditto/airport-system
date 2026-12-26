@@ -3,6 +3,7 @@ package com.nitditto.service.impl;
 import com.nitditto.exception.BusinessException;
 import com.nitditto.model.Booking;
 import com.nitditto.model.SeatChangeOrder;
+import com.nitditto.model.Ticket;
 import com.nitditto.repository.BookingRepository;
 import com.nitditto.repository.SeatChangeOrderRepository;
 import com.nitditto.repository.TicketRepository;
@@ -43,12 +44,13 @@ public class SeatChangeSettlementServiceImpl implements SeatChangeSettlementServ
       return Optional.of(order.getBookingId());
     }
     final Booking booking = this.bookingRepository.findByIdForUpdate(order.getBookingId()).orElse(null);
+    List<Ticket> tickets = List.of();
     try {
       if (booking == null) {
         throw new BusinessException("The booking no longer exists");
       }
-      SeatChangeRules.requireChangeable(booking, this.ticketRepository.findByBookingId(booking.getId()),
-          order.getFromSeatInstanceId(), order.getToSeatInstanceId());
+      tickets = this.ticketRepository.findByBookingId(booking.getId());
+      SeatChangeRules.requireChangeable(booking, tickets, order.getFromSeatInstanceId(), order.getToSeatInstanceId());
       this.seatReservationService.confirmBooked(order.getUserId(), List.of(order.getToSeatInstanceId()));
     } catch (final BusinessException ex) {
       log.warn("Paid seat change {} cannot be applied ({}): refunding", order.getId(), ex.getMessage());
@@ -57,9 +59,10 @@ public class SeatChangeSettlementServiceImpl implements SeatChangeSettlementServ
       this.bookingRefundService.refundUnfulfillablePayment(order.getId(), "Seat change: " + ex.getMessage());
       return Optional.of(order.getBookingId());
     }
-    booking.setSeatInstanceIds(
-        SeatChangeRules.swap(booking, order.getFromSeatInstanceId(), order.getToSeatInstanceId()));
+    final List<Ticket> changed = SeatChangeRules.swap(booking, tickets, order.getFromSeatInstanceId(),
+        order.getToSeatInstanceId());
     this.bookingRepository.save(booking);
+    this.ticketRepository.saveAll(changed);
     order.setStatus(SeatChangeOrder.Status.COMPLETED);
     this.orderRepository.save(order);
     final List<UUID> oldSeat = List.of(order.getFromSeatInstanceId());

@@ -22,6 +22,7 @@ public class TicketMapper {
                 .issuedAt(ticket.getIssuedAt())
                 .bookingId(ticket.getBookingId())
                 .passengerId(ticket.getPassengerId())
+                .seatInstanceId(ticket.getSeatInstanceId())
                 .build();
     }
 }
