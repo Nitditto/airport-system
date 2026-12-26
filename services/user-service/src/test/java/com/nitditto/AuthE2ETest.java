@@ -519,7 +519,7 @@ class AuthE2ETest {
     return this.jwtProvider.generateToken(
         new UsernamePasswordAuthenticationToken(user.getEmail(), null,
             List.of(new SimpleGrantedAuthority(user.getRole().toString()))),
-        user.getId(), user.getTokenVersion());
+        user.getId(), user.getTokenVersion(), user.getAirlineId());
   }
 
   private String rawToken(final String email, final UserRole role, final String secret,

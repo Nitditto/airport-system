@@ -82,7 +82,7 @@ public class AuthServiceImpl implements AuthService {
         savedUser.getEmail(), savedUser.getPassword(), List.of(authority));
 
     final String jwt = this.jwtProvider.generateToken(
-        authentication, savedUser.getId(), savedUser.getTokenVersion());
+        authentication, savedUser.getId(), savedUser.getTokenVersion(), savedUser.getAirlineId());
 
     final AuthResponse authResponse = new AuthResponse();
     authResponse.setJwt(jwt);
@@ -114,7 +114,7 @@ public class AuthServiceImpl implements AuthService {
     user.setLastLogin(LocalDateTime.now());
     this.userRepository.save(user);
 
-    final String jwt = this.jwtProvider.generateToken(authentication, user.getId(), user.getTokenVersion());
+    final String jwt = this.jwtProvider.generateToken(authentication, user.getId(), user.getTokenVersion(), user.getAirlineId());
     final AuthResponse authResponse = new AuthResponse();
     authResponse.setJwt(jwt);
     authResponse.setRefreshToken(this.refreshTokenService.issue(user));
@@ -133,7 +133,7 @@ public class AuthServiceImpl implements AuthService {
     final Authentication authentication = new UsernamePasswordAuthenticationToken(
         user.getEmail(), null, List.of(new SimpleGrantedAuthority(user.getRole().toString())));
     final AuthResponse authResponse = new AuthResponse();
-    authResponse.setJwt(this.jwtProvider.generateToken(authentication, user.getId(), user.getTokenVersion()));
+    authResponse.setJwt(this.jwtProvider.generateToken(authentication, user.getId(), user.getTokenVersion(), user.getAirlineId()));
     authResponse.setRefreshToken(this.refreshTokenService.issue(user));
     authResponse.setUser(UserMapper.toDTO(user));
     authResponse.setMessage("Token refreshed");
@@ -192,7 +192,7 @@ public class AuthServiceImpl implements AuthService {
     final Authentication authentication = new UsernamePasswordAuthenticationToken(
         user.getEmail(), null, List.of(new SimpleGrantedAuthority(user.getRole().toString())));
     final AuthResponse response = new AuthResponse();
-    response.setJwt(this.jwtProvider.generateToken(authentication, user.getId(), user.getTokenVersion()));
+    response.setJwt(this.jwtProvider.generateToken(authentication, user.getId(), user.getTokenVersion(), user.getAirlineId()));
     response.setRefreshToken(this.refreshTokenService.issue(user));
     response.setUser(UserMapper.toDTO(user));
     response.setMessage("Password changed");

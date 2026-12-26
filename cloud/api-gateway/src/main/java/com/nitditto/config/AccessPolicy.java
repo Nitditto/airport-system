@@ -20,7 +20,10 @@ final class AccessPolicy {
         PUBLIC(),
         AUTHENTICATED(),
         OWNER(UserRole.ROLE_AIRLINE_OWNER),
-        OWNER_OR_ADMIN(UserRole.ROLE_AIRLINE_OWNER, UserRole.ROLE_SYSTEM_ADMIN),
+        /** Gateway tra hãng của chủ hãng và gắn {@code X-Airline-Id}. */
+        OWNER_WITH_AIRLINE(UserRole.ROLE_AIRLINE_OWNER),
+        OWNER_OR_STAFF(UserRole.ROLE_AIRLINE_OWNER, UserRole.ROLE_AIRLINE_STAFF),
+        MEMBER_OR_ADMIN(UserRole.ROLE_AIRLINE_OWNER, UserRole.ROLE_AIRLINE_STAFF, UserRole.ROLE_SYSTEM_ADMIN),
         /** Admin phải khai {@code X-Acting-Airline-Id}; gateway đóng vai chủ hãng đó (xem {@link ActingAdmin}). */
         OWNER_OR_ACTING_ADMIN(UserRole.ROLE_AIRLINE_OWNER, UserRole.ROLE_SYSTEM_ADMIN),
         ADMIN(UserRole.ROLE_SYSTEM_ADMIN);
@@ -84,7 +87,9 @@ final class AccessPolicy {
 
             // --- Quản trị.
             rule(GET, "/api/airlines", Access.ADMIN),
-            rule(GET, "/api/airlines/admin", Access.OWNER_OR_ADMIN),
+            rule(GET, "/api/airlines/admin", Access.MEMBER_OR_ADMIN),
+            // Chủ hãng quản lý nhân viên của hãng mình; phải đứng trước luật chung /api/users.
+            rule(ANY, "/api/users/airline-staff(/.*)?", Access.OWNER_WITH_AIRLINE),
             // Quản lý tài khoản; phải đứng trước luật chung /api/users (AUTHENTICATED).
             rule(ANY, "/api/admin(/.*)?", Access.ADMIN),
             rule(GET, "/api/users", Access.ADMIN),
@@ -98,8 +103,11 @@ final class AccessPolicy {
 
             // --- Ghi của khách (ownership kiểm ở service).
             rule(POST, "/api/seat-instances/(hold|release)", Access.AUTHENTICATED),
-            // Check-in tại quầy / boarding: chỉ chủ hãng, service kiểm vé thuộc hãng của họ.
-            rule(POST, "/api/bookings/airline/tickets/[^/]+/(check-in|board)/?", Access.OWNER),
+            // Check-in tại quầy / boarding: chủ hãng hoặc nhân viên hãng, service kiểm vé thuộc hãng của họ.
+            rule(POST, "/api/bookings/airline/tickets/[^/]+/(check-in|board)/?", Access.OWNER_OR_STAFF),
+            // Doanh thu của hãng: nhân viên không xem.
+            rule(GET, "/api/bookings/airline/report/?", Access.OWNER),
+            rule(GET, "/api/flight-instances/load-factor/?", Access.OWNER),
 
             // --- Luật chung theo nhóm.
             rule(ANY, "/api/(users|bookings|payments)(/.*)?", Access.AUTHENTICATED),
@@ -134,6 +142,13 @@ final class AccessPolicy {
             }
         }
         return Optional.empty();
+    }
+
+    private static final Pattern AIRLINE_SCOPED = Pattern.compile("^(" + AIRLINE_DATA + "|/api/bookings/airline(/.*)?)$");
+
+    /** Dữ liệu thuộc về một hãng: nhân viên gọi vào đây được chuyển tiếp như chủ hãng của họ (xem RouteConfig). */
+    static boolean isAirlineScoped(final String rawPath) {
+        return AIRLINE_SCOPED.matcher(canonical(rawPath)).matches();
     }
 
     static boolean isNonCanonical(final String rawPath) {

@@ -81,6 +81,13 @@ Admin gửi `PUT|PATCH|DELETE` lên dữ liệu hãng kèm header **`X-Acting-Ai
 - Mỗi lần đóng vai ghi một dòng log logger `audit.admin-act`. Giới hạn: cột `updatedById` ghi chủ hãng, dấu vết admin chỉ có ở log gateway.
 - Tài khoản vừa là admin vừa là owner thì không đóng vai (đi như owner).
 
+### Nhân viên hãng (`ROLE_AIRLINE_STAFF`)
+
+- Chủ hãng tạo và khoá/mở nhân viên ở `/api/users/airline-staff` (luật `OWNER_WITH_AIRLINE`): gateway tra hãng của chủ hãng (`GET airline-core-service/api/airlines/admin`) và đặt `X-Airline-Id`; chủ hãng chưa có hãng → 403. Tài khoản nhân viên lưu `users.airline_id`, JWT có claim `airlineId`.
+- Nhân viên gọi vào dữ liệu hãng (`AccessPolicy.isAirlineScoped`: nhóm `AIRLINE_DATA` và `/api/bookings/airline/**`) được chuyển tiếp như chủ hãng của hãng đó (`X-User-Id` = chủ hãng, `X-User-Roles` = owner, kèm `X-Acting-Staff-Id`), giống admin đóng vai. Thao tác ghi log `audit.staff-act`.
+- Việc nhân viên được làm do role quyết định: đọc dữ liệu hãng, danh sách booking và hành khách, check-in/lên máy bay (`OWNER_OR_STAFF`). Không sửa/tạo dữ liệu hãng, không xem báo cáo doanh thu (`/api/bookings/airline/report`, `/api/flight-instances/load-factor` chỉ `OWNER`).
+- Ngoài dữ liệu hãng (hồ sơ, đổi mật khẩu...) nhân viên đi bằng danh tính của chính mình. `X-Airline-Id` và `X-Acting-Staff-Id` client tự gửi luôn bị xoá.
+
 ## 6. IP thật của khách (`X-Forwarded-For`)
 
 Gateway ghi đè `X-Forwarded-For` trên mọi route bằng IP khách (địa chỉ kết nối TCP) và bỏ giá trị client tự gửi; payment-service dùng nó cho `vnp_IpAddr`. Cấu hình `gateway.client-ip.trust-forwarded-for` (mặc định `false`): chỉ đặt `true` khi gateway đứng sau reverse proxy tin cậy đã tự ghi `X-Forwarded-For`, khi đó lấy địa chỉ IPv4/IPv6 hợp lệ đầu tiên của header (giá trị không hợp lệ bị bỏ, dùng địa chỉ kết nối).

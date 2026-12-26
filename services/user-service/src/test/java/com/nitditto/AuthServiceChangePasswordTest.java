@@ -59,7 +59,7 @@ class AuthServiceChangePasswordTest {
     when(this.passwordEncoder.matches("Temp#Pass1234", "old-hash")).thenReturn(true);
     when(this.passwordEncoder.encode("NewPass123")).thenReturn("new-hash");
     // user chưa persist nên id còn null: dùng any() thay cho any(UUID.class)
-    when(this.jwtProvider.generateToken(any(Authentication.class), any(), anyInt())).thenReturn("jwt");
+    when(this.jwtProvider.generateToken(any(Authentication.class), any(), anyInt(), any())).thenReturn("jwt");
     when(this.refreshTokenService.issue(this.user)).thenReturn("refresh");
 
     final AuthResponse response = this.service.changePassword(this.userId, "Temp#Pass1234", "NewPass123");

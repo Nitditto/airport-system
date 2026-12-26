@@ -20,7 +20,8 @@ public class JwtUtil {
     private static final Logger log = LoggerFactory.getLogger(JwtUtil.class);
 
     /** Danh tính rút ra từ một JWT đã verify; mọi field đều non-null. */
-    public record Identity(String email, String authorities, UUID userId) {
+    /** {@code airlineId} chỉ có với nhân viên hãng, còn lại null. */
+    public record Identity(String email, String authorities, UUID userId, UUID airlineId) {
     }
 
     private final JwtParser parser;
@@ -58,10 +59,16 @@ public class JwtUtil {
             log.debug("Rejected JWT: missing or non-string identity claim");
             return Optional.empty();
         }
+        final Object airlineId = claims.get("airlineId");
+        if (airlineId != null && !(airlineId instanceof String)) {
+            log.debug("Rejected JWT: airlineId claim is not a string");
+            return Optional.empty();
+        }
         try {
-            return Optional.of(new Identity(email, authorities, UUID.fromString(userId)));
+            return Optional.of(new Identity(email, authorities, UUID.fromString(userId),
+                    airlineId == null ? null : UUID.fromString((String) airlineId)));
         } catch (final IllegalArgumentException ex) {
-            log.debug("Rejected JWT: userId claim is not a UUID");
+            log.debug("Rejected JWT: userId or airlineId claim is not a UUID");
             return Optional.empty();
         }
     }
