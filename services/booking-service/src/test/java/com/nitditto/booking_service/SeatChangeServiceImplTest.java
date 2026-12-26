@@ -8,6 +8,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.nitditto.client.FlightClient;
+import com.nitditto.client.PaymentClient;
+import com.nitditto.enums.PaymentGateway;
+import com.nitditto.model.SeatChangeOrder;
+import com.nitditto.payload.request.PaymentInitiateRequest;
+import com.nitditto.payload.response.PaymentInitiateResponse;
+import com.nitditto.payload.response.SeatChangeResponse;
+import com.nitditto.payload.response.SeatHoldResponse;
+import com.nitditto.repository.SeatChangeOrderRepository;
 import com.nitditto.client.PricingClient;
 import com.nitditto.client.SeatClient;
 import com.nitditto.enums.BookingStatus;
@@ -61,6 +69,10 @@ class SeatChangeServiceImplTest {
   private PricingClient pricingClient;
   @Mock
   private FlightClient flightClient;
+  @Mock
+  private SeatChangeOrderRepository orderRepository;
+  @Mock
+  private PaymentClient paymentClient;
 
   private SeatChangeServiceImpl service;
   private Booking booking;
@@ -72,7 +84,8 @@ class SeatChangeServiceImplTest {
 
   @BeforeEach
   void setUp() {
-    this.service = new SeatChangeServiceImpl(this.bookingRepository, this.ticketRepository, this.bookingService,
+    this.service = new SeatChangeServiceImpl(this.bookingRepository, this.orderRepository, this.paymentClient,
+        this.ticketRepository, this.bookingService,
         this.seatReservationService, this.seatClient, this.pricingClient, this.flightClient,
         Clock.fixed(NOW, ZoneOffset.UTC));
     this.booking = new Booking();
@@ -101,7 +114,7 @@ class SeatChangeServiceImplTest {
   }
 
   private SeatChangeRequest request() {
-    return new SeatChangeRequest(this.oldSeat, this.newSeat);
+    return new SeatChangeRequest(this.oldSeat, this.newSeat, null);
   }
 
   @Test
@@ -111,6 +124,7 @@ class SeatChangeServiceImplTest {
     surcharges(100_000, 0);
     when(this.pricingClient.getFareById(this.booking.getFareId()))
         .thenReturn(ApiResponse.success(FareResponse.builder().cabinClassId(this.cabinClassId).build()));
+    when(this.seatClient.hold(any(), any())).thenReturn(ApiResponse.success(new SeatHoldResponse()));
 
     this.service.changeSeat(this.booking.getId(), this.userId, request());
 
@@ -124,14 +138,46 @@ class SeatChangeServiceImplTest {
   }
 
   @Test
-  void dearerSeat_isRejectedBeforeHolding() {
+  void dearerSeat_withoutAGateway_isRejectedBeforeHolding() {
     ticketsAre(TicketStatus.BOOKED);
     departsAt(LocalDateTime.of(2026, 12, 27, 9, 0));
     surcharges(0, 150_000);
 
     assertThatThrownBy(() -> this.service.changeSeat(this.booking.getId(), this.userId, request()))
-        .isInstanceOf(BusinessException.class);
+        .isInstanceOf(BusinessException.class).hasMessageContaining("payment gateway");
     verify(this.seatClient, never()).hold(any(), any());
+  }
+
+  @Test
+  void dearerSeat_holdsTheSeat_andChargesOnlyTheDifference_withoutChangingTheBookingYet() {
+    ticketsAre(TicketStatus.BOOKED);
+    departsAt(LocalDateTime.of(2026, 12, 27, 9, 0));
+    surcharges(60_000, 300_000);
+    when(this.pricingClient.getFareById(this.booking.getFareId()))
+        .thenReturn(ApiResponse.success(FareResponse.builder().cabinClassId(this.cabinClassId).build()));
+    final Instant holdUntil = NOW.plusSeconds(900);
+    when(this.seatClient.hold(any(), any())).thenReturn(ApiResponse.success(
+        SeatHoldResponse.builder().seatInstanceIds(List.of(this.newSeat)).expiresAt(holdUntil).build()));
+    when(this.orderRepository.save(any(SeatChangeOrder.class))).thenAnswer(inv -> {
+      final SeatChangeOrder order = inv.getArgument(0);
+      order.setId(UUID.randomUUID());
+      return order;
+    });
+    final PaymentInitiateResponse initiated = new PaymentInitiateResponse();
+    initiated.setCheckoutUrl("https://pay.example/checkout");
+    when(this.paymentClient.initiatePayment(any())).thenReturn(ResponseEntity.ok(ApiResponse.success(initiated)));
+
+    final SeatChangeResponse response = this.service.changeSeat(this.booking.getId(), this.userId,
+        new SeatChangeRequest(this.oldSeat, this.newSeat, PaymentGateway.VNPAY));
+
+    assertThat(response.amount()).isEqualTo(240_000);
+    assertThat(response.checkoutUrl()).isEqualTo("https://pay.example/checkout");
+    final ArgumentCaptor<PaymentInitiateRequest> payment = ArgumentCaptor.forClass(PaymentInitiateRequest.class);
+    verify(this.paymentClient).initiatePayment(payment.capture());
+    assertThat(payment.getValue().getBookingId()).isEqualTo(response.orderId());
+    assertThat(payment.getValue().getExpiresAt()).isEqualTo(holdUntil);
+    verify(this.seatReservationService, never()).confirmBooked(any(), any());
+    assertThat(this.booking.getSeatInstanceIds()).containsExactly(this.otherSeat, this.oldSeat);
   }
 
   @Test
@@ -156,6 +202,6 @@ class SeatChangeServiceImplTest {
     assertThatThrownBy(() -> this.service.changeSeat(this.booking.getId(), UUID.randomUUID(), request()))
         .isInstanceOf(ForbiddenException.class);
     assertThatThrownBy(() -> this.service.changeSeat(this.booking.getId(), this.userId,
-        new SeatChangeRequest(UUID.randomUUID(), this.newSeat))).isInstanceOf(BusinessException.class);
+        new SeatChangeRequest(UUID.randomUUID(), this.newSeat, null))).isInstanceOf(BusinessException.class);
   }
 }

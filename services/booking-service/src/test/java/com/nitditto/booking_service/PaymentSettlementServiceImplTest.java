@@ -12,6 +12,7 @@ import com.nitditto.exception.BusinessException;
 import com.nitditto.exception.PaidBookingNotConfirmableException;
 import com.nitditto.service.BookingConfirmationService;
 import com.nitditto.service.BookingRefundService;
+import com.nitditto.service.SeatChangeSettlementService;
 import com.nitditto.service.impl.PaymentSettlementServiceImpl;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,13 +28,16 @@ class PaymentSettlementServiceImplTest {
   private BookingConfirmationService confirmationService;
   @Mock
   private BookingRefundService refundService;
+  @Mock
+  private SeatChangeSettlementService seatChangeSettlementService;
 
   private PaymentSettlementServiceImpl service;
   private final UUID bookingId = UUID.randomUUID();
 
   @BeforeEach
   void setUp() {
-    this.service = new PaymentSettlementServiceImpl(this.confirmationService, this.refundService);
+    this.service = new PaymentSettlementServiceImpl(this.confirmationService, this.refundService,
+        this.seatChangeSettlementService);
   }
 
   @Test

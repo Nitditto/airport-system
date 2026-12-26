@@ -4,6 +4,7 @@ import com.nitditto.enums.BookingStatus;
 import com.nitditto.exception.PaidBookingNotConfirmableException;
 import com.nitditto.service.BookingConfirmationService;
 import com.nitditto.service.BookingRefundService;
+import com.nitditto.service.SeatChangeSettlementService;
 import com.nitditto.service.PaymentSettlementService;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -17,9 +18,14 @@ public class PaymentSettlementServiceImpl implements PaymentSettlementService {
 
   private final BookingConfirmationService bookingConfirmationService;
   private final BookingRefundService bookingRefundService;
+  private final SeatChangeSettlementService seatChangeSettlementService;
 
   @Override
   public BookingStatus settle(final UUID bookingId) {
+    // Id của đơn đổi ghế (thanh toán phần chênh) đi chung kênh với id booking.
+    if (this.seatChangeSettlementService.settleIfSeatChange(bookingId).isPresent()) {
+      return BookingStatus.CONFIRMED;
+    }
     try {
       return this.bookingConfirmationService.confirmPayment(bookingId);
     } catch (final PaidBookingNotConfirmableException ex) {
