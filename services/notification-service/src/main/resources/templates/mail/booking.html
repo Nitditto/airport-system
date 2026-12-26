@@ -125,7 +125,8 @@
                       <td style="padding:8px 0;color:#5B6675;vertical-align:top;">Hạng vé</td>
                       <td align="right" style="padding:8px 0;font-weight:600;" th:text="${ticket.cabin}">Phổ thông</td>
                     </tr>
-                    <tr th:if="${ticket != null and ticket.seats != null}">
+                    <!-- Vé nào cũng có ghế riêng thì ghế đã nằm cạnh tên, không lặp ở dòng cả đơn. -->
+                    <tr th:if="${ticket != null and ticket.seats != null and !ticket.seatsOnTickets()}">
                       <td style="padding:8px 0;color:#5B6675;vertical-align:top;">Ghế</td>
                       <td align="right" style="padding:8px 0;font-weight:600;" th:text="${ticket.seats}">14A, 14B</td>
                     </tr>
@@ -147,7 +148,7 @@
                       <td align="right" style="padding:8px 0;line-height:1.5;">
                         <div th:each="line, it : ${ticket.tickets}" th:style="${it.last ? '' : 'padding-bottom:8px;'}">
                           <div style="font-weight:600;" th:text="${line.passengerName}">Nguyễn An</div>
-                          <div style="font-size:13px;color:#5B6675;" th:text="${'Số vé ' + line.ticketNumber}">Số vé 7380000000011</div>
+                          <div style="font-size:13px;color:#5B6675;" th:text="${'Số vé ' + line.ticketNumber + (line.seatNumber != null ? ', ghế ' + line.seatNumber : '')}">Số vé 7380000000011, ghế 14A</div>
                         </div>
                       </td>
                     </tr>

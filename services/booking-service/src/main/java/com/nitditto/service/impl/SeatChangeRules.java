@@ -33,9 +33,13 @@ final class SeatChangeRules {
     }
   }
 
-  static List<UUID> swap(final Booking booking, final UUID from, final UUID to) {
+  /** Đổi ghế trong booking và trên vé đang giữ ghế cũ; trả các vé đã sửa để lưu. */
+  static List<Ticket> swap(final Booking booking, final List<Ticket> tickets, final UUID from, final UUID to) {
     final List<UUID> seats = new ArrayList<>(booking.getSeatInstanceIds());
     seats.set(seats.indexOf(from), to);
-    return seats;
+    booking.setSeatInstanceIds(seats);
+    final List<Ticket> changed = tickets.stream().filter(t -> from.equals(t.getSeatInstanceId())).toList();
+    changed.forEach(t -> t.setSeatInstanceId(to));
+    return changed;
   }
 }

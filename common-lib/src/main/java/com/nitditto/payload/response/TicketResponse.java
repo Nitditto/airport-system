@@ -28,6 +28,9 @@ public class TicketResponse {
     private String passengerLastName;
     private String passengerEmail;
 
+    private UUID seatInstanceId;
+    private String seatNumber;
+
     private UUID paymentId;
     private Double paymentAmount;
 }

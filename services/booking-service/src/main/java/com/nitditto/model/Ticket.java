@@ -44,4 +44,8 @@ public class Ticket extends BaseEntity {
 
     @Column(name = "passenger_id", columnDefinition = "binary(16)", nullable = false)
     private UUID passengerId;
+
+    // Ghế của chính hành khách này; null với vé tạo trước khi có cột (đơn nhiều khách), khi đó chỉ biết ghế cả đơn.
+    @Column(name = "seat_instance_id", columnDefinition = "binary(16)")
+    private UUID seatInstanceId;
 }

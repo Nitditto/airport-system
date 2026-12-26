@@ -75,7 +75,7 @@ class BookingCreationServiceImplTest {
     assertThat(captor.getValue().getFareRefundDeadlineDays()).isEqualTo(2);
     assertThat(saved.getId()).isEqualTo(this.bookingId);
     verify(this.passengerService).createPassengers(any(), any(), any());
-    verify(this.ticketService).generateTicketsForBooking(any(), any());
+    verify(this.ticketService).generateTicketsForBooking(any(), any(), any());
   }
 
   @Test

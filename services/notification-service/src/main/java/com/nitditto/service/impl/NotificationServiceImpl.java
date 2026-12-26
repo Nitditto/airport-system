@@ -208,6 +208,10 @@ public class NotificationServiceImpl implements NotificationService {
   /** Các dòng đã định dạng sẵn cho tấm vé; dòng nào thiếu dữ liệu thì null và template bỏ qua. */
   record TicketView(String arriveTime, String arriveDate, String duration, String airline, String cabin,
       List<TicketLine> tickets, String seats, String baggage, List<String> extras, List<Charge> charges) {
+
+    public boolean seatsOnTickets() {
+      return !this.tickets.isEmpty() && this.tickets.stream().allMatch(t -> t.seatNumber() != null);
+    }
   }
 
   record Charge(String label, String amount) {

@@ -55,7 +55,8 @@ class TicketDetailsServiceImplTest {
         .build();
     passenger.setId(UUID.randomUUID());
     when(this.ticketRepository.findByBookingIdIn(any())).thenReturn(List.of(Ticket.builder()
-        .bookingId(booking.getId()).passengerId(passenger.getId()).ticketNumber("7380000000011").build()));
+        .bookingId(booking.getId()).passengerId(passenger.getId()).ticketNumber("7380000000011")
+        .seatInstanceId(this.seatA).build()));
     when(this.pricingClient.getFaresByIds(any())).thenReturn(ApiResponse.success(Map.of(this.fareId,
         FareResponse.builder().name("Phổ thông tiêu chuẩn").baggagePolicy(BaggagePolicyResponse.builder()
             .checkInBaggagePieces(1).checkInBaggageMaxWeight(23d).cabinBaggageMaxWeight(7d).build()).build())));
@@ -71,7 +72,7 @@ class TicketDetailsServiceImplTest {
     final TicketDetails details = this.service.load(List.of(booking), Map.of(booking.getId(), List.of(passenger)),
         Map.of()).get(booking.getId());
 
-    assertThat(details.tickets()).containsExactly(new TicketLine("Nguyễn An", "7380000000011"));
+    assertThat(details.tickets()).containsExactly(new TicketLine("Nguyễn An", "7380000000011", "14A"));
     assertThat(details.seatNumbers()).containsExactly("14A", "14B");
     assertThat(details.fareName()).isEqualTo("Phổ thông tiêu chuẩn");
     assertThat(details.checkedBagPieces()).isEqualTo(1);

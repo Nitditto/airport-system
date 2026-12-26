@@ -65,7 +65,7 @@ class BookingTicketEmailTest {
   void confirmedEmail_showsTheTicket() throws Exception {
     final String html = this.render(event(new TicketDetails(LocalDateTime.of(2026, 12, 28, 22, 35), "2h 05m",
         "SkyLine", "Phổ thông tiêu chuẩn", CabinClassType.ECONOMY,
-        List.of(new TicketLine("Nguyễn An", "7380000000011"), new TicketLine("Trần Bình", "7380000000012")),
+        List.of(new TicketLine("Nguyễn An", "7380000000011", "14A"), new TicketLine("Trần Bình", "7380000000012", "14B")),
         List.of("14A", "14B"), 1, 23d, 7d, List.of("Cơm gà", "Hành lý thêm 10 kg"), 60_000d, 360_000d)));
 
     // Xuất ra để soát giao diện bằng mắt khi cần (không ảnh hưởng kết quả test).
@@ -73,7 +73,7 @@ class BookingTicketEmailTest {
     if (out != null) {
       Files.writeString(Path.of(out), html);
     }
-    assertThat(html).contains("Số vé 7380000000011", "Trần Bình", "14A, 14B", "Phổ thông, Phổ thông tiêu chuẩn",
+    assertThat(html).contains("Số vé 7380000000011, ghế 14A", "Trần Bình", "ghế 14B", "Phổ thông, Phổ thông tiêu chuẩn",
         "Ký gửi 1 kiện, tối đa 23 kg. Xách tay 7 kg", "Cơm gà", "SK201, SkyLine", "22:35", "2h 05m",
         "Check-in online", "http://localhost:5173/bookings/00000000-0000-0000-0000-0000000000b1");
     // Giá vé = 3.420.000 - 60.000 - 360.000.

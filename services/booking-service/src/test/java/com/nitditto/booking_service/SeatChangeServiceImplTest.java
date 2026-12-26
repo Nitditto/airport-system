@@ -48,6 +48,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.support.TransactionOperations;
 
 @ExtendWith(MockitoExtension.class)
 class SeatChangeServiceImplTest {
@@ -87,7 +88,7 @@ class SeatChangeServiceImplTest {
     this.service = new SeatChangeServiceImpl(this.bookingRepository, this.orderRepository, this.paymentClient,
         this.ticketRepository, this.bookingService,
         this.seatReservationService, this.seatClient, this.pricingClient, this.flightClient,
-        Clock.fixed(NOW, ZoneOffset.UTC));
+        TransactionOperations.withoutTransaction(), Clock.fixed(NOW, ZoneOffset.UTC));
     this.booking = new Booking();
     this.booking.setId(UUID.randomUUID());
     this.booking.setUserId(this.userId);
@@ -98,9 +99,15 @@ class SeatChangeServiceImplTest {
     when(this.bookingRepository.findById(this.booking.getId())).thenReturn(Optional.of(this.booking));
   }
 
+  private final Ticket otherTicket = Ticket.builder().ticketStatus(TicketStatus.BOOKED).build();
+  private final Ticket oldTicket = Ticket.builder().ticketStatus(TicketStatus.BOOKED).build();
+
   private void ticketsAre(final TicketStatus status) {
+    this.otherTicket.setSeatInstanceId(this.otherSeat);
+    this.oldTicket.setSeatInstanceId(this.oldSeat);
+    this.oldTicket.setTicketStatus(status);
     when(this.ticketRepository.findByBookingId(this.booking.getId()))
-        .thenReturn(List.of(Ticket.builder().ticketStatus(status).bookingId(this.booking.getId()).build()));
+        .thenReturn(List.of(this.otherTicket, this.oldTicket));
   }
 
   private void departsAt(final LocalDateTime vietnamTime) {
@@ -134,6 +141,10 @@ class SeatChangeServiceImplTest {
     assertThat(hold.getValue().getFlightInstanceId()).isEqualTo(this.booking.getFlightInstanceId());
     verify(this.seatReservationService).confirmBooked(this.userId, List.of(this.newSeat));
     assertThat(this.booking.getSeatInstanceIds()).containsExactly(this.otherSeat, this.newSeat);
+    // Chỉ vé của hành khách đang ngồi ghế cũ đổi theo.
+    assertThat(this.oldTicket.getSeatInstanceId()).isEqualTo(this.newSeat);
+    assertThat(this.otherTicket.getSeatInstanceId()).isEqualTo(this.otherSeat);
+    verify(this.ticketRepository).saveAll(List.of(this.oldTicket));
     verify(this.seatReservationService).freeQuietly(List.of(this.oldSeat));
   }
 
