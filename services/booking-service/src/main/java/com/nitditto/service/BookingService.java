@@ -23,6 +23,9 @@ public interface BookingService {
      */
     BookingResponse getBookingById(UUID id, UUID requesterUserId, boolean requesterIsAdmin);
 
+    /** Không kiểm quyền: chỉ gọi sau khi đã xác minh link tra cứu của khách (BookingLookupService). */
+    BookingResponse getBookingForVerifiedGuest(UUID id);
+
     /** Xác nhận booking sau khi thanh toán thành công (payment-service gọi); idempotent, tự kiểm tra lại thanh toán. */
     BookingResponse confirmPayment(UUID id);
 

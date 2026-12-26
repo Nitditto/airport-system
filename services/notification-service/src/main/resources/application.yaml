@@ -70,6 +70,7 @@ kafka:
     booking-reservation-rescheduled: booking.reservation.rescheduled
     booking-reservation-payment-failed: booking.reservation.payment-failed
     booking-reservation-refunded: booking.reservation.refunded
+    booking-lookup-requested: booking.lookup.requested
     password-reset-requested: user.password.reset-requested
     audit-event-recorded: audit.event.recorded
   # Message xử lý hỏng (hết lượt thử lại hoặc payload không đọc được) sang <topic gốc><suffix>, vd. booking.reservation.confirmed.dlt.

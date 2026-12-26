@@ -24,6 +24,11 @@ class AccessPolicyTest {
       "GET,    /api/flights/search,                          PUBLIC",
       "POST,   /api/fares/search,                            PUBLIC",
       "GET,    /api/payments/vnpay-ipn,                      PUBLIC",
+      "POST,   /api/bookings/lookup,                         PUBLIC",
+      "POST,   /api/bookings/lookup/view,                    PUBLIC",
+      // chỉ đúng hai thao tác tra cứu là công khai
+      "GET,    /api/bookings/lookup,                         AUTHENTICATED",
+      "POST,   /api/bookings/lookup/other,                   AUTHENTICATED",
       "POST,   /api/payments/vnpay-ipn,                      AUTHENTICATED",
       "POST,   /api/airports,                                ADMIN",
       // hoàn tiền: chỉ ADMIN
