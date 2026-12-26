@@ -104,6 +104,9 @@ class AccessPolicyTest {
       "POST,   /api/bookings,                                AUTHENTICATED",
       "GET,    /api/bookings/airline/flight-instances/" + ID + "/manifest, AUTHENTICATED",
       "GET,    /api/bookings/airline/report,                 AUTHENTICATED",
+      "POST,   /api/bookings/airline/tickets/" + ID + "/check-in, OWNER",
+      "POST,   /api/bookings/airline/tickets/" + ID + "/board, OWNER",
+      "POST,   /api/bookings/" + ID + "/check-in,             AUTHENTICATED",
       "GET,    /api/flight-instances/load-factor,            AUTHENTICATED",
       "GET,    /api/users/profile,                           AUTHENTICATED",
       // dữ liệu của hãng

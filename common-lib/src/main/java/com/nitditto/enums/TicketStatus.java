@@ -1,5 +1,5 @@
 package com.nitditto.enums;
 
 public enum TicketStatus {
-    BOOKED, CANCELLED, USED, REFUNDED, EXPIRED
+    BOOKED, CHECKED_IN, BOARDED, CANCELLED, USED, REFUNDED, EXPIRED
 }

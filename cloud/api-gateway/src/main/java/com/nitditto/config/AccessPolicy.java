@@ -98,6 +98,8 @@ final class AccessPolicy {
 
             // --- Ghi của khách (ownership kiểm ở service).
             rule(POST, "/api/seat-instances/(hold|release)", Access.AUTHENTICATED),
+            // Check-in tại quầy / boarding: chỉ chủ hãng, service kiểm vé thuộc hãng của họ.
+            rule(POST, "/api/bookings/airline/tickets/[^/]+/(check-in|board)/?", Access.OWNER),
 
             // --- Luật chung theo nhóm.
             rule(ANY, "/api/(users|bookings|payments)(/.*)?", Access.AUTHENTICATED),

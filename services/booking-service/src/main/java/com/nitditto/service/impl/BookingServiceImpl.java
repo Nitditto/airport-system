@@ -281,6 +281,9 @@ public class BookingServiceImpl implements BookingService {
         final Booking booking = this.bookingRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", "id", id));
         requireOwner(booking, requesterUserId, "cancel");
+        if (this.ticketService.hasBoardedTicket(id)) {
+            throw new BusinessException("A passenger of this booking has already boarded");
+        }
         final BookingStatus previous = booking.getBookingStatus();
         if (previous == BookingStatus.CANCELLED) {
             return convertToBookingResponses(List.of(booking)).get(0);

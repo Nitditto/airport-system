@@ -34,6 +34,7 @@ public class Ticket extends BaseEntity {
     private String ticketNumber;
 
     @Enumerated(EnumType.STRING)
+    @Column(name = "ticket_status", length = 20)
     private TicketStatus ticketStatus;
 
     private Instant issuedAt;
