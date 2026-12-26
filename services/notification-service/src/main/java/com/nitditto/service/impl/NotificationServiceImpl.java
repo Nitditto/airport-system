@@ -1,10 +1,13 @@
 package com.nitditto.service.impl;
 
+import com.nitditto.enums.CabinClassType;
 import com.nitditto.enums.RefundStatus;
 import com.nitditto.exception.NotificationDeliveryException;
 import com.nitditto.model.Notification;
 import com.nitditto.model.NotificationType;
 import com.nitditto.payload.event.BookingLookupRequestedEvent;
+import com.nitditto.payload.event.BookingReservationEvent.TicketDetails;
+import com.nitditto.payload.event.BookingReservationEvent.TicketLine;
 import com.nitditto.payload.event.BookingReservationEvent;
 import com.nitditto.payload.event.PasswordResetRequestedEvent;
 import com.nitditto.service.NotificationRecordService;
@@ -14,11 +17,15 @@ import jakarta.mail.internet.MimeMessage;
 import java.nio.charset.StandardCharsets;
 import java.text.NumberFormat;
 import java.time.Clock;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailException;
@@ -176,7 +183,9 @@ public class NotificationServiceImpl implements NotificationService {
     context.setVariable("headline", copy.headline());
     context.setVariable("message", copy.message());
     context.setVariable("ctaLabel", copy.ctaLabel());
-    context.setVariable("ctaUrl", this.frontendUrl + copy.ctaPath());
+    // Link thẳng tới đơn (cần đăng nhập) thay vì danh sách, để khách check-in hoặc đổi ghế ngay.
+    context.setVariable("ctaUrl", this.frontendUrl + copy.ctaPath()
+        + ("/bookings".equals(copy.ctaPath()) && event.bookingId() != null ? "/" + event.bookingId() : ""));
     context.setVariable("bookingReference", event.bookingReference());
     context.setVariable("flightNumber", event.flightNumber());
     context.setVariable("originCode", event.originCode());
@@ -191,7 +200,78 @@ public class NotificationServiceImpl implements NotificationService {
     context.setVariable("total", paid && event.totalAmount() != null ? money(event.totalAmount()) : null);
     context.setVariable("refundNote", cancelled ? refundNote(event) : null);
     context.setVariable("passengers", event.passengerNames() == null ? List.of() : event.passengerNames());
+    context.setVariable("ticket", type == NotificationType.BOOKING_CONFIRMED && event.details() != null
+        ? ticketView(event.details(), event.totalAmount()) : null);
     return this.templateEngine.process("mail/booking", context);
+  }
+
+  /** Các dòng đã định dạng sẵn cho tấm vé; dòng nào thiếu dữ liệu thì null và template bỏ qua. */
+  record TicketView(String arriveTime, String arriveDate, String duration, String airline, String cabin,
+      List<TicketLine> tickets, String seats, String baggage, List<String> extras, List<Charge> charges) {
+  }
+
+  record Charge(String label, String amount) {
+  }
+
+  private static final Map<CabinClassType, String> CABIN_LABELS = Map.of(CabinClassType.ECONOMY, "Phổ thông",
+      CabinClassType.PREMIUM_ECONOMY, "Phổ thông đặc biệt", CabinClassType.BUSINESS, "Thương gia",
+      CabinClassType.FIRST, "Hạng nhất");
+
+  static TicketView ticketView(final TicketDetails details, final Double total) {
+    final LocalDateTime arrival = details.arrivalTime();
+    final String cabin = Stream.of(details.cabinClass() != null ? CABIN_LABELS.get(details.cabinClass()) : null,
+        details.fareName()).filter(part -> part != null && !part.isBlank()).distinct()
+        .collect(Collectors.joining(", "));
+    final List<String> bags = new ArrayList<>();
+    if (details.checkedBagPieces() != null && details.checkedBagPieces() > 0) {
+      bags.add("Ký gửi " + details.checkedBagPieces() + " kiện"
+          + (details.checkedBagMaxWeight() != null ? ", tối đa " + kg(details.checkedBagMaxWeight()) : ""));
+    } else if (details.checkedBagPieces() != null) {
+      bags.add("Không gồm hành lý ký gửi");
+    }
+    if (details.cabinBagMaxWeight() != null) {
+      bags.add("Xách tay " + kg(details.cabinBagMaxWeight()));
+    }
+    return new TicketView(
+        arrival != null ? arrival.format(TIME_FORMAT) : null,
+        arrival != null ? capitalize(arrival.format(DATE_FORMAT)) : null,
+        blankToNull(details.duration()),
+        blankToNull(details.airlineName()),
+        cabin.isEmpty() ? null : cabin,
+        details.tickets() == null ? List.of() : details.tickets(),
+        details.seatNumbers() == null || details.seatNumbers().isEmpty() ? null
+            : String.join(", ", details.seatNumbers()),
+        bags.isEmpty() ? null : String.join(". ", bags),
+        details.extras() == null ? List.of() : details.extras(),
+        charges(details, total));
+  }
+
+  // Giá vé = tổng đã trả trừ ghế và dịch vụ (pricing không lưu giá lúc mua); thiếu một phần thì chỉ hiện tổng.
+  private static List<Charge> charges(final TicketDetails details, final Double total) {
+    if (total == null || details.seatAmount() == null || details.extrasAmount() == null) {
+      return List.of();
+    }
+    final double fare = total - details.seatAmount() - details.extrasAmount();
+    if (fare < 0) {
+      return List.of();
+    }
+    final List<Charge> charges = new ArrayList<>();
+    charges.add(new Charge("Giá vé", money(fare)));
+    if (details.seatAmount() > 0) {
+      charges.add(new Charge("Chọn ghế", money(details.seatAmount())));
+    }
+    if (details.extrasAmount() > 0) {
+      charges.add(new Charge("Suất ăn và dịch vụ", money(details.extrasAmount())));
+    }
+    return charges.size() > 1 ? charges : List.of();
+  }
+
+  private static String kg(final Double weight) {
+    return (weight % 1 == 0 ? String.valueOf(weight.intValue()) : String.valueOf(weight)) + " kg";
+  }
+
+  private static String blankToNull(final String text) {
+    return text == null || text.isBlank() ? null : text;
   }
 
   // Cùng thông điệp với RefundNotice ở frontend để email và trang "Vé của tôi" nói giống nhau.

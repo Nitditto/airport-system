@@ -73,7 +73,21 @@
                                                         letter-spacing:-0.5px;white-space:nowrap;line-height:1;"
                           th:text="${destinationCode}">SGN</td>
                     </tr>
-                    <tr th:if="${departTime != null}">
+                    <!-- Có dữ liệu tấm vé: giờ đi dưới mã đi, giờ đến dưới mã đến. -->
+                    <tr th:if="${ticket != null and departTime != null}">
+                      <td style="padding-top:10px;white-space:nowrap;vertical-align:top;">
+                        <div style="font-size:18px;font-weight:700;color:#16202B;" th:text="${departTime}">20:30</div>
+                        <div style="font-size:13px;color:#5B6675;" th:text="${departDate}">Thứ Ba 10/11/2026</div>
+                      </td>
+                      <td align="center" style="padding-top:12px;font-size:13px;color:#5B6675;vertical-align:top;"
+                          th:text="${ticket.duration}">1h 25m</td>
+                      <td align="right" style="padding-top:10px;white-space:nowrap;vertical-align:top;">
+                        <div style="font-size:18px;font-weight:700;color:#16202B;" th:text="${ticket.arriveTime}">21:55</div>
+                        <div style="font-size:13px;color:#5B6675;"
+                             th:text="${ticket.arriveDate != departDate ? ticket.arriveDate : ''}"></div>
+                      </td>
+                    </tr>
+                    <tr th:if="${ticket == null and departTime != null}">
                       <td colspan="3" style="padding-top:10px;font-size:14px;color:#5B6675;">
                         Khởi hành <strong style="color:#16202B;" th:text="${departTime}">09:30</strong>,
                         <span th:text="${departDate}">Thứ Ba 08/12/2026</span>
@@ -104,22 +118,67 @@
                   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:15px;">
                     <tr th:if="${flightNumber != null}">
                       <td style="padding:8px 0;color:#5B6675;vertical-align:top;">Chuyến bay</td>
-                      <td align="right" style="padding:8px 0;font-weight:600;" th:text="${flightNumber}">VJ124</td>
+                      <td align="right" style="padding:8px 0;font-weight:600;"
+                          th:text="${ticket != null and ticket.airline != null ? flightNumber + ', ' + ticket.airline : flightNumber}">VJ124</td>
                     </tr>
-                    <tr th:if="${!passengers.isEmpty()}">
+                    <tr th:if="${ticket != null and ticket.cabin != null}">
+                      <td style="padding:8px 0;color:#5B6675;vertical-align:top;">Hạng vé</td>
+                      <td align="right" style="padding:8px 0;font-weight:600;" th:text="${ticket.cabin}">Phổ thông</td>
+                    </tr>
+                    <tr th:if="${ticket != null and ticket.seats != null}">
+                      <td style="padding:8px 0;color:#5B6675;vertical-align:top;">Ghế</td>
+                      <td align="right" style="padding:8px 0;font-weight:600;" th:text="${ticket.seats}">14A, 14B</td>
+                    </tr>
+                    <tr th:if="${ticket != null and ticket.baggage != null}">
+                      <td style="padding:8px 0;color:#5B6675;vertical-align:top;">Hành lý</td>
+                      <td align="right" style="padding:8px 0;font-weight:600;line-height:1.5;"
+                          th:text="${ticket.baggage}">Ký gửi 1 kiện, tối đa 23 kg</td>
+                    </tr>
+                    <tr th:if="${ticket != null and !ticket.extras.isEmpty()}">
+                      <td style="padding:8px 0;color:#5B6675;vertical-align:top;">Suất ăn và dịch vụ</td>
+                      <td align="right" style="padding:8px 0;font-weight:600;line-height:1.6;">
+                        <th:block th:each="item, it : ${ticket.extras}"><span th:text="${item}">Cơm gà</span><br th:unless="${it.last}"></th:block>
+                      </td>
+                    </tr>
+                    <!-- Mỗi hành khách một vé: tên kèm số vé. -->
+                    <tr th:if="${ticket != null and !ticket.tickets.isEmpty()}">
+                      <td style="padding:8px 0;color:#5B6675;vertical-align:top;"
+                          th:text="${ticket.tickets.size() > 1 ? 'Hành khách (' + ticket.tickets.size() + ')' : 'Hành khách'}">Hành khách</td>
+                      <td align="right" style="padding:8px 0;line-height:1.5;">
+                        <div th:each="line, it : ${ticket.tickets}" th:style="${it.last ? '' : 'padding-bottom:8px;'}">
+                          <div style="font-weight:600;" th:text="${line.passengerName}">Nguyễn An</div>
+                          <div style="font-size:13px;color:#5B6675;" th:text="${'Số vé ' + line.ticketNumber}">Số vé 7380000000011</div>
+                        </div>
+                      </td>
+                    </tr>
+                    <tr th:if="${(ticket == null or ticket.tickets.isEmpty()) and !passengers.isEmpty()}">
                       <td style="padding:8px 0;color:#5B6675;vertical-align:top;"
                           th:text="${passengers.size() > 1 ? 'Hành khách (' + passengers.size() + ')' : 'Hành khách'}">Hành khách</td>
                       <td align="right" style="padding:8px 0;font-weight:600;line-height:1.6;">
                         <th:block th:each="name, it : ${passengers}"><span th:text="${name}">Nguyễn An</span><br th:unless="${it.last}"></th:block>
                       </td>
                     </tr>
+                    <tr th:each="charge, it : ${ticket != null ? ticket.charges : {}}">
+                      <td th:style="${'padding:' + (it.first ? '12px' : '4px') + ' 0 4px;color:#5B6675;' + (it.first ? 'border-top:1px solid #E4E8EE;' : '')}"
+                          th:text="${charge.label}">Giá vé</td>
+                      <td align="right" th:style="${'padding:' + (it.first ? '12px' : '4px') + ' 0 4px;white-space:nowrap;' + (it.first ? 'border-top:1px solid #E4E8EE;' : '')}"
+                          th:text="${charge.amount}">3.000.000 ₫</td>
+                    </tr>
                     <tr th:if="${total != null}">
-                      <td style="padding:12px 0 8px;color:#5B6675;border-top:1px solid #E4E8EE;">Đã thanh toán</td>
-                      <td align="right" style="padding:12px 0 8px;font-size:18px;font-weight:700;color:#0F2942;
-                                               white-space:nowrap;border-top:1px solid #E4E8EE;"
+                      <!-- Có chi tiết giá thì đường kẻ nằm trên dòng giá đầu tiên, không lặp lại ở dòng tổng. -->
+                      <td th:with="split=${ticket == null or ticket.charges.isEmpty()}"
+                          th:style="${'padding:' + (split ? '12px' : '8px') + ' 0 8px;color:#5B6675;' + (split ? 'border-top:1px solid #E4E8EE;' : '')}">Đã thanh toán</td>
+                      <td align="right" th:with="split=${ticket == null or ticket.charges.isEmpty()}"
+                          th:style="${'padding:' + (split ? '12px' : '8px') + ' 0 8px;font-size:18px;font-weight:700;color:#0F2942;white-space:nowrap;' + (split ? 'border-top:1px solid #E4E8EE;' : '')}"
                           th:text="${total}">3.420.000 ₫</td>
                     </tr>
                   </table>
+                </td>
+              </tr>
+
+              <tr th:if="${ticket != null}">
+                <td class="px" style="padding:12px 36px 0;font-size:14px;line-height:1.6;color:#3D4855;">
+                  Check-in online mở từ 24 giờ đến 1 giờ trước giờ khởi hành, ngay trong trang đặt chỗ.
                 </td>
               </tr>
 

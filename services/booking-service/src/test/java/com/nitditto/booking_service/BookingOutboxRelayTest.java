@@ -14,6 +14,7 @@ import com.nitditto.client.FlightClient;
 import com.nitditto.client.PaymentClient;
 import com.nitditto.embeddable.ContactInfo;
 import com.nitditto.enums.BookingStatus;
+import com.nitditto.enums.CabinClassType;
 import com.nitditto.enums.RefundStatus;
 import com.nitditto.event.BookingOutboxRelay;
 import com.nitditto.model.Booking;
@@ -21,10 +22,13 @@ import com.nitditto.model.BookingOutboxEvent;
 import com.nitditto.model.Passenger;
 import com.nitditto.payload.dto.PaymentDTO;
 import com.nitditto.payload.event.BookingReservationEvent;
+import com.nitditto.payload.event.BookingReservationEvent.TicketDetails;
+import com.nitditto.payload.event.BookingReservationEvent.TicketLine;
 import com.nitditto.payload.response.ApiResponse;
 import com.nitditto.repository.BookingOutboxRepository;
 import com.nitditto.repository.BookingRepository;
 import com.nitditto.repository.PassengerRepository;
+import com.nitditto.service.TicketDetailsService;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -48,10 +52,11 @@ class BookingOutboxRelayTest {
   private final PassengerRepository passengerRepository = mock(PassengerRepository.class);
   private final FlightClient flightClient = mock(FlightClient.class);
   private final PaymentClient paymentClient = mock(PaymentClient.class);
+  private final TicketDetailsService ticketDetailsService = mock(TicketDetailsService.class);
   @SuppressWarnings("unchecked")
   private final KafkaTemplate<String, Object> kafkaTemplate = mock(KafkaTemplate.class);
   private final BookingOutboxRelay relay = new BookingOutboxRelay(this.outboxRepository, this.bookingRepository,
-      this.passengerRepository, this.flightClient, this.paymentClient, this.kafkaTemplate,
+      this.passengerRepository, this.flightClient, this.paymentClient, this.ticketDetailsService, this.kafkaTemplate,
       Clock.fixed(NOW, ZoneOffset.UTC), "booking.reservation.confirmed", "booking.reservation.cancelled",
       "booking.reservation.expired", "booking.reservation.rescheduled",
       "booking.reservation.payment-failed", "booking.reservation.refunded", 50, 7);
@@ -104,6 +109,24 @@ class BookingOutboxRelayTest {
     final BookingReservationEvent event = (BookingReservationEvent) payload.getValue();
     assertThat(event.refundAmount()).isEqualTo(1_200_000d);
     assertThat(event.refundStatus()).isEqualTo(RefundStatus.PENDING);
+  }
+
+  @Test
+  void confirmedRow_carriesTicketDetails_cancelledRowDoesNot() {
+    final TicketDetails details = new TicketDetails(null, "2h 05m", "SkyLine", "Phổ thông tiêu chuẩn",
+        CabinClassType.ECONOMY, List.of(new TicketLine("Nguyen An", "7380000000011")), List.of("14A"), 1, 23d, 7d,
+        List.of(), 0d, 0d);
+    when(this.ticketDetailsService.load(any(), any(), any())).thenReturn(Map.of(this.bookingId, details));
+    this.givenPending(this.pending(BookingStatus.CONFIRMED), this.pending(BookingStatus.CANCELLED));
+
+    this.relay.publishPending();
+
+    final ArgumentCaptor<Object> confirmed = ArgumentCaptor.forClass(Object.class);
+    verify(this.kafkaTemplate).send(eq("booking.reservation.confirmed"), anyString(), confirmed.capture());
+    assertThat(((BookingReservationEvent) confirmed.getValue()).details()).isEqualTo(details);
+    final ArgumentCaptor<Object> cancelled = ArgumentCaptor.forClass(Object.class);
+    verify(this.kafkaTemplate).send(eq("booking.reservation.cancelled"), anyString(), cancelled.capture());
+    assertThat(((BookingReservationEvent) cancelled.getValue()).details()).isNull();
   }
 
   @Test
