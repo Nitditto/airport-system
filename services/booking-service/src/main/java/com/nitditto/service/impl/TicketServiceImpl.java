@@ -61,7 +61,8 @@ public class TicketServiceImpl implements TicketService {
     public void cancelTicketsForBooking(final UUID bookingId) {
         final List<Ticket> tickets = this.ticketRepository.findByBookingId(bookingId);
         for (final Ticket ticket : tickets) {
-            if (ticket.getTicketStatus() == TicketStatus.BOOKED) {
+            // Đã check-in vẫn huỷ được (khách bỏ chuyến); BOARDED giữ nguyên, cancelBooking của khách chặn trước đó.
+            if (ticket.getTicketStatus() == TicketStatus.BOOKED || ticket.getTicketStatus() == TicketStatus.CHECKED_IN) {
                 ticket.setTicketStatus(TicketStatus.CANCELLED);
             }
         }
@@ -97,6 +98,11 @@ public class TicketServiceImpl implements TicketService {
     @Transactional
     public void deleteTicketsForBooking(final UUID bookingId) {
         this.ticketRepository.deleteByBookingId(bookingId);
+    }
+
+    @Override
+    public boolean hasBoardedTicket(final UUID bookingId) {
+        return this.ticketRepository.existsByBookingIdAndTicketStatus(bookingId, TicketStatus.BOARDED);
     }
 
     private String generateUniqueTicketNumber() {

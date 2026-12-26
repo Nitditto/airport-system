@@ -21,4 +21,6 @@ public interface TicketService {
     void expireTicketsForBooking(UUID bookingId);
 
     void deleteTicketsForBooking(UUID bookingId);
+
+    boolean hasBoardedTicket(UUID bookingId);
 }

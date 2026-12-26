@@ -3,6 +3,7 @@ package com.nitditto.service.impl;
 import com.nitditto.enums.AdminRefundMode;
 
 import com.nitditto.client.FlightClient;
+import com.nitditto.mapper.FlightInstanceTimes;
 import com.nitditto.client.PaymentClient;
 import com.nitditto.client.PricingClient;
 import com.nitditto.enums.PaymentStatus;
@@ -19,8 +20,6 @@ import com.nitditto.service.RefundPolicy;
 import feign.FeignException;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -38,7 +37,6 @@ import org.springframework.stereotype.Service;
 public class BookingRefundServiceImpl implements BookingRefundService {
 
   private static final int PAYMENT_BATCH = 200;
-  private static final ZoneId DEFAULT_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
   private final PaymentClient paymentClient;
   private final PricingClient pricingClient;
@@ -180,12 +178,6 @@ public class BookingRefundServiceImpl implements BookingRefundService {
     final ResponseEntity<ApiResponse<FlightInstanceResponse>> response =
         this.flightClient.getFlightInstance(booking.getFlightInstanceId());
     final FlightInstanceResponse flight = response.getBody() == null ? null : response.getBody().getData();
-    final LocalDateTime departure = flight == null ? null : flight.getDepartureDateTime();
-    if (departure == null) {
-      return null;
-    }
-    final ZoneId zone = flight.getDepartureAirport() != null && flight.getDepartureAirport().getTimeZone() != null
-        ? flight.getDepartureAirport().getTimeZone() : DEFAULT_ZONE;
-    return departure.atZone(zone).toInstant();
+    return FlightInstanceTimes.departureInstant(flight);
   }
 }
