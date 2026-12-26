@@ -67,7 +67,10 @@ class AccessPolicyTest {
       "PATCH,  /internal/bookings/" + ID + "/confirm-payment, DENY",
       // quản trị
       "GET,    /api/airlines,                                ADMIN",
-      "GET,    /api/airlines/admin,                          OWNER_OR_ADMIN",
+      "GET,    /api/airlines/admin,                          MEMBER_OR_ADMIN",
+      "GET,    /api/users/airline-staff,                     OWNER_WITH_AIRLINE",
+      "POST,   /api/users/airline-staff,                     OWNER_WITH_AIRLINE",
+      "PATCH,  /api/users/airline-staff/" + ID + "/status,   OWNER_WITH_AIRLINE",
       "POST,   /api/admin/airlines,                         ADMIN",
       "POST,   /api/admin/airlines/batch-by-owner-ids,      ADMIN",
       "POST,   /api/admin/airlines/" + ID + "/approve,       ADMIN",
@@ -103,11 +106,11 @@ class AccessPolicyTest {
       "POST,   /api/unknown/batch-by-ids,                    DENY",
       "POST,   /api/bookings,                                AUTHENTICATED",
       "GET,    /api/bookings/airline/flight-instances/" + ID + "/manifest, AUTHENTICATED",
-      "GET,    /api/bookings/airline/report,                 AUTHENTICATED",
-      "POST,   /api/bookings/airline/tickets/" + ID + "/check-in, OWNER",
-      "POST,   /api/bookings/airline/tickets/" + ID + "/board, OWNER",
+      "GET,    /api/bookings/airline/report,                 OWNER",
+      "POST,   /api/bookings/airline/tickets/" + ID + "/check-in, OWNER_OR_STAFF",
+      "POST,   /api/bookings/airline/tickets/" + ID + "/board, OWNER_OR_STAFF",
       "POST,   /api/bookings/" + ID + "/check-in,             AUTHENTICATED",
-      "GET,    /api/flight-instances/load-factor,            AUTHENTICATED",
+      "GET,    /api/flight-instances/load-factor,            OWNER",
       "GET,    /api/users/profile,                           AUTHENTICATED",
       // dữ liệu của hãng
       "GET,    /api/flights/" + ID + ",                      AUTHENTICATED",
@@ -151,5 +154,13 @@ class AccessPolicyTest {
   void publicRules_matchTheRawPathOnly_soMatrixOrCaseVariantsAreNotPublic() {
     assertThat(AccessPolicy.resolve(HttpMethod.GET, "/api/airports;x=1")).contains(Access.AUTHENTICATED);
     assertThat(AccessPolicy.resolve(HttpMethod.GET, "/API/airports")).contains(Access.AUTHENTICATED);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"/api/flights/airline, true", "/api/airlines/admin, true", "/api/bookings/airline/flight-instances/x/manifest, true",
+      "/api/bookings/airline, true", "/api/bookings, false", "/api/bookings/x, false", "/api/users/me, false",
+      "/api/payments, false"})
+  void airlineScopedPaths_areOnlyAirlineData(final String path, final boolean expected) {
+    assertThat(AccessPolicy.isAirlineScoped(path)).isEqualTo(expected);
   }
 }

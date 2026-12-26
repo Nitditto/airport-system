@@ -8,6 +8,9 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.cloud.client.loadbalancer.LoadBalanced;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -47,6 +50,39 @@ class ActingAdmin {
         }
         AUDIT.info("admin={} acts on airline={} owner={} {} {}", adminId, airlineId, ownerId, method, path);
         return UUID.fromString(ownerId);
+    }
+
+    /** Chủ hãng của hãng mà nhân viên làm việc; nhân viên chuyển tiếp như chủ hãng này. */
+    UUID ownerOfAirline(final UUID airlineId) {
+        final JsonNode data = this.fetchAirline(airlineId);
+        final String ownerId = data == null ? null : data.path("ownerId").asString(null);
+        if (ownerId == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "airline not found");
+        }
+        return UUID.fromString(ownerId);
+    }
+
+    /** Hãng của chủ hãng; chưa có hãng thì 403. */
+    UUID airlineOfOwner(final UUID ownerId) {
+        final JsonNode body;
+        try {
+            final HttpHeaders headers = new HttpHeaders();
+            headers.set("X-User-Id", ownerId.toString());
+            body = this.restTemplate.exchange("http://airline-core-service/api/airlines/admin", HttpMethod.GET,
+                    new HttpEntity<>(headers), JsonNode.class).getBody();
+        } catch (final RestClientResponseException ex) {
+            if (ex.getStatusCode().value() == HttpStatus.NOT_FOUND.value()) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "owner has no airline");
+            }
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "airline lookup failed");
+        } catch (final RestClientException ex) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "airline lookup failed");
+        }
+        final String airlineId = body == null ? null : body.path("data").path("id").asString(null);
+        if (airlineId == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "owner has no airline");
+        }
+        return UUID.fromString(airlineId);
     }
 
     private UUID parse(final String airlineHeader) {

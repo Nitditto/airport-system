@@ -10,6 +10,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import java.time.LocalDateTime;
+import java.util.UUID;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -22,7 +23,9 @@ import lombok.Setter;
 @NoArgsConstructor
 @AllArgsConstructor
 @Entity
-@Table(name = "users", indexes = @Index(name = "idx_users_role_status", columnList = "role, status"))
+@Table(name = "users", indexes = {
+    @Index(name = "idx_users_role_status", columnList = "role, status"),
+    @Index(name = "idx_users_airline_role", columnList = "airline_id, role")})
 public class User extends BaseEntity {
 
   @Column(nullable = false)
@@ -38,6 +41,10 @@ public class User extends BaseEntity {
 
   @Column(nullable = false)
   private UserRole role;
+
+  // Chỉ nhân viên hãng có; gateway dùng để biết nhân viên làm việc cho hãng nào.
+  @Column(name = "airline_id")
+  private UUID airlineId;
 
   private LocalDateTime lastLogin;
 

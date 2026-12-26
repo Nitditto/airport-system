@@ -89,9 +89,13 @@ public class UserServiceImpl implements UserService {
     this.requireActiveAdmin(actorId);
     final User user = this.userRepository.findById(targetId)
         .orElseThrow(() -> new ResourceNotFoundException("User", "id", targetId));
+    if (role == UserRole.ROLE_AIRLINE_STAFF && user.getRole() != role) {
+      throw new BusinessException("Airline staff accounts are created by the airline owner");
+    }
     if (user.getRole() != role) {
       final UserRole previousRole = user.getRole();
       user.setRole(role);
+      user.setAirlineId(null);
       user.setTokenVersion(user.getTokenVersion() + 1);
       this.audit(actorId, "USER_ROLE_CHANGED", targetId, Map.of("from", previousRole.name(), "to", role.name()));
       log.info("User role changed: userId={} role={} actorId={}", targetId, role, actorId);
@@ -147,6 +151,9 @@ public class UserServiceImpl implements UserService {
     if (request.getRole() == UserRole.ROLE_USER) {
       throw new BusinessException("Customers register themselves; only owner or admin accounts can be created here");
     }
+    if (request.getRole() == UserRole.ROLE_AIRLINE_STAFF) {
+      throw new BusinessException("Airline staff accounts are created by the airline owner");
+    }
     final String email = request.getEmail().trim();
     if (this.userRepository.existsByEmail(email)) {
       throw new BusinessException("Email already registered");
@@ -189,7 +196,7 @@ public class UserServiceImpl implements UserService {
         targetId, null, detail));
   }
 
-  private static String generateTemporaryPassword() {
+  static String generateTemporaryPassword() {
     final StringBuilder password = new StringBuilder(PASSWORD_LENGTH);
     for (int i = 0; i < PASSWORD_LENGTH; i++) {
       password.append(PASSWORD_ALPHABET.charAt(RANDOM.nextInt(PASSWORD_ALPHABET.length())));

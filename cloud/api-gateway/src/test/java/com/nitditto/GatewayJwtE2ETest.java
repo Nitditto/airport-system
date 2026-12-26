@@ -52,6 +52,7 @@ class GatewayJwtE2ETest {
   private static final String ROLE_ADMIN = "ROLE_SYSTEM_ADMIN";
   private static final String ROLE_USER = "ROLE_USER";
   private static final String ROLE_OWNER = "ROLE_AIRLINE_OWNER";
+  private static final String ROLE_STAFF = "ROLE_AIRLINE_STAFF";
 
   // airline-core giả: GET /api/airlines/{id} trả chủ hãng cố định; hai id đặc biệt để thử 404 và lỗi tra cứu.
   private static final UUID ACTING_AIRLINE = UUID.fromString("00000000-0000-0000-0000-00000000a111");
@@ -653,6 +654,86 @@ class GatewayJwtE2ETest {
   }
 
   @Nested
+  @DisplayName("airline staff")
+  class AirlineStaff {
+
+    @Test
+    void staff_readsAirlineData_andChecksIn_asTheOwnerOfTheirAirline() throws Exception {
+      final UUID staffId = UUID.randomUUID();
+      final String token = token(staffId, ROLE_STAFF, SECRET, 60_000, ACTING_AIRLINE);
+
+      assertThat(send("GET", "/api/flights/airline", token, Map.of("X-User-Id", SPOOFED), null).statusCode())
+          .isEqualTo(200);
+      assertThat(send("POST", "/api/bookings/airline/tickets/" + UUID.randomUUID() + "/check-in", token,
+          Map.of("X-Acting-Staff-Id", SPOOFED), null).statusCode()).isEqualTo(200);
+
+      final List<StubRequest> forwarded = RECEIVED.stream()
+          .filter(r -> !r.path().startsWith("/api/airlines/")).toList();
+      assertThat(forwarded).hasSize(2);
+      for (final StubRequest request : forwarded) {
+        assertThat(request.headers("X-User-Id")).containsExactly(ACTING_OWNER.toString());
+        assertThat(request.headers("X-User-Roles")).containsExactly(ROLE_OWNER);
+        assertThat(request.headers("X-Acting-Staff-Id")).containsExactly(staffId.toString());
+      }
+    }
+
+    @Test
+    void staff_cannotEditAirlineData_norSeeRevenue_norManageStaff() throws Exception {
+      final String token = token(UUID.randomUUID(), ROLE_STAFF, SECRET, 60_000, ACTING_AIRLINE);
+
+      assertThat(send("POST", "/api/fares", token, Map.of(), "{}").statusCode()).isEqualTo(403);
+      assertThat(send("PUT", "/api/flights/" + UUID.randomUUID(), token, Map.of(), "{}").statusCode())
+          .isEqualTo(403);
+      assertThat(send("GET", "/api/bookings/airline/report", token, Map.of(), null).statusCode()).isEqualTo(403);
+      assertThat(send("GET", "/api/users/airline-staff", token, Map.of(), null).statusCode()).isEqualTo(403);
+      assertThat(RECEIVED).isEmpty();
+    }
+
+    @Test
+    void staff_keepsOwnIdentity_outsideAirlineData() throws Exception {
+      final UUID staffId = UUID.randomUUID();
+      final String token = token(staffId, ROLE_STAFF, SECRET, 60_000, ACTING_AIRLINE);
+
+      assertThat(send("GET", "/api/users/profile", token, Map.of(), null).statusCode()).isEqualTo(200);
+
+      assertThat(RECEIVED).hasSize(1);
+      assertThat(RECEIVED.get(0).headers("X-User-Id")).containsExactly(staffId.toString());
+      assertThat(RECEIVED.get(0).headers("X-User-Roles")).containsExactly(ROLE_STAFF);
+    }
+
+    @Test
+    void staffWithoutAirline_isRejectedOnAirlineData() throws Exception {
+      final String token = token(UUID.randomUUID(), ROLE_STAFF, SECRET, 60_000);
+
+      assertThat(send("GET", "/api/flights/airline", token, Map.of(), null).statusCode()).isEqualTo(403);
+      assertThat(RECEIVED).isEmpty();
+    }
+
+    @Test
+    void owner_managingStaff_getsTheirAirlineFromTheGateway_notFromTheClient() throws Exception {
+      final String token = token(ACTING_OWNER, ROLE_OWNER, SECRET, 60_000);
+
+      assertThat(send("GET", "/api/users/airline-staff", token, Map.of("X-Airline-Id", SPOOFED), null)
+          .statusCode()).isEqualTo(200);
+
+      final StubRequest forwarded = RECEIVED.get(RECEIVED.size() - 1);
+      assertThat(forwarded.path()).isEqualTo("/api/users/airline-staff");
+      assertThat(forwarded.headers("X-Airline-Id")).containsExactly(ACTING_AIRLINE.toString());
+    }
+
+    @Test
+    void ownerWithoutAirline_cannotManageStaff_andClientAirlineHeaderIsStripped() throws Exception {
+      final String owner = token(UUID.randomUUID(), ROLE_OWNER, SECRET, 60_000);
+      assertThat(send("GET", "/api/users/airline-staff", owner, Map.of(), null).statusCode()).isEqualTo(403);
+
+      final String user = token(UUID.randomUUID(), ROLE_USER, SECRET, 60_000);
+      assertThat(send("GET", "/api/bookings", user, Map.of("X-Airline-Id", SPOOFED), null).statusCode())
+          .isEqualTo(200);
+      assertThat(RECEIVED.get(RECEIVED.size() - 1).headers("X-Airline-Id")).isEmpty();
+    }
+  }
+
+  @Nested
   class PaymentInitiate {
 
     @Test
@@ -808,8 +889,14 @@ class GatewayJwtE2ETest {
 
   private static String token(final UUID userId, final String authorities, final String secret,
       final long ttlMillis) {
+    return token(userId, authorities, secret, ttlMillis, null);
+  }
+
+  private static String token(final UUID userId, final String authorities, final String secret,
+      final long ttlMillis, final UUID airlineId) {
     final long now = System.currentTimeMillis();
     return Jwts.builder()
+        .claim("airlineId", airlineId == null ? null : airlineId.toString())
         .issuedAt(new Date(now - 120_000))
         .expiration(new Date(now + ttlMillis))
         .claim("email", "e2e@test.com")
@@ -841,7 +928,12 @@ class GatewayJwtE2ETest {
     final String path = exchange.getRequestURI().getPath();
     if ("GET".equals(exchange.getRequestMethod()) && path.startsWith("/api/airlines/")) {
       final String id = path.substring("/api/airlines/".length());
-      if (id.equals(ACTING_AIRLINE.toString())) {
+      if ("admin".equals(id)) {
+        final List<String> caller = exchange.getRequestHeaders().get("X-User-Id");
+        if (caller != null && caller.contains(ACTING_OWNER.toString())) {
+          json = "{\"success\":true,\"data\":{\"id\":\"" + ACTING_AIRLINE + "\",\"ownerId\":\"" + ACTING_OWNER + "\"}}";
+        }
+      } else if (id.equals(ACTING_AIRLINE.toString())) {
         json = "{\"success\":true,\"data\":{\"id\":\"" + id + "\",\"ownerId\":\"" + ACTING_OWNER + "\"}}";
       } else if (id.equals(MISSING_AIRLINE.toString())) {
         status = 404;

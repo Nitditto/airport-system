@@ -6,6 +6,7 @@ import org.springframework.cloud.gateway.server.mvc.handler.GatewayRouterFunctio
 import org.springframework.cloud.gateway.server.mvc.handler.HandlerFunctions;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.function.RequestPredicates;
@@ -15,6 +16,8 @@ import org.springframework.web.servlet.function.ServerRequest;
 import org.springframework.web.servlet.function.ServerResponse;
 
 import java.util.Arrays;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -32,6 +35,10 @@ public class RouteConfig {
     private static final String USER_ROLES_HEADER = "X-User-Roles";
     private static final String OWNER_ROLE = UserRole.ROLE_AIRLINE_OWNER.name();
     private static final String ADMIN_ROLE = UserRole.ROLE_SYSTEM_ADMIN.name();
+    private static final String STAFF_ROLE = UserRole.ROLE_AIRLINE_STAFF.name();
+    private static final String AIRLINE_ID_HEADER = "X-Airline-Id";
+    private static final String ACTING_STAFF_HEADER = "X-Acting-Staff-Id";
+    private static final Logger STAFF_AUDIT = LoggerFactory.getLogger("audit.staff-act");
 
 
     private final JwtUtil jwtUtil;
@@ -147,12 +154,49 @@ public class RouteConfig {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "access denied");
         }
         final Set<UserRole> roles = access.get().roles();
-        if (roles.isEmpty()) {
+        final ServerRequest permitted = roles.isEmpty() ? authenticated : this.requireAnyRole(authenticated, roles);
+        return switch (access.get()) {
+            case OWNER_OR_ACTING_ADMIN -> this.actAsOwnerIfAdmin(request, permitted);
+            case OWNER_WITH_AIRLINE -> this.withOwnerAirline(permitted);
+            default -> this.actAsOwnerIfStaff(request, permitted);
+        };
+    }
+
+    private ServerRequest withOwnerAirline(final ServerRequest authenticated) {
+        final UUID airlineId = this.actingAdmin.airlineOfOwner(
+                UUID.fromString(authenticated.headers().firstHeader(USER_ID_HEADER)));
+        return ServerRequest.from(authenticated).headers(headers -> headers.set(AIRLINE_ID_HEADER,
+                airlineId.toString())).build();
+    }
+
+    /**
+     * Nhân viên gọi vào dữ liệu của hãng: chuyển tiếp như chủ hãng của họ, giống {@link #actAsOwnerIfAdmin}, để mọi kiểm
+     * tra sở hữu ở service chạy nguyên. Thao tác nhân viên được làm đã giới hạn bằng role ở AccessPolicy.
+     */
+    private ServerRequest actAsOwnerIfStaff(final ServerRequest original, final ServerRequest authenticated) {
+        if (!this.rolesOf(authenticated).contains(STAFF_ROLE) || !AccessPolicy.isAirlineScoped(original.path())) {
             return authenticated;
         }
-        final ServerRequest permitted = this.requireAnyRole(authenticated, roles);
-        return access.get() == AccessPolicy.Access.OWNER_OR_ACTING_ADMIN ? this.actAsOwnerIfAdmin(request, permitted)
-                : permitted;
+        final String airlineHeader = authenticated.headers().firstHeader(AIRLINE_ID_HEADER);
+        if (airlineHeader == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "staff has no airline");
+        }
+        final String staffId = authenticated.headers().firstHeader(USER_ID_HEADER);
+        final UUID ownerId = this.actingAdmin.ownerOfAirline(UUID.fromString(airlineHeader));
+        if (original.method() != HttpMethod.GET) {
+            STAFF_AUDIT.info("staff={} acts on airline={} owner={} {} {}", staffId, airlineHeader, ownerId,
+                    original.method().name(), original.path());
+        }
+        return ServerRequest.from(authenticated).headers(headers -> {
+            headers.set(USER_ID_HEADER, ownerId.toString());
+            headers.set(USER_ROLES_HEADER, OWNER_ROLE);
+            headers.set(ACTING_STAFF_HEADER, staffId);
+        }).build();
+    }
+
+    private Set<String> rolesOf(final ServerRequest request) {
+        return Set.copyOf(Arrays.stream(request.headers().firstHeader(USER_ROLES_HEADER).split(","))
+                .map(String::trim).toList());
     }
 
     /** Admin (không phải chủ hãng) sửa/xoá hộ: đổi danh tính chuyển tiếp thành chủ hãng đích, giữ admin ở header riêng. */
@@ -195,6 +239,12 @@ public class RouteConfig {
                     // chỉ gateway được đặt X-Acting-Admin-Id (actAsOwnerIfAdmin); header client tự gửi không đi tiếp
                     headers.remove(ActingAdmin.ADMIN_HEADER);
                     headers.remove(ActingAdmin.AIRLINE_HEADER);
+                    headers.remove(ACTING_STAFF_HEADER);
+                    if (identity.airlineId() == null) {
+                        headers.remove(AIRLINE_ID_HEADER);
+                    } else {
+                        headers.set(AIRLINE_ID_HEADER, identity.airlineId().toString());
+                    }
                 }).build();
     }
 
@@ -235,6 +285,8 @@ public class RouteConfig {
                     headers.remove(USER_ROLES_HEADER);
                     headers.remove(ActingAdmin.ADMIN_HEADER);
                     headers.remove(ActingAdmin.AIRLINE_HEADER);
+                    headers.remove(ACTING_STAFF_HEADER);
+                    headers.remove(AIRLINE_ID_HEADER);
                 }).build();
     }
 
