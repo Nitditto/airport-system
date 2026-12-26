@@ -86,4 +86,5 @@ kafka:
     booking-reservation-rescheduled: booking.reservation.rescheduled
     booking-reservation-payment-failed: booking.reservation.payment-failed
     booking-reservation-refunded: booking.reservation.refunded
+    booking-lookup-requested: booking.lookup.requested
     audit-event-recorded: audit.event.recorded

@@ -192,6 +192,11 @@ public class BookingServiceImpl implements BookingService {
         return convertToBookingResponses(List.of(booking)).get(0);
     }
 
+    @Override
+    public BookingResponse getBookingForVerifiedGuest(final UUID id) {
+        return convertToBookingResponses(List.of(this.findBooking(id))).get(0);
+    }
+
     private Booking findBooking(final UUID id) {
         return this.bookingRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", "id", id));

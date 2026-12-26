@@ -72,6 +72,8 @@ final class AccessPolicy {
             rule(GET, "/api/payments/check-payment-vnpay/?", Access.PUBLIC),
             // IPN của VNPay (server gọi server, không có JWT): payment-service kiểm chữ ký trước khi làm gì.
             rule(GET, "/api/payments/vnpay-ipn/?", Access.PUBLIC),
+            // Tra cứu booking không đăng nhập: luôn trả cùng một kết quả, chỉ gửi link về email liên hệ của booking.
+            rule(POST, "/api/bookings/lookup(/view)?/?", Access.PUBLIC),
 
             // --- Đọc theo lô.
             // POST nhưng bản chất là đọc (n-plus-one-batching.md); đứng trước luật ghi quản trị (airports).

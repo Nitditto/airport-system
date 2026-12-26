@@ -69,4 +69,6 @@ public interface BookingRepository extends JpaRepository<Booking, UUID>, JpaSpec
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select b from Booking b where b.id = :id")
     Optional<Booking> findByIdForUpdate(@Param("id") UUID id);
+
+    Optional<Booking> findByBookingReference(String bookingReference);
 }

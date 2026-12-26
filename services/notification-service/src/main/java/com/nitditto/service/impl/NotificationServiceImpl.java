@@ -4,6 +4,7 @@ import com.nitditto.enums.RefundStatus;
 import com.nitditto.exception.NotificationDeliveryException;
 import com.nitditto.model.Notification;
 import com.nitditto.model.NotificationType;
+import com.nitditto.payload.event.BookingLookupRequestedEvent;
 import com.nitditto.payload.event.BookingReservationEvent;
 import com.nitditto.payload.event.PasswordResetRequestedEvent;
 import com.nitditto.service.NotificationRecordService;
@@ -135,6 +136,36 @@ public class NotificationServiceImpl implements NotificationService {
     } catch (final MailException | MessagingException ex) {
       this.recordService.markFailed(notification.getId(), ex.getMessage());
       log.warn("Password reset email failed eventId={} userId={}: {}", event.eventId(), event.userId(),
+          ex.getMessage());
+      throw new NotificationDeliveryException("Could not send notification " + event.eventId(), ex);
+    }
+  }
+
+  @Override
+  public void notifyBookingLookup(final BookingLookupRequestedEvent event) {
+    if (!event.expiresAt().isAfter(this.clock.instant())) {
+      log.info("Skip expired booking lookup eventId={} bookingId={}", event.eventId(), event.bookingId());
+      return;
+    }
+    final String subject = "Link xem đặt chỗ " + event.bookingReference();
+    final Optional<Notification> started = this.recordService.begin(event.eventId(), NotificationType.BOOKING_LOOKUP,
+        event.bookingId(), event.email(), subject);
+    if (started.isEmpty()) {
+      log.info("Skip duplicate booking lookup eventId={} bookingId={}", event.eventId(), event.bookingId());
+      return;
+    }
+    final Context context = new Context(VI);
+    context.setVariable("bookingReference", event.bookingReference());
+    // Token base64url nên không cần mã hoá thêm khi nối vào URL.
+    context.setVariable("ctaUrl", this.frontendUrl + "/booking-lookup?token=" + event.lookupToken());
+    final Notification notification = started.get();
+    try {
+      this.send(event.email(), subject, this.templateEngine.process("mail/booking-lookup", context));
+      this.recordService.markSent(notification.getId());
+      log.info("Sent booking lookup eventId={} bookingId={}", event.eventId(), event.bookingId());
+    } catch (final MailException | MessagingException ex) {
+      this.recordService.markFailed(notification.getId(), ex.getMessage());
+      log.warn("Booking lookup email failed eventId={} bookingId={}: {}", event.eventId(), event.bookingId(),
           ex.getMessage());
       throw new NotificationDeliveryException("Could not send notification " + event.eventId(), ex);
     }

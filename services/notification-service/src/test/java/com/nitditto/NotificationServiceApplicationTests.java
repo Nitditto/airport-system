@@ -226,6 +226,24 @@ class NotificationServiceApplicationTests {
   }
 
   @Test
+  void bookingLookup_sendsOneTimeLinkToContactEmail() throws Exception {
+    final java.time.Instant now = java.time.Instant.now();
+    final com.nitditto.payload.event.BookingLookupRequestedEvent event =
+        com.nitditto.payload.event.BookingLookupRequestedEvent.of(now, UUID.randomUUID(), "BK7QX2A1",
+            "an@example.com", "look_XYZ-9", now.plus(Duration.ofMinutes(30)));
+
+    this.notificationService.notifyBookingLookup(event);
+
+    final ArgumentCaptor<MimeMessage> sent = ArgumentCaptor.forClass(MimeMessage.class);
+    verify(this.mailSender, times(1)).send(sent.capture());
+    assertThat(sent.getValue().getSubject()).isEqualTo("Link xem đặt chỗ BK7QX2A1");
+    assertThat((String) sent.getValue().getContent())
+        .contains("BK7QX2A1", "http://localhost:5173/booking-lookup?token=look_XYZ-9");
+    assertThat(this.notificationRepository.findByEventId(event.eventId())).get()
+        .extracting(Notification::getType).isEqualTo(NotificationType.BOOKING_LOOKUP);
+  }
+
+  @Test
   void sameEventTwice_sendsOnlyOneEmail() {
     final BookingReservationEvent event = event();
 
