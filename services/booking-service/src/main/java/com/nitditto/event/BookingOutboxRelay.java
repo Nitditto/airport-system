@@ -8,6 +8,9 @@ import com.nitditto.model.BookingOutboxEvent;
 import com.nitditto.model.Passenger;
 import com.nitditto.payload.dto.PaymentDTO;
 import com.nitditto.payload.event.BookingReservationEvent;
+import com.nitditto.payload.event.BookingReservationEvent.TicketDetails;
+import com.nitditto.service.TicketDetailsService;
+import com.nitditto.service.impl.TicketDetailsServiceImpl;
 import com.nitditto.payload.response.FlightInstanceResponse;
 import com.nitditto.repository.BookingOutboxRepository;
 import com.nitditto.repository.BookingRepository;
@@ -24,7 +27,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.common.errors.RetriableException;
 import org.springframework.beans.factory.annotation.Value;
@@ -60,6 +62,7 @@ public class BookingOutboxRelay {
   private final PassengerRepository passengerRepository;
   private final FlightClient flightClient;
   private final PaymentClient paymentClient;
+  private final TicketDetailsService ticketDetailsService;
   private final KafkaTemplate<String, Object> kafkaTemplate;
   private final Map<BookingStatus, String> topics;
   private final Map<BookingOutboxEvent.Kind, String> kindTopics;
@@ -70,7 +73,8 @@ public class BookingOutboxRelay {
   @SuppressWarnings("checkstyle:ParameterNumber")
   public BookingOutboxRelay(final BookingOutboxRepository outboxRepository, final BookingRepository bookingRepository,
       final PassengerRepository passengerRepository, final FlightClient flightClient,
-      final PaymentClient paymentClient, final KafkaTemplate<String, Object> kafkaTemplate, final Clock clock,
+      final PaymentClient paymentClient, final TicketDetailsService ticketDetailsService,
+      final KafkaTemplate<String, Object> kafkaTemplate, final Clock clock,
       @Value("${kafka.topics.booking-reservation-confirmed}") final String confirmedTopic,
       @Value("${kafka.topics.booking-reservation-cancelled}") final String cancelledTopic,
       @Value("${kafka.topics.booking-reservation-expired}") final String expiredTopic,
@@ -84,6 +88,7 @@ public class BookingOutboxRelay {
     this.passengerRepository = passengerRepository;
     this.flightClient = flightClient;
     this.paymentClient = paymentClient;
+    this.ticketDetailsService = ticketDetailsService;
     this.kafkaTemplate = kafkaTemplate;
     this.clock = clock;
     this.topics = Map.of(BookingStatus.CONFIRMED, confirmedTopic, BookingStatus.CANCELLED, cancelledTopic,
@@ -221,11 +226,17 @@ public class BookingOutboxRelay {
         flight != null ? flight.getDepartureDateTime() : null,
         payment != null ? payment.getAmount() : null,
         data.passengerNames().getOrDefault(booking.getId(), List.of()),
-        row.getRefundAmount(), row.getRefundStatus());
+        row.getRefundAmount(), row.getRefundStatus(),
+        isConfirmation(row) ? data.ticketDetails().get(booking.getId()) : null);
   }
 
   private record Enrichment(Map<UUID, Booking> bookings, Map<UUID, List<String>> passengerNames,
-      Map<UUID, FlightInstanceResponse> flights, Map<UUID, PaymentDTO> payments) {
+      Map<UUID, FlightInstanceResponse> flights, Map<UUID, PaymentDTO> payments,
+      Map<UUID, TicketDetails> ticketDetails) {
+  }
+
+  private static boolean isConfirmation(final BookingOutboxEvent row) {
+    return row.getKind() == null && row.getBookingStatus() == BookingStatus.CONFIRMED;
   }
 
   // Mỗi loại dữ liệu một truy vấn/lời gọi batch (batch-size ≤ 200 nên không cần chia lô).
@@ -233,12 +244,18 @@ public class BookingOutboxRelay {
     final List<UUID> bookingIds = batch.stream().map(BookingOutboxEvent::getBookingId).distinct().toList();
     final Map<UUID, Booking> bookings = this.bookingRepository.findAllById(bookingIds).stream()
         .collect(Collectors.toMap(Booking::getId, Function.identity()));
-    final Map<UUID, List<String>> names = this.passengerRepository.findByBookingIdIn(bookingIds).stream()
-        .collect(Collectors.groupingBy(Passenger::getBookingId,
-            Collectors.mapping(BookingOutboxRelay::fullName, Collectors.toList())));
+    final Map<UUID, List<Passenger>> passengers = this.passengerRepository.findByBookingIdIn(bookingIds).stream()
+        .collect(Collectors.groupingBy(Passenger::getBookingId));
+    final Map<UUID, List<String>> names = passengers.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey,
+        e -> e.getValue().stream().map(TicketDetailsServiceImpl::fullName).toList()));
     final List<UUID> flightIds = bookings.values().stream().map(Booking::getFlightInstanceId)
         .filter(Objects::nonNull).distinct().toList();
-    return new Enrichment(bookings, names, this.fetchFlights(flightIds), this.fetchPayments(bookingIds));
+    final Map<UUID, FlightInstanceResponse> flights = this.fetchFlights(flightIds);
+    // Chỉ email xác nhận đặt vé cần dữ liệu tấm vé; các event khác không tốn thêm lời gọi.
+    final List<Booking> confirmed = batch.stream().filter(BookingOutboxRelay::isConfirmation)
+        .map(row -> bookings.get(row.getBookingId())).filter(Objects::nonNull).distinct().toList();
+    return new Enrichment(bookings, names, flights, this.fetchPayments(bookingIds),
+        this.ticketDetailsService.load(confirmed, passengers, flights));
   }
 
   private Map<UUID, FlightInstanceResponse> fetchFlights(final List<UUID> flightIds) {
@@ -260,12 +277,5 @@ public class BookingOutboxRelay {
       log.warn("Payment lookup failed for booking outbox ({} bookings): {}", bookingIds.size(), ex.getMessage());
       return Map.of();
     }
-  }
-
-  // Họ trước tên như vé và UI ("Nguyễn An"); tên rỗng không để lại khoảng trắng hay "null".
-  private static String fullName(final Passenger passenger) {
-    return Stream.of(passenger.getLastName(), passenger.getFirstName())
-        .filter(part -> part != null && !part.isBlank())
-        .collect(Collectors.joining(" "));
   }
 }

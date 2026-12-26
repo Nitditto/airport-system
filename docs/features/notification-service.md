@@ -64,6 +64,7 @@ FROM booking_outbox WHERE status IN ('PENDING', 'FAILED') ORDER BY created_at;
 | `totalAmount` | số tiền thanh toán (VND), `null` nếu chưa thanh toán (vd. hết hạn) |
 | `passengerNames` | "Họ Tên" từng hành khách |
 | `refundAmount`, `refundStatus` | chỉ khi huỷ: amount `null` = chưa thanh toán, `0` = vé không được hoàn; status `PENDING`/`SUCCESS`/`FAILED`, `null` = không có yêu cầu hoàn. Email huỷ hiện câu hoàn tiền giống `RefundNotice` ở frontend |
+| `details` | chỉ ở event xác nhận (`TicketDetails`, booking-service `TicketDetailsService` gom theo lô): giờ đến, thời gian bay, hãng, hạng và tên loại giá, số vé từng hành khách, ghế (theo cả đơn), hành lý miễn cước, suất ăn và dịch vụ, tiền ghế và dịch vụ. Email dựng tấm vé từ đây; giá vé = tổng trừ ghế và dịch vụ. Thiếu phần nào thì dòng đó bị bỏ |
 
 Một record dùng chung cho 3 topic. Đổi schema: chỉ **thêm** field (rule `kafka-events.md`).
 
