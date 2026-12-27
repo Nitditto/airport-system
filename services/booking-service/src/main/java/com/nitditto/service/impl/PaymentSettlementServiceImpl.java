@@ -32,7 +32,8 @@ public class PaymentSettlementServiceImpl implements PaymentSettlementService {
       log.warn("Booking {} is {} but payment {} succeeded: refunding the customer", bookingId, ex.getBookingStatus(),
           ex.getPaymentId());
       // Lỗi gọi payment-service nổi lên: Kafka retry; đường HTTP của payment-service chỉ ghi log (Kafka vẫn giữ event).
-      this.bookingRefundService.refundUnfulfillablePayment(bookingId, ex.getMessage());
+      // Với hành trình, id trong lỗi là chặng đầu (chặng giữ payment), có thể khác id được gọi.
+      this.bookingRefundService.refundUnfulfillablePayment(ex.getBookingId(), ex.getMessage());
       return ex.getBookingStatus();
     }
   }

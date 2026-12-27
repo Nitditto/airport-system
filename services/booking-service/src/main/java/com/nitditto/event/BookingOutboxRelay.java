@@ -224,7 +224,7 @@ public class BookingOutboxRelay {
         flight != null && flight.getDepartureAirport() != null ? flight.getDepartureAirport().getIataCode() : null,
         flight != null && flight.getArrivalAirport() != null ? flight.getArrivalAirport().getIataCode() : null,
         flight != null ? flight.getDepartureDateTime() : null,
-        payment != null ? payment.getAmount() : null,
+        booking.getTotalAmount() != null ? booking.getTotalAmount() : payment != null ? payment.getAmount() : null,
         data.passengerNames().getOrDefault(booking.getId(), List.of()),
         row.getRefundAmount(), row.getRefundStatus(),
         isConfirmation(row) ? data.ticketDetails().get(booking.getId()) : null);

@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.nitditto.enums.BookingStatus;
 import com.nitditto.payload.request.BookingRequest;
+import com.nitditto.payload.request.TripBookingRequest;
 import com.nitditto.payload.response.AirlineReportRow;
 import com.nitditto.payload.response.ApiResponse;
 import com.nitditto.payload.response.BookingResponse;
@@ -55,6 +56,17 @@ public class BookingController {
     final PaymentInitiateResponse response = this.idempotencyService.execute(userId, idempotencyKey,
         bookingRequest, PaymentInitiateResponse.class,
         () -> this.bookingService.createBooking(bookingRequest, userId));
+    return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response));
+  }
+
+  // Khứ hồi / nhiều chặng: một thanh toán cho cả hành trình.
+  @PostMapping("/trip")
+  public ResponseEntity<ApiResponse<PaymentInitiateResponse>> createTrip(
+      @RequestHeader("X-User-Id") final UUID userId,
+      @RequestHeader(value = "Idempotency-Key", required = false) final String idempotencyKey,
+      @Valid @RequestBody final TripBookingRequest tripRequest) {
+    final PaymentInitiateResponse response = this.idempotencyService.execute(userId, idempotencyKey,
+        tripRequest, PaymentInitiateResponse.class, () -> this.bookingService.createTrip(tripRequest, userId));
     return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response));
   }
 

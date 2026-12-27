@@ -48,9 +48,53 @@ public class BookingRefundServiceImpl implements BookingRefundService {
 
   @Override
   public Outcome refundForCancellation(final Booking booking, final UUID requesterUserId) {
-    return this.refundPaidBooking(booking, payment -> RefundPolicy.evaluate(this.fareRulesOf(booking),
-            payment.getAmount(), this.departureOf(booking), this.clock.instant()),
+    return this.refundPaidBooking(booking, List.of(booking), payment -> RefundPolicy.evaluate(
+            this.fareRulesOf(booking), payment.getAmount(), this.departureOf(booking), this.clock.instant()),
         "Booking " + booking.getBookingReference() + " cancelled by the customer", requesterUserId);
+  }
+
+  @Override
+  public Outcome refundTripForCancellation(final List<Booking> legs, final UUID requesterUserId) {
+    final Booking lead = leadOf(legs);
+    return this.refundPaidBooking(lead, legs, payment -> this.tripPolicy(legs),
+        "Trip of booking " + lead.getBookingReference() + " cancelled by the customer", requesterUserId);
+  }
+
+  @Override
+  public Outcome refundTripForAdminCancellation(final List<Booking> legs, final AdminRefundMode mode,
+      final String reason, final UUID actorId) {
+    if (mode == AdminRefundMode.NONE) {
+      return new Outcome(0.0, null, "Cancelled by an administrator without a refund");
+    }
+    final Booking lead = leadOf(legs);
+    final Function<PaymentDTO, RefundPolicy.Decision> decide = mode == AdminRefundMode.FULL
+        ? payment -> new RefundPolicy.Decision(payment.getAmount(), "Refunded in full by an administrator")
+        : payment -> this.tripPolicy(legs);
+    return this.refundPaidBooking(lead, legs, decide, truncate("Trip of booking " + lead.getBookingReference()
+        + " cancelled by an administrator: " + reason, 255), actorId);
+  }
+
+  private static Booking leadOf(final List<Booking> legs) {
+    return legs.stream().filter(b -> b.getPaymentBookingId() == null).findFirst().orElse(legs.get(0));
+  }
+
+  // Mỗi chặng hoàn theo luật vé và giá riêng của nó: chặng đã bay hoặc quá hạn hoàn thì 0, các chặng khác vẫn hoàn.
+  private RefundPolicy.Decision tripPolicy(final List<Booking> legs) {
+    final ApiResponse<Map<UUID, FlightInstanceResponse>> response = this.flightClient.getFlightInstancesByIds(
+        legs.stream().map(Booking::getFlightInstanceId).distinct().toList());
+    final Map<UUID, FlightInstanceResponse> flights = response == null || response.getData() == null
+        ? Map.of() : response.getData();
+    double total = 0;
+    String firstNote = null;
+    for (final Booking leg : legs) {
+      final RefundPolicy.Decision decision = RefundPolicy.evaluate(this.fareRulesOf(leg),
+          leg.getTotalAmount() == null ? 0.0 : leg.getTotalAmount(),
+          FlightInstanceTimes.departureInstant(flights.get(leg.getFlightInstanceId())), this.clock.instant());
+      total += decision.amount();
+      firstNote = firstNote == null ? decision.note() : firstNote;
+    }
+    return total > 0 ? new RefundPolicy.Decision(total, "Refunded according to the fare rules of each flight")
+        : new RefundPolicy.Decision(0.0, firstNote);
   }
 
   @Override
@@ -63,12 +107,12 @@ public class BookingRefundServiceImpl implements BookingRefundService {
         ? payment -> new RefundPolicy.Decision(payment.getAmount(), "Refunded in full by an administrator")
         : payment -> RefundPolicy.evaluate(this.fareRulesOf(booking), payment.getAmount(), this.departureOf(booking),
             this.clock.instant());
-    return this.refundPaidBooking(booking, decide, truncate("Booking " + booking.getBookingReference()
+    return this.refundPaidBooking(booking, List.of(booking), decide, truncate("Booking " + booking.getBookingReference()
         + " cancelled by an administrator: " + reason, 255), actorId);
   }
 
-  private Outcome refundPaidBooking(final Booking booking, final Function<PaymentDTO, RefundPolicy.Decision> decide,
-      final String refundReason, final UUID requesterUserId) {
+  private Outcome refundPaidBooking(final Booking booking, final List<Booking> legs,
+      final Function<PaymentDTO, RefundPolicy.Decision> decide, final String refundReason, final UUID requesterUserId) {
     final PaymentDTO payment = this.findPayment(booking.getId());
     if (payment == null || payment.getPaymentStatus() == null || payment.getAmount() == null) {
       log.warn("Confirmed booking {} has no payment record to refund", booking.getBookingReference());
@@ -90,7 +134,9 @@ public class BookingRefundServiceImpl implements BookingRefundService {
     final RefundResponse refund = this.paymentClient.requestRefund(RefundRequest.builder()
         .bookingId(booking.getId()).amount(decision.amount()).reason(refundReason)
         .requestedBy(requesterUserId == null ? null : requesterUserId.toString()).build()).getData();
-    this.refundSeatChanges(booking, refundReason, requesterUserId);
+    for (final Booking leg : legs) {
+      this.refundSeatChanges(leg, refundReason, requesterUserId);
+    }
     return new Outcome(decision.amount(), refund.getStatus(), noteFor(decision, refund));
   }
 

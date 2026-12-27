@@ -197,6 +197,50 @@ class BookingConfirmationServiceImplTest {
     verify(this.paymentClient, never()).getPaymentsByBookingIds(any());
   }
 
+  @Test
+  void confirmPayment_ofAnyTripLeg_confirmsEveryLegWithTheLeadPayment() {
+    final UUID tripId = UUID.randomUUID();
+    final Booking lead = pendingBooking(NOW.minusSeconds(60));
+    lead.setTripId(tripId);
+    final List<UUID> returnSeats = List.of(UUID.randomUUID());
+    final Booking back = Booking.builder().userId(this.userId).tripId(tripId).paymentBookingId(this.bookingId)
+        .seatInstanceIds(returnSeats).bookingStatus(BookingStatus.PENDING).build();
+    back.setId(UUID.randomUUID());
+    when(this.bookingRepository.findByIdForUpdate(back.getId())).thenReturn(Optional.of(back));
+    when(this.bookingRepository.findByTripIdForUpdate(tripId)).thenReturn(List.of(lead, back));
+    givenPayment(PaymentStatus.SUCCESS);
+    org.mockito.Mockito.lenient().when(this.bookingRepository.findByIdForUpdate(this.bookingId))
+        .thenReturn(Optional.of(lead));
+
+    assertThat(this.service.confirmPayment(back.getId())).isEqualTo(BookingStatus.CONFIRMED);
+
+    assertThat(lead.getBookingStatus()).isEqualTo(BookingStatus.CONFIRMED);
+    assertThat(back.getBookingStatus()).isEqualTo(BookingStatus.CONFIRMED);
+    assertThat(back.getPaymentId()).isEqualTo(lead.getPaymentId()).isNotNull();
+    verify(this.ticketService).issueTicketsForBooking(back.getId());
+  }
+
+  @Test
+  void confirmPayment_ofATrip_whoseReturnSeatIsGone_freesTheOutboundSeats_andAsksForARefundOnTheLead() {
+    final UUID tripId = UUID.randomUUID();
+    final Booking lead = pendingBooking(NOW.minusSeconds(60));
+    lead.setTripId(tripId);
+    final List<UUID> returnSeats = List.of(UUID.randomUUID());
+    final Booking back = Booking.builder().userId(this.userId).tripId(tripId).paymentBookingId(this.bookingId)
+        .seatInstanceIds(returnSeats).bookingStatus(BookingStatus.PENDING).build();
+    back.setId(UUID.randomUUID());
+    when(this.bookingRepository.findByTripIdForUpdate(tripId)).thenReturn(List.of(lead, back));
+    givenPayment(PaymentStatus.SUCCESS);
+    org.mockito.Mockito.lenient().doThrow(new BusinessException("taken")).when(this.seatReservationService)
+        .confirmBooked(this.userId, returnSeats);
+
+    assertThatThrownBy(() -> this.service.confirmPayment(this.bookingId))
+        .isInstanceOfSatisfying(PaidBookingNotConfirmableException.class,
+            ex -> assertThat(ex.getBookingId()).isEqualTo(this.bookingId));
+    verify(this.seatReservationService).freeQuietly(this.seats);
+    assertThat(back.getBookingStatus()).isEqualTo(BookingStatus.PENDING);
+  }
+
   private Booking pendingBooking(final Instant createdAt) {
     final Booking booking = Booking.builder().userId(this.userId).bookingReference("BK12345678")
         .seatInstanceIds(this.seats).bookingStatus(BookingStatus.PENDING).build();

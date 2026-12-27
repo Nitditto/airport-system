@@ -4,6 +4,7 @@ import com.nitditto.enums.AdminRefundMode;
 
 import com.nitditto.enums.BookingStatus;
 import com.nitditto.payload.request.BookingRequest;
+import com.nitditto.payload.request.TripBookingRequest;
 import com.nitditto.payload.response.BookingResponse;
 import com.nitditto.payload.response.PaymentInitiateResponse;
 
@@ -14,6 +15,8 @@ import java.util.List;
 import java.util.UUID;
 
 public interface BookingService {
+
+    PaymentInitiateResponse createTrip(TripBookingRequest request, UUID userId);
 
     PaymentInitiateResponse createBooking(BookingRequest request, UUID userId);
 

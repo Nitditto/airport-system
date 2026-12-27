@@ -77,7 +77,9 @@ public class BookingMapper {
                 .fareTaxesAndFees(fare != null ? fare.getTaxesAndFees() : null)
                 .fareAirlineFees(fare != null ? fare.getAirlineFees() : null)
                 // Số tiền đã thanh toán/được yêu cầu thanh toán là nguồn chính xác nhất cho tổng đơn.
-                .totalAmount(payment != null ? payment.getAmount() : null)
+                .totalAmount(booking.getTotalAmount() != null ? booking.getTotalAmount()
+                        : payment != null ? payment.getAmount() : null)
+                .tripId(booking.getTripId())
 
                 .contactInfo(booking.getContactInfo())
                 .build();

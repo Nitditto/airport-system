@@ -106,6 +106,7 @@ class AccessPolicyTest {
       "POST,   /api/cities/batch-by-ids,                     ADMIN",
       "POST,   /api/unknown/batch-by-ids,                    DENY",
       "POST,   /api/bookings,                                AUTHENTICATED",
+      "POST,   /api/bookings/trip,                           AUTHENTICATED",
       "GET,    /api/bookings/airline/flight-instances/" + ID + "/manifest, AUTHENTICATED",
       "GET,    /api/bookings/airline/report,                 OWNER",
       "POST,   /api/bookings/airline/tickets/" + ID + "/check-in, OWNER_OR_STAFF",

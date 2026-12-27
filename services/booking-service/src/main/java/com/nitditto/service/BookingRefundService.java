@@ -6,6 +6,7 @@ import com.nitditto.enums.RefundStatus;
 import com.nitditto.model.Booking;
 import com.nitditto.payload.dto.PaymentDTO;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -46,6 +47,15 @@ public interface BookingRefundService {
    * mỗi payment); payment đã hoàn hoặc không phải SUCCESS thì bỏ qua. Lỗi gọi payment-service nổi lên để người gọi thử lại.
    */
   Outcome refundUnfulfillablePayment(UUID bookingId, String reason);
+
+  /**
+   * Khách huỷ cả hành trình: một yêu cầu hoàn trên payment của chặng đầu, số hoàn là tổng số hoàn của từng chặng theo
+   * luật vé và giá riêng của chặng đó.
+   */
+  Outcome refundTripForCancellation(List<Booking> legs, UUID requesterUserId);
+
+  /** Như {@link #refundForAdminCancellation} cho cả hành trình; {@code FULL} hoàn toàn bộ số đã trả. */
+  Outcome refundTripForAdminCancellation(List<Booking> legs, AdminRefundMode mode, String reason, UUID actorId);
 
   /** Như trên nhưng dùng payment đã tải sẵn (từ {@link #findPayments}) để huỷ hàng loạt không phải tra từng booking. */
   Outcome refundUnfulfillablePayment(UUID bookingId, PaymentDTO payment, String reason);

@@ -2,12 +2,14 @@ package com.nitditto.service;
 
 import com.nitditto.client.PaymentClient;
 import com.nitditto.enums.BookingStatus;
+import com.nitditto.model.Booking;
 import com.nitditto.payload.dto.PaymentDTO;
 import com.nitditto.repository.BookingRepository;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -66,11 +68,17 @@ public class ExpiredBookingSweeper {
     if (due.isEmpty()) {
       return 0;
     }
-    final Map<UUID, PaymentDTO> payments = this.paymentClient.getPaymentsByBookingIds(due).getData();
+    // Chặng sau của hành trình không có payment riêng: tra theo payment của chặng đầu, kẻo hết hạn chặng đã trả tiền.
+    final Map<UUID, UUID> paymentKeys = this.bookingRepository.findAllById(due).stream()
+        .collect(Collectors.toMap(Booking::getId, Booking::paymentKey));
+    final Map<UUID, PaymentDTO> payments = this.paymentClient
+        .getPaymentsByBookingIds(due.stream().map(id -> paymentKeys.getOrDefault(id, id)).distinct().toList())
+        .getData();
     int expired = 0;
     for (final UUID bookingId : due) {
       try {
-        if (this.bookingConfirmationService.expireIfStale(bookingId, payments.get(bookingId))
+        if (this.bookingConfirmationService.expireIfStale(bookingId,
+            payments.get(paymentKeys.getOrDefault(bookingId, bookingId)))
             == BookingStatus.EXPIRED) {
           expired++;
         }

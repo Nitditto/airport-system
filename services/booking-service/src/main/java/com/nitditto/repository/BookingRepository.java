@@ -36,6 +36,8 @@ public interface BookingRepository extends JpaRepository<Booking, UUID>, JpaSpec
         UUID getAirlineId();
 
         BookingStatus getBookingStatus();
+        UUID getPaymentBookingId();
+        Double getTotalAmount();
     }
 
     List<CreatedStatus> findByCreatedAtGreaterThanEqual(Instant from);
@@ -71,4 +73,11 @@ public interface BookingRepository extends JpaRepository<Booking, UUID>, JpaSpec
     Optional<Booking> findByIdForUpdate(@Param("id") UUID id);
 
     Optional<Booking> findByBookingReference(String bookingReference);
+
+    List<Booking> findByTripIdIn(Collection<UUID> tripIds);
+
+    // Khoá mọi chặng theo cùng thứ tự id để hai luồng xác nhận/huỷ cùng hành trình không khoá chéo nhau.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select b from Booking b where b.tripId = :tripId order by b.id")
+    List<Booking> findByTripIdForUpdate(@Param("tripId") UUID tripId);
 }
