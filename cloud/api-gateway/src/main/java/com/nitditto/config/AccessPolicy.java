@@ -70,6 +70,7 @@ final class AccessPolicy {
             rule(GET, "/api/airports(/[^/]+|/city/[^/]+)?/?", Access.PUBLIC),
             rule(GET, "/api/flight-instances/search/?", Access.PUBLIC),
             rule(GET, "/api/flights/search/?", Access.PUBLIC),
+            rule(GET, "/api/flights/fare-calendar/?", Access.PUBLIC),
             rule(GET, "/api/cabin-classes/aircraft/[^/]+/?", Access.PUBLIC),
             rule(POST, "/api/fares/search/?", Access.PUBLIC),
             rule(GET, "/api/payments/check-payment-vnpay/?", Access.PUBLIC),

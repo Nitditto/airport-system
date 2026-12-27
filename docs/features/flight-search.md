@@ -49,7 +49,21 @@ Số lời gọi sang service khác là hằng số theo số loại dữ liệu
 - Lọc ghế theo `availableSeats` tổng của chuyến (seat-service đồng bộ con số này sang flight-ops qua Kafka `seat.inventory.changed`), chưa theo từng hạng ghế.
 - Chưa có cache. Hướng mở rộng (cần hỏi trước, CLAUDE.md §2): CQRS + search engine (Elasticsearch/Redis) với read model đồng bộ qua Kafka (`flight.instance.created`, đổi giá vé), search thẳng vào index — bỏ giới hạn 200 và phân trang trong bộ nhớ.
 
+## Giá đặt sớm
+
+Giá mỗi fare nhân theo số ngày còn tới giờ khởi hành (`AdvancePurchasePricing` ở common-lib), chỉ áp lên `baseFare`; thuế và phí giữ nguyên, phần chênh làm tròn 1.000đ.
+
+| Còn lại | ≥ 60 ngày | ≥ 30 | ≥ 14 | ≥ 7 | ≥ 3 | < 3 |
+|---|---|---|---|---|---|---|
+| Hệ số | 0,75 | 0,85 | 0,95 | 1,0 | 1,15 | 1,3 |
+
+`/search`, `/fare-calendar` (flight-ops) và lúc tạo booking (`BookingTargetResolver`, booking-service) dùng cùng công thức, nên số tiền phải trả khớp giá khách vừa thấy. Bậc giá đang cố định cho mọi hãng.
+
+## Lịch giá (`GET /api/flights/fare-calendar`)
+
+Công khai. Tham số `departureAirportId`, `arrivalAirportId`, `from`, `to` (ISO date, tối đa 93 ngày), `passengers` (1 to 9), `cabinClass`. Trả `[{ date, lowestPrice }]` chỉ cho ngày còn chuyến mở bán và còn ghế, giá thấp nhất đã tính giá đặt sớm. Một lần gọi pricing cho cả khoảng; đọc tối đa 1.000 suất bay (vượt thì log warn và bỏ phần sau).
+
 ## Kiểm thử
 
-- `FlightSearchServiceImplTest` (số call cố định, lọc, sort, phân trang, validate), `GatewayJwtE2ETest` (route công khai, POST vẫn 401).
+- `AdvancePurchasePricingTest` (bậc giá, ranh giới ngày), `FlightSearchServiceImplTest` (lịch giá, số call cố định, lọc, sort, phân trang, validate), `GatewayJwtE2ETest` (route công khai, POST vẫn 401).
 - Đã chạy stack thật qua gateway với 20 ca (không JWT): lọc giá/hãng/alliance/khung giờ/thời lượng, sắp xếp, phân trang, 400/404, endpoint cũ vẫn 200.

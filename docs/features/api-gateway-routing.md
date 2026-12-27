@@ -64,7 +64,7 @@ Luật khai báo theo thứ tự, **luật đầu tiên khớp thắng, không k
 
 Các nhóm luật hiện có (xem `AccessPolicy.RULES` để có danh sách đầy đủ):
 
-- **Công khai** (khách tìm chuyến): `GET /api/airports…`, `GET /api/flights/search`, `GET /api/flight-instances/search`, `GET /api/cabin-classes/aircraft/{id}`, `POST /api/fares/search`, `GET /api/payments/check-payment-vnpay`, `GET /api/payments/vnpay-ipn` (VNPay gọi server-to-server, tự kiểm chữ ký).
+- **Công khai** (khách tìm chuyến): `GET /api/airports…`, `GET /api/flights/search`, `GET /api/flights/fare-calendar`, `GET /api/flight-instances/search`, `GET /api/cabin-classes/aircraft/{id}`, `POST /api/fares/search`, `GET /api/payments/check-payment-vnpay`, `GET /api/payments/vnpay-ipn` (VNPay gọi server-to-server, tự kiểm chữ ký).
 - **Admin** (dữ liệu gốc): `GET /api/admin/airports` (phân trang, cả sân bay ngừng dùng); `POST /api/admin/cities/import` và `POST /api/admin/airports/import` nhận `multipart/form-data` phần `file` (CSV UTF-8, tối đa 5000 dòng; có lỗi thì không ghi dòng nào và trả lỗi theo số dòng).
 - **Admin**: `GET /api/airlines`; `/api/admin/**` (kể cả `/api/admin/airlines/{id}/(approve|reactivate|suspend|ban)` và `POST /api/admin/airlines/batch-by-owner-ids`); `GET /api/users`, `POST /api/users/batch-by-ids`, `PATCH /api/users/{id}/(status|role)` (user-service kiểm lại người gọi còn là admin hoạt động trong DB, vì JWT cũ của admin đã bị khoá/hạ quyền vẫn qua gateway tới khi hết hạn; nhờ vậy luôn còn ít nhất một admin); ghi `flight-instance-cabins`, `cities`, `airports`.
 - **Batch đọc**: `POST /api/<resource>/batch-by-ids` là đọc (`AUTHENTICATED`), chỉ với resource nằm trong allowlist; resource mới phải được thêm tường minh.
