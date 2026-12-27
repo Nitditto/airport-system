@@ -40,6 +40,16 @@ public final class FlightInstanceSpecs {
         cb.greaterThan(root.get("departureDateTime"), earliest));
   }
 
+  /** Khởi hành từ đầu ngày {@code from} tới hết ngày {@code to}, và sau {@code now} (giờ địa phương sân bay đi). */
+  public static Specification<FlightInstance> departsBetweenDatesAfter(final LocalDate from, final LocalDate to,
+      final LocalDateTime now) {
+    final LocalDateTime start = from.atStartOfDay();
+    final LocalDateTime earliest = now.isAfter(start) ? now : start;
+    return (root, query, cb) -> cb.and(
+        cb.greaterThan(root.get("departureDateTime"), earliest),
+        cb.lessThan(root.get("departureDateTime"), to.plusDays(1).atStartOfDay()));
+  }
+
   public static Specification<FlightInstance> forAdmin(final AdminFlightInstanceFilter filter) {
     return (root, query, cb) -> {
       final List<Predicate> where = new ArrayList<>();

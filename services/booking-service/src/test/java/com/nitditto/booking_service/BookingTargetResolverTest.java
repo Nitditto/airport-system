@@ -47,7 +47,8 @@ class BookingTargetResolverTest {
 
   @BeforeEach
   void setUp() {
-    this.resolver = new BookingTargetResolver(this.airlineClient, this.flightClient, this.pricingClient);
+    this.resolver = new BookingTargetResolver(this.airlineClient, this.flightClient, this.pricingClient,
+        java.time.Clock.systemUTC());
   }
 
   @Test

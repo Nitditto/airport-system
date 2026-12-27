@@ -3,13 +3,16 @@ package com.nitditto.service.integration;
 import com.nitditto.client.AirlineClient;
 import com.nitditto.client.FlightClient;
 import com.nitditto.client.PricingClient;
+import com.nitditto.domain.AdvancePurchasePricing;
 import com.nitditto.enums.FlightStatus;
 import com.nitditto.exception.BusinessException;
 import com.nitditto.exception.ResourceNotFoundException;
+import com.nitditto.mapper.FlightInstanceTimes;
 import com.nitditto.payload.request.BookingRequest;
 import com.nitditto.payload.response.ApiResponse;
 import com.nitditto.payload.response.FareResponse;
 import com.nitditto.payload.response.FlightInstanceResponse;
+import java.time.Clock;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -27,8 +30,9 @@ public class BookingTargetResolver {
   private final AirlineClient airlineClient;
   private final FlightClient flightClient;
   private final PricingClient pricingClient;
+  private final Clock clock;
 
-  /** Chuyến và fare đã xác thực của một booking. */
+  /** Chuyến và fare đã xác thực của một booking; {@code fare.totalPrice} đã là giá đặt sớm tại thời điểm đặt. */
   public record BookingTarget(UUID airlineId, UUID flightInstanceId, FareResponse fare) {
   }
 
@@ -55,7 +59,9 @@ public class BookingTargetResolver {
     if (fare.getCabinClassType() != null && fare.getCabinClassType() != request.getCabinClassType()) {
       throw new BusinessException("Fare is for a different cabin class than requested");
     }
-    return new BookingTarget(instance.getAirlineId(), instance.getId(), fare);
+    // Cùng công thức với kết quả tìm chuyến (flight-ops) để số tiền phải trả khớp giá khách vừa thấy.
+    return new BookingTarget(instance.getAirlineId(), instance.getId(), AdvancePurchasePricing.applyTo(fare,
+        FlightInstanceTimes.departureInstant(instance), this.clock.instant()));
   }
 
   private FlightInstanceResponse flightInstance(final UUID id) {

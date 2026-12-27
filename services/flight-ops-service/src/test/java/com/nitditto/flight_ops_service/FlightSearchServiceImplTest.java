@@ -32,6 +32,10 @@ import com.nitditto.repository.FlightRepository;
 import com.nitditto.service.impl.FlightSearchServiceImpl;
 import com.nitditto.service.integration.FlightInstanceAssembler;
 import com.nitditto.service.integration.ReferenceDataLoader;
+import java.time.Clock;
+import java.time.ZoneId;
+import com.nitditto.payload.request.FareCalendarRequest;
+import com.nitditto.payload.response.DailyFareResponse;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -78,7 +82,8 @@ class FlightSearchServiceImplTest {
     lenient().when(this.airlineClient.getLockedAirlineIds()).thenReturn(ApiResponse.success(List.of()));
     final ReferenceDataLoader loader = new ReferenceDataLoader(this.airlineClient, this.locationClient);
     this.service = new FlightSearchServiceImpl(this.flightInstanceRepository, this.flightRepository,
-        this.locationClient, this.seatClient, this.pricingClient, loader, new FlightInstanceAssembler(loader));
+        this.locationClient, this.seatClient, this.pricingClient, loader, new FlightInstanceAssembler(loader),
+        Clock.systemUTC());
   }
 
   @Test
@@ -219,6 +224,52 @@ class FlightSearchServiceImplTest {
   }
 
   // --- helpers ---
+
+  @Test
+  void fareCalendar_returnsLowestPerDay_withAdvancePurchasePrice_inFixedCalls() {
+    final LocalDate today = LocalDate.of(2027, 1, 1);
+    final ZoneId zone = ZoneId.systemDefault();
+    final ReferenceDataLoader loader = new ReferenceDataLoader(this.airlineClient, this.locationClient);
+    final FlightSearchServiceImpl service = new FlightSearchServiceImpl(this.flightInstanceRepository,
+        this.flightRepository, this.locationClient, this.seatClient, this.pricingClient, loader,
+        new FlightInstanceAssembler(loader), Clock.fixed(today.atStartOfDay(zone).toInstant(), zone));
+    final Flight flightA = flight(this.aircraftA);
+    final FlightInstance early = instance(flightA, 8, 10);
+    early.setDepartureDateTime(today.plusDays(90).atTime(8, 0));
+    final FlightInstance late = instance(flightA, 8, 10);
+    late.setDepartureDateTime(today.plusDays(10).atTime(8, 0));
+    stubDatabase(List.of(late, early), flightA);
+    stubCabins(Map.of(this.aircraftA, cabin(this.cabinA)));
+    when(this.pricingClient.getLowestFarePerFlight(any(), eq(this.cabinA))).thenReturn(ApiResponse.success(
+        Map.of(flightA.getId(), fare(flightA, this.cabinA, 1_250_000.0).toBuilder().baseFare(1_000_000.0).build())));
+    final FareCalendarRequest request = new FareCalendarRequest();
+    request.setDepartureAirportId(this.departureId);
+    request.setArrivalAirportId(this.arrivalId);
+    request.setFrom(today);
+    request.setTo(today.plusDays(92));
+    request.setPassengers(1);
+    request.setCabinClass(CabinClassType.ECONOMY);
+
+    // Đặt trước 90 ngày: giá cơ bản x0.75; trước 10 ngày: giá gốc. Ngày sớm hơn đứng trước.
+    assertThat(service.getFareCalendar(request)).containsExactly(
+        new DailyFareResponse(today.plusDays(10), 1_250_000.0),
+        new DailyFareResponse(today.plusDays(90), 1_000_000.0));
+    verify(this.pricingClient, times(1)).getLowestFarePerFlight(any(), any());
+  }
+
+  @Test
+  void fareCalendar_rejectsRangeLongerThanThreeMonths() {
+    final FareCalendarRequest request = new FareCalendarRequest();
+    request.setDepartureAirportId(this.departureId);
+    request.setArrivalAirportId(this.arrivalId);
+    request.setFrom(DATE);
+    request.setTo(DATE.plusDays(94));
+    request.setPassengers(1);
+    request.setCabinClass(CabinClassType.ECONOMY);
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> this.service.getFareCalendar(request))
+        .isInstanceOf(com.nitditto.exception.BusinessException.class);
+  }
 
   private FlightSearchRequest.FlightSearchRequestBuilder request() {
     return FlightSearchRequest.builder().departureAirportId(this.departureId).arrivalAirportId(this.arrivalId)

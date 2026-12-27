@@ -22,6 +22,7 @@ class AccessPolicyTest {
       "GET,    /api/airports,                                PUBLIC",
       "GET,    /api/airports/city/" + ID + ",                PUBLIC",
       "GET,    /api/flights/search,                          PUBLIC",
+      "GET,    /api/flights/fare-calendar,                   PUBLIC",
       "POST,   /api/fares/search,                            PUBLIC",
       "GET,    /api/payments/vnpay-ipn,                      PUBLIC",
       "POST,   /api/bookings/lookup,                         PUBLIC",
