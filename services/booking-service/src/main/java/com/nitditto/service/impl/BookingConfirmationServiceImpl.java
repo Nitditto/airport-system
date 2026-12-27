@@ -16,6 +16,7 @@ import com.nitditto.service.SeatReservationService;
 import com.nitditto.service.TicketService;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
@@ -57,6 +58,9 @@ public class BookingConfirmationServiceImpl implements BookingConfirmationServic
   @Transactional(propagation = Propagation.REQUIRES_NEW)
   public BookingStatus confirmPayment(final UUID bookingId) {
     final Booking booking = this.lock(bookingId);
+    if (booking.getTripId() != null) {
+      return this.confirmTrip(booking.getTripId());
+    }
     if (booking.getBookingStatus() == BookingStatus.CONFIRMED) {
       return BookingStatus.CONFIRMED;
     }
@@ -101,6 +105,62 @@ public class BookingConfirmationServiceImpl implements BookingConfirmationServic
     return BookingStatus.CONFIRMED;
   }
 
+  /**
+   * Cả hành trình xác nhận cùng lúc vì chỉ có một khoản thanh toán: chốt ghế từng chặng, chặng nào hỏng thì trả ghế các
+   * chặng đã chốt và ném lỗi trên chặng đầu (giữ payment) để hoàn toàn bộ.
+   */
+  private BookingStatus confirmTrip(final UUID tripId) {
+    final List<Booking> legs = this.bookingRepository.findByTripIdForUpdate(tripId);
+    final Booking lead = legs.stream().filter(b -> b.getPaymentBookingId() == null).findFirst()
+        .orElseThrow(() -> new BusinessException("Trip " + tripId + " has no leading booking"));
+    if (legs.stream().allMatch(b -> b.getBookingStatus() == BookingStatus.CONFIRMED)) {
+      return BookingStatus.CONFIRMED;
+    }
+    final Booking closed = legs.stream().filter(b -> b.getBookingStatus() != BookingStatus.PENDING
+        && b.getBookingStatus() != BookingStatus.CONFIRMED).findFirst().orElse(null);
+    if (closed != null) {
+      if (lead.getPaymentId() == null) {
+        final PaymentDTO late = this.findPayment(lead.getId());
+        if (late != null && late.getPaymentStatus() == PaymentStatus.SUCCESS) {
+          throw new PaidBookingNotConfirmableException(lead.getId(), late.getId(), closed.getBookingStatus(),
+              "A leg of the trip is " + closed.getBookingStatus() + " but a payment was received: it must be refunded");
+        }
+      }
+      throw new BusinessException("A leg of the trip is " + closed.getBookingStatus() + " and cannot be confirmed");
+    }
+    final PaymentDTO payment = this.findPayment(lead.getId());
+    if (payment == null || payment.getPaymentStatus() != PaymentStatus.SUCCESS) {
+      throw new BusinessException("Booking has no successful payment");
+    }
+    final List<Booking> pending = legs.stream().filter(b -> b.getBookingStatus() == BookingStatus.PENDING).toList();
+    final List<UUID> confirmedSeats = new ArrayList<>();
+    for (final Booking leg : pending) {
+      if (leg.getSeatInstanceIds() == null || leg.getSeatInstanceIds().isEmpty()) {
+        continue;
+      }
+      try {
+        this.seatReservationService.confirmBooked(leg.getUserId(), leg.getSeatInstanceIds());
+        confirmedSeats.addAll(leg.getSeatInstanceIds());
+      } catch (final BusinessException ex) {
+        if (!confirmedSeats.isEmpty()) {
+          this.seatReservationService.freeQuietly(confirmedSeats);
+        }
+        throw new PaidBookingNotConfirmableException(lead.getId(), payment.getId(), lead.getBookingStatus(),
+            "Seats can no longer be confirmed for a leg of a paid trip: it must be refunded");
+      }
+    }
+    for (final Booking leg : pending) {
+      leg.setBookingStatus(BookingStatus.CONFIRMED);
+      leg.setPaymentId(payment.getId());
+      leg.setTicketIssued(true);
+      this.bookingRepository.save(leg);
+      this.ticketService.issueTicketsForBooking(leg.getId());
+      this.eventPublisher.publishEvent(new BookingStatusChangedEvent(leg.getId(), BookingStatus.CONFIRMED));
+    }
+    log.info("Trip {} ({} legs) confirmed after successful payment {}", tripId, legs.size(), payment.getId());
+    return BookingStatus.CONFIRMED;
+  }
+
   @Override
   @Transactional(propagation = Propagation.REQUIRES_NEW)
   public BookingStatus expireIfStale(final UUID bookingId) {
@@ -109,7 +169,7 @@ public class BookingConfirmationServiceImpl implements BookingConfirmationServic
     if (!this.isDue(booking)) {
       return booking.getBookingStatus();
     }
-    return this.expireUnlessPaid(booking, this.findPayment(bookingId));
+    return this.expireUnlessPaid(booking, this.findPayment(booking.paymentKey()));
   }
 
   @Override

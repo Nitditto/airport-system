@@ -23,6 +23,7 @@ import com.nitditto.payload.response.SeatInstanceResponse;
 import com.nitditto.payload.request.BookingRequest;
 import com.nitditto.payload.request.PassengerRequest;
 import com.nitditto.payload.request.PaymentInitiateRequest;
+import com.nitditto.payload.request.TripBookingRequest;
 import com.nitditto.exception.ForbiddenException;
 import com.nitditto.payload.response.AirlineResponse;
 import com.nitditto.payload.response.BookingResponse;
@@ -137,11 +138,61 @@ public class BookingServiceImpl implements BookingService {
         }
 
         try {
-            return this.initiatePayment(request, userId, booking, totalPrice);
+            return this.initiatePayment(request.getPaymentGateway(), userId, booking, totalPrice);
         } catch (final RuntimeException ex) {
             log.error("Payment initiation failed for booking {}; abandoning it", booking.getBookingReference(), ex);
             this.abandonQuietly(booking);
             this.seatReservationService.releaseQuietly(userId, seatInstanceIds);
+            throw ex;
+        }
+    }
+
+    /**
+     * Như {@link #createBooking} cho cả hành trình: kiểm và tính giá từng chặng, giữ ghế mọi chặng, ghi mọi chặng trong
+     * một transaction, rồi tạo MỘT thanh toán trên chặng đầu cho tổng giá. Bước nào lỗi thì trả ghế mọi chặng đã giữ.
+     */
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public PaymentInitiateResponse createTrip(final TripBookingRequest request, final UUID userId) {
+        final List<BookingRequest> legRequests = request.toBookingRequests();
+        if (legRequests.stream().map(r -> r.getPassengers().size()).distinct().count() != 1) {
+            throw new BusinessException("Every flight of a trip must carry the same passengers");
+        }
+        if (legRequests.stream().map(BookingRequest::getFlightInstanceId).distinct().count() != legRequests.size()) {
+            throw new BusinessException("A flight cannot appear twice in a trip");
+        }
+        // shortcut: kiểm và tính giá từng chặng nối tiếp (tối đa 4 chặng, vài lời gọi mỗi chặng); gom lô khi cho phép nhiều chặng hơn.
+        final List<BookingCreationService.TripLeg> legs = new ArrayList<>(legRequests.size());
+        for (final BookingRequest leg : legRequests) {
+            final List<UUID> seats = leg.getPassengers().stream().map(PassengerRequest::getSeatInstanceId).toList();
+            if (seats.stream().distinct().count() != seats.size()) {
+                throw new BusinessException("Each passenger must be assigned a different seat");
+            }
+            final BookingTarget target = this.bookingTargetResolver.resolve(leg);
+            legs.add(new BookingCreationService.TripLeg(leg, target, seats,
+                    this.calculateTotalPrice(leg, target, seats)));
+        }
+
+        final List<BookingCreationService.TripLeg> held = new ArrayList<>(legs.size());
+        final List<Booking> bookings;
+        try {
+            for (final BookingCreationService.TripLeg leg : legs) {
+                this.seatReservationService.hold(userId, leg.seatInstanceIds(), leg.target());
+                held.add(leg);
+            }
+            bookings = this.bookingCreationService.createPendingTrip(legs, userId);
+        } catch (final RuntimeException ex) {
+            held.forEach(leg -> this.seatReservationService.releaseQuietly(userId, leg.seatInstanceIds()));
+            throw ex;
+        }
+
+        final double total = legs.stream().mapToDouble(BookingCreationService.TripLeg::amount).sum();
+        try {
+            return this.initiatePayment(request.getPaymentGateway(), userId, bookings.get(0), total);
+        } catch (final RuntimeException ex) {
+            log.error("Payment initiation failed for trip {}; abandoning it", bookings.get(0).getTripId(), ex);
+            bookings.forEach(this::abandonQuietly);
+            held.forEach(leg -> this.seatReservationService.releaseQuietly(userId, leg.seatInstanceIds()));
             throw ex;
         }
     }
@@ -159,10 +210,9 @@ public class BookingServiceImpl implements BookingService {
                 ancillaryPrice, mealPrice);
     }
 
-    private PaymentInitiateResponse initiatePayment(final BookingRequest request, final UUID userId,
+    // gateway bắt buộc trong request (@NotNull) nên không tự mặc định cổng thanh toán.
+    private PaymentInitiateResponse initiatePayment(final PaymentGateway gateway, final UUID userId,
             final Booking booking, final double totalPrice) {
-        // bắt buộc trong BookingRequest (@NotNull) nên không tự mặc định cổng thanh toán.
-        final PaymentGateway gateway = request.getPaymentGateway();
         final PaymentInitiateRequest paymentInitiateRequest = PaymentInitiateRequest.builder()
                 .userId(userId)
                 .bookingId(booking.getId())
@@ -283,6 +333,14 @@ public class BookingServiceImpl implements BookingService {
         final Booking booking = this.bookingRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", "id", id));
         requireOwner(booking, requesterUserId, "cancel");
+        if (booking.getTripId() != null) {
+            return this.cancelTrip(booking, legs -> {
+                if (legs.stream().anyMatch(leg -> this.ticketService.hasBoardedTicket(leg.getId()))) {
+                    throw new BusinessException("A passenger of this trip has already boarded");
+                }
+                return this.bookingRefundService.refundTripForCancellation(legs, requesterUserId);
+            });
+        }
         if (this.ticketService.hasBoardedTicket(id)) {
             throw new BusinessException("A passenger of this booking has already boarded");
         }
@@ -308,17 +366,19 @@ public class BookingServiceImpl implements BookingService {
         if (previous == BookingStatus.CANCELLED) {
             return convertToBookingResponses(List.of(booking)).get(0);
         }
-        final BookingRefundService.Outcome refund = previous == BookingStatus.CONFIRMED
-                ? this.bookingRefundService.refundForAdminCancellation(booking, refundMode, reason, actorId)
-                : BookingRefundService.Outcome.notApplicable();
-        final BookingResponse response = this.finishCancellation(booking, previous, refund);
+        final BookingResponse response = booking.getTripId() != null
+                ? this.cancelTrip(booking, legs -> this.bookingRefundService.refundTripForAdminCancellation(legs,
+                        refundMode, reason, actorId))
+                : this.finishCancellation(booking, previous, previous == BookingStatus.CONFIRMED
+                        ? this.bookingRefundService.refundForAdminCancellation(booking, refundMode, reason, actorId)
+                        : BookingRefundService.Outcome.notApplicable());
         final Map<String, String> detail = new HashMap<>();
         detail.put("bookingReference", booking.getBookingReference());
         detail.put("previousStatus", previous.name());
         detail.put("refundMode", refundMode.name());
         detail.put("reason", reason);
-        detail.put("refundAmount", String.valueOf(refund.amount()));
-        detail.put("refundStatus", String.valueOf(refund.status()));
+        detail.put("refundAmount", String.valueOf(response.getRefundAmount()));
+        detail.put("refundStatus", String.valueOf(response.getRefundStatus()));
         this.eventPublisher.publishEvent(AuditEvent.of(this.clock.instant(), actorId, UserRole.ROLE_SYSTEM_ADMIN,
                 "BOOKING_CANCELLED_BY_ADMIN", "BOOKING", id, booking.getAirlineId(), detail));
         return response;
@@ -341,6 +401,33 @@ public class BookingServiceImpl implements BookingService {
         this.eventPublisher.publishEvent(AuditEvent.of(this.clock.instant(), actorId, UserRole.ROLE_SYSTEM_ADMIN,
                 "BOOKING_TICKET_RESENT", "BOOKING", id, booking.getAirlineId(),
                 Map.of("bookingReference", booking.getBookingReference())));
+    }
+
+    /**
+     * Huỷ một chặng là huỷ cả hành trình: payment là chung và payment-service chỉ nhận một lần hoàn cho mỗi payment.
+     * {@code refunder} chỉ chạy khi hành trình đã trả tiền; khoản hoàn ghi trên chặng đầu, các chặng khác hoàn 0.
+     */
+    private BookingResponse cancelTrip(final Booking requested,
+            final Function<List<Booking>, BookingRefundService.Outcome> refunder) {
+        final List<Booking> legs = this.bookingRepository.findByTripIdIn(List.of(requested.getTripId()));
+        final Booking lead = legs.stream().filter(b -> b.getPaymentBookingId() == null).findFirst()
+                .orElse(requested);
+        final BookingRefundService.Outcome refund = lead.getBookingStatus() == BookingStatus.CONFIRMED
+                ? refunder.apply(legs)
+                : BookingRefundService.Outcome.notApplicable();
+        for (final Booking leg : legs) {
+            if (leg.getBookingStatus() == BookingStatus.CANCELLED) {
+                continue;
+            }
+            this.bookingCancellationService.markCancelled(leg.getId(),
+                    leg.getId().equals(lead.getId()) ? refund : BookingRefundService.Outcome.notApplicable());
+            this.releaseSeatsOf(leg, leg.getBookingStatus());
+        }
+        final BookingResponse response = convertToBookingResponses(List.of(this.findBooking(requested.getId()))).get(0);
+        response.setRefundAmount(refund.amount());
+        response.setRefundStatus(refund.status());
+        response.setRefundNote(refund.note());
+        return response;
     }
 
     private BookingResponse finishCancellation(final Booking booking, final BookingStatus previous,

@@ -70,6 +70,16 @@ class BookingReportServiceImplTest {
       public BookingStatus getBookingStatus() {
         return status;
       }
+
+      @Override
+      public UUID getPaymentBookingId() {
+        return null;
+      }
+
+      @Override
+      public Double getTotalAmount() {
+        return null;
+      }
     };
   }
 

@@ -32,6 +32,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -89,6 +90,31 @@ class BookingRefundServiceImplTest {
     assertThat(outcome.amount()).isEqualTo(1_050_000.0);
     assertThat(outcome.status()).isEqualTo(RefundStatus.SUCCESS);
     assertThat(outcome.note()).contains("cancellation fee of 100000");
+  }
+
+  @Test
+  void tripCancellation_refundsEachLegByItsOwnRules_inOneRequestOnTheLead() {
+    this.givenPayment(PaymentStatus.SUCCESS);
+    this.booking.setTotalAmount(750_000.0);
+    this.booking.setFareRefundable(false);
+    final Booking back = new Booking();
+    back.setId(UUID.randomUUID());
+    back.setPaymentBookingId(this.booking.getId());
+    back.setFlightInstanceId(UUID.randomUUID());
+    back.setTotalAmount(400_000.0);
+    back.setFareRefundable(true);
+    back.setFareCancellationFee(50_000.0);
+    when(this.flightClient.getFlightInstancesByIds(any())).thenReturn(ApiResponse.success(Map.of()));
+    when(this.paymentClient.requestRefund(any())).thenReturn(ApiResponse.success(this.refund(RefundStatus.SUCCESS)));
+
+    final BookingRefundService.Outcome outcome = this.service.refundTripForCancellation(List.of(this.booking, back),
+        this.userId);
+
+    final ArgumentCaptor<RefundRequest> sent = ArgumentCaptor.forClass(RefundRequest.class);
+    verify(this.paymentClient).requestRefund(sent.capture());
+    assertThat(sent.getValue().getBookingId()).isEqualTo(this.booking.getId());
+    assertThat(sent.getValue().getAmount()).isEqualTo(350_000.0);
+    assertThat(outcome.amount()).isEqualTo(350_000.0);
   }
 
   @Test

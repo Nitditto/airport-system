@@ -36,7 +36,8 @@ import lombok.Setter;
         @Index(name = "idx_booking_fare_id", columnList = "fare_id"),
         @Index(name = "idx_booking_status", columnList = "booking_status"),
         @Index(name = "idx_booking_status_created_at", columnList = "booking_status, created_at"),
-        @Index(name = "idx_booking_created_at", columnList = "created_at")
+        @Index(name = "idx_booking_created_at", columnList = "created_at"),
+        @Index(name = "idx_booking_trip_id", columnList = "trip_id")
 })
 @NoArgsConstructor
 @AllArgsConstructor
@@ -98,4 +99,16 @@ public class Booking extends BaseEntity {
     private Double fareCancellationFee;
 
     private Integer fareRefundDeadlineDays;
+    // Hành trình nhiều chặng: mỗi chặng là một booking cùng tripId; chỉ chặng đầu có payment, các chặng sau trỏ về nó.
+    @Column(name = "trip_id", columnDefinition = "binary(16)")
+    private UUID tripId;
+    @Column(name = "payment_booking_id", columnDefinition = "binary(16)")
+    private UUID paymentBookingId;
+    // Giá riêng của chặng (payment của chặng đầu là tổng cả hành trình); null với booking một chặng.
+    private Double totalAmount;
+
+    /** Id mà payment-service dùng để tìm khoản thanh toán của booking này. */
+    public UUID paymentKey() {
+        return this.paymentBookingId != null ? this.paymentBookingId : this.getId();
+    }
 }

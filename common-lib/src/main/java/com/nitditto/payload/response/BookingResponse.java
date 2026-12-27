@@ -21,6 +21,8 @@ import java.util.UUID;
 public class BookingResponse {
 
     private UUID id;
+    // Cùng tripId = các chặng của một hành trình (khứ hồi, nhiều chặng); null = đơn một chặng.
+    private UUID tripId;
 
     private String bookingReference;
 

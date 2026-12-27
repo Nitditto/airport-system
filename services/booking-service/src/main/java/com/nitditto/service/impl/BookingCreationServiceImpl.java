@@ -10,8 +10,10 @@ import com.nitditto.service.BookingCreationService;
 import com.nitditto.service.PassengerService;
 import com.nitditto.service.TicketService;
 import com.nitditto.service.integration.BookingTargetResolver.BookingTarget;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -31,9 +33,32 @@ public class BookingCreationServiceImpl implements BookingCreationService {
   @Transactional(propagation = Propagation.REQUIRES_NEW)
   public Booking createPending(final BookingRequest request, final UUID userId, final BookingTarget target,
       final List<UUID> seatInstanceIds) {
+    return this.persist(request, userId, target, seatInstanceIds, null);
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  public List<Booking> createPendingTrip(final List<TripLeg> legs, final UUID userId) {
+    final UUID tripId = UUID.randomUUID();
+    final List<Booking> saved = new ArrayList<>(legs.size());
+    for (final TripLeg leg : legs) {
+      saved.add(this.persist(leg.request(), userId, leg.target(), leg.seatInstanceIds(), booking -> {
+        booking.setTripId(tripId);
+        booking.setPaymentBookingId(saved.isEmpty() ? null : saved.get(0).getId());
+        booking.setTotalAmount(leg.amount());
+      }));
+    }
+    return saved;
+  }
+
+  private Booking persist(final BookingRequest request, final UUID userId, final BookingTarget target,
+      final List<UUID> seatInstanceIds, final Consumer<Booking> tripFields) {
     final Booking booking = BookingMapper.toEntity(request, userId, this.generateBookingReference(), seatInstanceIds);
     booking.setAirlineId(target.airlineId());
     snapshotRefundRules(booking, target.fare() == null ? null : target.fare().getFareRules());
+    if (tripFields != null) {
+      tripFields.accept(booking);
+    }
     final Booking saved = this.bookingRepository.saveAndFlush(booking);
 
     // createPassengers giữ thứ tự request, seatInstanceIds lấy cùng thứ tự từ request.getPassengers().

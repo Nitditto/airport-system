@@ -23,4 +23,14 @@ public interface BookingCreationService {
    * method trả về); nếu bỏ qua, booking vẫn tự chuyển EXPIRED khi quá hạn thanh toán.
    */
   void abandonPending(UUID bookingId);
+
+  /** Một chặng của hành trình, đã giữ ghế và tính giá. */
+  record TripLeg(BookingRequest request, BookingTarget target, List<UUID> seatInstanceIds, double amount) {
+  }
+
+  /**
+   * Tạo mọi chặng PENDING trong một transaction, theo thứ tự truyền vào: chặng đầu giữ payment của cả hành trình,
+   * các chặng sau trỏ về nó qua paymentBookingId.
+   */
+  List<Booking> createPendingTrip(List<TripLeg> legs, UUID userId);
 }

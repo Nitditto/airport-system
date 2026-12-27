@@ -25,6 +25,7 @@ Qua gateway (`/api/bookings`, mọi endpoint cần đăng nhập, quyền role �
 | Endpoint | Ghi chú |
 |---|---|
 | `POST /api/bookings` | Header `Idempotency-Key` (tuỳ chọn). Trả `PaymentInitiateResponse` (link thanh toán, `expiresAt`) với 201 |
+| `POST /api/bookings/trip` | Khứ hồi / nhiều chặng (2 đến 4 chuyến), cùng hành khách mọi chặng, một thanh toán cho tổng giá. Header `Idempotency-Key` như trên. Xem mục 3a |
 | `GET /api/bookings/{id}` | Chủ booking, chủ hãng của chuyến, hoặc `SYSTEM_ADMIN` (chỉ đọc, `BookingReadAccess`) |
 | `GET /api/bookings/user/history` | Lịch sử của người gọi, phân trang |
 | `GET /api/bookings/airline` | Booking của hãng người gọi (owner); lọc `search`, `status`, `flightInstanceId`, phân trang |
@@ -55,6 +56,21 @@ POST /api/bookings  (Idempotency-Key: cùng key + cùng body → trả lại k�
  6. payment-service /internal/payments/initiate với amount do server tính, cổng (`paymentGateway`, bắt buộc),
     expiresAt = createdAt + booking.payment-window-minutes. Lỗi → bỏ booking + nhả ghế, ném lỗi lại.
 ```
+
+## 3a. Hành trình nhiều chặng (`createTrip`)
+
+- Mỗi chặng là một booking riêng (ghế, vé, check-in, danh sách hành khách vẫn theo từng chuyến), cùng `tripId`.
+  Chặng đầu giữ payment của cả hành trình; các chặng sau có `paymentBookingId` = id chặng đầu và `totalAmount` = giá riêng.
+  Mọi chỗ tra payment dùng `Booking.paymentKey()`.
+- Tạo: kiểm và tính giá từng chặng, giữ ghế mọi chặng, ghi mọi chặng trong một transaction, rồi một
+  `/internal/payments/initiate` trên chặng đầu cho tổng. Lỗi ở bước nào thì nhả ghế mọi chặng đã giữ.
+- Xác nhận: gọi bằng id chặng nào cũng khoá mọi chặng (thứ tự id) và chốt ghế từng chặng; một chặng mất ghế thì trả ghế
+  các chặng đã chốt và hoàn toàn bộ trên chặng đầu.
+- Huỷ (khách, admin, hãng huỷ một chuyến): huỷ cả hành trình, một yêu cầu hoàn trên chặng đầu vì payment-service chỉ nhận
+  một lần hoàn cho mỗi payment. Khách huỷ: số hoàn là tổng theo luật vé và giá riêng của từng chặng; đã có khách lên máy
+  bay ở chặng nào thì không huỷ được. Hãng huỷ chuyến: hoàn toàn bộ.
+- Báo cáo doanh thu theo hãng tính chặng theo `totalAmount`, không theo payment chung.
+- Cột mới (`trip_id`, `payment_booking_id`, `total_amount`) đều nullable, `ddl-auto: update` tự thêm; không cần migration.
 
 ## 4. Xác nhận, huỷ, hết hạn
 

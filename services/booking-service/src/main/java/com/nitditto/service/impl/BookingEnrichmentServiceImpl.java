@@ -47,7 +47,7 @@ public class BookingEnrichmentServiceImpl implements BookingEnrichmentService {
     final Map<UUID, FareResponse> fares = this.fetch("fares",
         distinct(bookings, Booking::getFareId), this.pricingClient::getFaresByIds);
     final Map<UUID, PaymentDTO> payments = this.fetch("payments",
-        distinct(bookings, Booking::getId), this.paymentClient::getPaymentsByBookingIds);
+        distinct(bookings, Booking::paymentKey), this.paymentClient::getPaymentsByBookingIds);
     // Ghế là loại duy nhất vượt được 200 id dù trang đã chặn 100 booking (mỗi booking nhiều ghế).
     final List<UUID> seatIds = bookings.stream().flatMap(b -> orEmpty(b.getSeatInstanceIds()).stream())
         .filter(Objects::nonNull).distinct().toList();
@@ -59,7 +59,7 @@ public class BookingEnrichmentServiceImpl implements BookingEnrichmentService {
       final List<SeatInstanceResponse> bookingSeats = orEmpty(booking.getSeatInstanceIds()).stream()
           .map(seats::get).filter(Objects::nonNull).toList();
       contexts.put(booking.getId(), new BookingEnrichmentContext(
-          payments.get(booking.getId()), fares.get(booking.getFareId()),
+          payments.get(booking.paymentKey()), fares.get(booking.getFareId()),
           flightInstances.get(booking.getFlightInstanceId()), List.of(), List.of(), bookingSeats,
           passengersByBookingId.getOrDefault(booking.getId(), List.of()),
           ticketsByBookingId.getOrDefault(booking.getId(), List.of())));

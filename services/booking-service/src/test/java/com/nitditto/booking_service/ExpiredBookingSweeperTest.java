@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.nitditto.client.PaymentClient;
 import com.nitditto.enums.BookingStatus;
+import com.nitditto.model.Booking;
 import com.nitditto.payload.dto.PaymentDTO;
 import com.nitditto.payload.response.ApiResponse;
 import com.nitditto.repository.BookingRepository;
@@ -55,6 +56,22 @@ class ExpiredBookingSweeperTest {
     assertThat(this.sweeper.sweepOnce()).isEqualTo(2);
     verify(this.paymentClient, times(1)).getPaymentsByBookingIds(any());
     verify(this.confirmationService).expireIfStale(alsoUnpaid, null);
+  }
+
+  @Test
+  void tripLeg_usesThePaymentOfTheLeadingLeg() {
+    final UUID lead = UUID.randomUUID();
+    final Booking leg = Booking.builder().paymentBookingId(lead).build();
+    leg.setId(UUID.randomUUID());
+    when(this.bookingRepository.findIdsByStatusCreatedBefore(any(), any(), any())).thenReturn(List.of(leg.getId()));
+    when(this.bookingRepository.findAllById(List.of(leg.getId()))).thenReturn(List.of(leg));
+    final PaymentDTO paidPayment = mock(PaymentDTO.class);
+    when(this.paymentClient.getPaymentsByBookingIds(List.of(lead))).thenReturn(ApiResponse.success(Map.of(lead,
+        paidPayment)));
+    when(this.confirmationService.expireIfStale(leg.getId(), paidPayment)).thenReturn(BookingStatus.PENDING);
+
+    assertThat(this.sweeper.sweepOnce()).isZero();
+    verify(this.confirmationService).expireIfStale(leg.getId(), paidPayment);
   }
 
   @Test

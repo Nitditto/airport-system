@@ -96,15 +96,15 @@ public class BookingReportServiceImpl implements BookingReportService {
 
   private List<AirlineReportRow> build(final List<BookingRepository.AirlineStatus> rows) {
     final Map<UUID, Map<BookingStatus, Long>> counts = new HashMap<>();
-    final Map<UUID, UUID> airlineOfPaidBooking = new HashMap<>();
+    final List<BookingRepository.AirlineStatus> maybePaid = new ArrayList<>();
     for (final BookingRepository.AirlineStatus row : rows) {
       counts.computeIfAbsent(row.getAirlineId(), id -> new EnumMap<>(BookingStatus.class))
           .merge(row.getBookingStatus(), 1L, Long::sum);
       if (MAYBE_PAID.contains(row.getBookingStatus())) {
-        airlineOfPaidBooking.put(row.getId(), row.getAirlineId());
+        maybePaid.add(row);
       }
     }
-    final Map<UUID, Double> collected = this.collected(airlineOfPaidBooking);
+    final Map<UUID, Double> collected = this.collected(maybePaid);
     final Map<UUID, AirlineResponse> airlines = this.airlines(new ArrayList<>(counts.keySet()));
     final List<AirlineReportRow> report = new ArrayList<>(counts.size());
     counts.forEach((airlineId, byStatus) -> {
@@ -121,19 +121,30 @@ public class BookingReportServiceImpl implements BookingReportService {
   }
 
   // Lỗi payment-service để FeignException đi lên (502): báo cáo thiếu tiền mà không báo thì dễ đọc sai.
-  private Map<UUID, Double> collected(final Map<UUID, UUID> airlineOfBooking) {
-    final List<UUID> ids = new ArrayList<>(airlineOfBooking.keySet());
-    final Map<UUID, Double> collected = new HashMap<>();
+  // Chặng của hành trình dùng chung payment của chặng đầu (tổng cả chuyến): tính theo giá riêng của chặng cho đúng hãng.
+  private Map<UUID, Double> collected(final List<BookingRepository.AirlineStatus> rows) {
+    final List<UUID> ids = rows.stream().map(BookingReportServiceImpl::paymentKeyOf).distinct().toList();
+    final Map<UUID, PaymentDTO> payments = new HashMap<>();
     for (int start = 0; start < ids.size(); start += BATCH_SIZE) {
-      final Map<UUID, PaymentDTO> payments = Objects.requireNonNullElse(this.paymentClient
-          .getPaymentsByBookingIds(ids.subList(start, Math.min(start + BATCH_SIZE, ids.size()))).getData(), Map.of());
-      payments.forEach((bookingId, payment) -> {
-        if (payment != null && payment.getAmount() != null && COLLECTED.contains(payment.getPaymentStatus())) {
-          collected.merge(airlineOfBooking.get(bookingId), payment.getAmount(), Double::sum);
-        }
-      });
+      payments.putAll(Objects.requireNonNullElse(this.paymentClient
+          .getPaymentsByBookingIds(ids.subList(start, Math.min(start + BATCH_SIZE, ids.size()))).getData(), Map.of()));
+    }
+    final Map<UUID, Double> collected = new HashMap<>();
+    for (final BookingRepository.AirlineStatus row : rows) {
+      final PaymentDTO payment = payments.get(paymentKeyOf(row));
+      if (payment == null || !COLLECTED.contains(payment.getPaymentStatus())) {
+        continue;
+      }
+      final Double amount = row.getTotalAmount() != null ? row.getTotalAmount() : payment.getAmount();
+      if (amount != null) {
+        collected.merge(row.getAirlineId(), amount, Double::sum);
+      }
     }
     return collected;
+  }
+
+  private static UUID paymentKeyOf(final BookingRepository.AirlineStatus row) {
+    return row.getPaymentBookingId() != null ? row.getPaymentBookingId() : row.getId();
   }
 
   // Thiếu tên hãng thì báo cáo vẫn đúng số liệu, chỉ hiện id: không làm hỏng cả báo cáo vì airline-core lỗi.

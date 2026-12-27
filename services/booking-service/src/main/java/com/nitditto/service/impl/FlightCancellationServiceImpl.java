@@ -13,9 +13,14 @@ import com.nitditto.service.FlightCancellationService;
 import com.nitditto.service.SeatReservationService;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
@@ -58,16 +63,19 @@ public class FlightCancellationServiceImpl implements FlightCancellationService 
     final List<UUID> bookingIds = this.bookingRepository.findIdsByFlightInstanceIdAndStatusIn(flightInstanceId, OPEN);
     // Nạp booking và payment theo lô; trong vòng lặp chỉ còn lời gọi hoàn tiền (một payment một yêu cầu).
     final List<Booking> bookings = this.bookingRepository.findAllById(bookingIds);
-    final List<UUID> paidIds = bookings.stream().filter(b -> b.getBookingStatus() == BookingStatus.CONFIRMED)
-        .map(Booking::getId).toList();
+    // Một chặng của hành trình bị huỷ thì huỷ cả hành trình: các chặng còn lại vô nghĩa và payment là chung.
+    final List<List<Booking>> units = this.unitsOf(bookings);
+    final List<UUID> paidIds = units.stream().map(FlightCancellationServiceImpl::leadOf)
+        .filter(b -> b.getBookingStatus() == BookingStatus.CONFIRMED).map(Booking::getId).toList();
     final Map<UUID, PaymentDTO> paymentByBookingId = this.paidPaymentsOf(paidIds);
     int failed = 0;
-    for (final Booking booking : bookings) {
+    for (final List<Booking> unit : units) {
+      final Booking lead = leadOf(unit);
       try {
-        this.cancelOne(booking, paymentByBookingId.get(booking.getId()));
+        this.cancelUnit(unit, paymentByBookingId.get(lead.getId()));
       } catch (final RuntimeException ex) {
         failed++;
-        log.error("Could not cancel booking {} of cancelled flight {}: {}", booking.getId(), flightInstanceId,
+        log.error("Could not cancel booking {} of cancelled flight {}: {}", lead.getId(), flightInstanceId,
             ex.getMessage(), ex);
       }
     }
@@ -105,25 +113,49 @@ public class FlightCancellationServiceImpl implements FlightCancellationService 
   // là idempotent theo payment nên thử lại sau khi lỡ commit huỷ vẫn an toàn. Hoàn tiền trả về FAILED/PENDING thì vẫn
   // huỷ: hãng đã huỷ chuyến nên khách không được còn thấy vé hiệu lực; khoản hoàn dở đã có bản ghi ở payment-service
   // để admin retry.
-  private void cancelOne(final Booking booking, final PaymentDTO payment) {
-    if (!OPEN.contains(booking.getBookingStatus())) {
-      return;
+  private List<List<Booking>> unitsOf(final List<Booking> bookings) {
+    final List<UUID> tripIds = bookings.stream().map(Booking::getTripId).filter(Objects::nonNull).distinct().toList();
+    final Map<UUID, List<Booking>> legsByTrip = tripIds.isEmpty() ? Map.of()
+        : this.bookingRepository.findByTripIdIn(tripIds).stream().collect(Collectors.groupingBy(Booking::getTripId));
+    final List<List<Booking>> units = new ArrayList<>();
+    final Set<UUID> seenTrips = new HashSet<>();
+    for (final Booking booking : bookings) {
+      if (booking.getTripId() == null) {
+        units.add(List.of(booking));
+      } else if (seenTrips.add(booking.getTripId())) {
+        units.add(legsByTrip.getOrDefault(booking.getTripId(), List.of(booking)));
+      }
     }
-    final boolean paid = booking.getBookingStatus() == BookingStatus.CONFIRMED;
+    return units;
+  }
+
+  private static Booking leadOf(final List<Booking> legs) {
+    return legs.stream().filter(b -> b.getPaymentBookingId() == null).findFirst().orElse(legs.get(0));
+  }
+
+  private void cancelUnit(final List<Booking> legs, final PaymentDTO payment) {
+    final Booking lead = leadOf(legs);
+    final boolean paid = lead.getBookingStatus() == BookingStatus.CONFIRMED;
     final BookingRefundService.Outcome refund = paid
-        ? this.bookingRefundService.refundUnfulfillablePayment(booking.getId(), payment, REASON)
+        ? this.bookingRefundService.refundUnfulfillablePayment(lead.getId(), payment, REASON)
         : BookingRefundService.Outcome.notApplicable();
     if (refund.status() == RefundStatus.FAILED) {
-      log.error("Refund for booking {} of a cancelled flight FAILED; an admin must retry it", booking.getId());
+      log.error("Refund for booking {} of a cancelled flight FAILED; an admin must retry it", lead.getId());
     }
-    this.bookingCancellationService.markCancelled(booking.getId(), refund);
-    if (booking.getSeatInstanceIds() == null || booking.getSeatInstanceIds().isEmpty()) {
-      return;
-    }
-    if (paid) {
-      this.seatReservationService.freeQuietly(booking.getSeatInstanceIds());
-    } else {
-      this.seatReservationService.releaseQuietly(booking.getUserId(), booking.getSeatInstanceIds());
+    for (final Booking leg : legs) {
+      if (!OPEN.contains(leg.getBookingStatus())) {
+        continue;
+      }
+      this.bookingCancellationService.markCancelled(leg.getId(),
+          leg == lead ? refund : BookingRefundService.Outcome.notApplicable());
+      if (leg.getSeatInstanceIds() == null || leg.getSeatInstanceIds().isEmpty()) {
+        continue;
+      }
+      if (leg.getBookingStatus() == BookingStatus.CONFIRMED) {
+        this.seatReservationService.freeQuietly(leg.getSeatInstanceIds());
+      } else {
+        this.seatReservationService.releaseQuietly(leg.getUserId(), leg.getSeatInstanceIds());
+      }
     }
   }
 }
