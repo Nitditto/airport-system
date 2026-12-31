@@ -74,7 +74,10 @@ public class AirlineMapper {
     airline.setLogoUrl(airlineRequest.getLogoUrl());
     airline.setWebsite(airlineRequest.getWebsite());
     airline.setAlliance(airlineRequest.getAlliance());
-    airline.setHeadquartersCityId(airlineRequest.getHeadquartersCityId());
+    // Form của chủ hãng không gửi trường này (response không trả về): thiếu thì giữ nguyên.
+    if (airlineRequest.getHeadquartersCityId() != null) {
+      airline.setHeadquartersCityId(airlineRequest.getHeadquartersCityId());
+    }
 
     if (airline.getSupport() == null) {
       airline.setSupport(new Support());
