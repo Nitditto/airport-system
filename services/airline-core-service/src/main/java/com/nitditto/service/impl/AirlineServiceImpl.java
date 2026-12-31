@@ -1,5 +1,8 @@
 package com.nitditto.service.impl;
 
+import com.nitditto.payload.request.ImageUploadRequest;
+import com.nitditto.payload.response.ImageUploadResponse;
+import com.nitditto.storage.R2ImageSigner;
 import com.nitditto.enums.AirlineStatus;
 import com.nitditto.enums.UserRole;
 import com.nitditto.exception.BusinessException;
@@ -40,6 +43,14 @@ public class AirlineServiceImpl implements AirlineService {
   private final AircraftRepository aircraftRepository;
   private final ApplicationEventPublisher events;
   private final Clock clock;
+  private final R2ImageSigner imageSigner;
+
+  @Override
+  public ImageUploadResponse createLogoUpload(final UUID ownerId, final ImageUploadRequest request) {
+    final Airline airline = AirlineWriteAccess.requireWritable(this.airlineRepository.findByOwnerId(ownerId)
+        .orElseThrow(() -> new ResourceNotFoundException("Airline", "ownerId", ownerId)));
+    return this.imageSigner.sign("airlines/" + airline.getId(), request);
+  }
 
   @Override
   @Transactional

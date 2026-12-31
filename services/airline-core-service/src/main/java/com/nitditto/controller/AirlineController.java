@@ -1,5 +1,7 @@
 package com.nitditto.controller;
 
+import com.nitditto.payload.request.ImageUploadRequest;
+import com.nitditto.payload.response.ImageUploadResponse;
 import com.nitditto.enums.AirlineStatus;
 import com.nitditto.payload.request.AirlineRequest;
 import com.nitditto.payload.response.AirlineDropDownItem;
@@ -40,6 +42,12 @@ public class AirlineController {
       @RequestHeader("X-User-Id") final UUID userId) {
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(ApiResponse.success(this.airlineService.createAirline(airlineRequest, userId)));
+  }
+
+  @PostMapping("/logo-upload")
+  public ResponseEntity<ApiResponse<ImageUploadResponse>> createLogoUpload(
+      @Valid @RequestBody final ImageUploadRequest request, @RequestHeader("X-User-Id") final UUID userId) {
+    return ResponseEntity.ok(ApiResponse.success(this.airlineService.createLogoUpload(userId, request)));
   }
 
   @GetMapping("/admin")
