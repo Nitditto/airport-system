@@ -12,6 +12,10 @@
 	<name/>
 
 	<dependencies>
+    <dependency>
+      <groupId>software.amazon.awssdk</groupId>
+      <artifactId>s3</artifactId>
+    </dependency>
         <dependency>
             <groupId>com.nitditto</groupId>
             <artifactId>common-lib</artifactId>

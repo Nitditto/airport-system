@@ -54,7 +54,7 @@ class AncillaryOwnershipTest {
   @BeforeEach
   void setUp() {
     final AirlineOwnershipGuard guard = new AirlineOwnershipGuard(this.airlineClient, this.flightClient, this.seatClient);
-    this.mealService = new MealServiceImpl(this.mealRepository, this.airlineClient, guard);
+    this.mealService = new MealServiceImpl(this.mealRepository, this.airlineClient, guard, null);
     this.flightMealService = new FlightMealServiceImpl(this.flightMealRepository, this.mealRepository, guard);
     when(this.airlineClient.getAirlineByOwner(this.ownerId)).thenReturn(
         ApiResponse.success(AirlineResponse.builder().id(this.ownAirlineId).status(AirlineStatus.ACTIVE).build()));

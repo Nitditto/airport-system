@@ -1,5 +1,8 @@
 package com.nitditto.service.impl;
 
+import com.nitditto.payload.request.ImageUploadRequest;
+import com.nitditto.payload.response.ImageUploadResponse;
+import com.nitditto.storage.R2ImageSigner;
 import com.nitditto.client.AirlineClient;
 import com.nitditto.exception.BusinessException;
 import com.nitditto.exception.ResourceNotFoundException;
@@ -18,6 +21,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +33,14 @@ public class MealServiceImpl implements MealService {
     private final MealRepository mealRepository;
     private final AirlineClient airlineClient;
     private final AirlineOwnershipGuard ownershipGuard;
+    private final R2ImageSigner imageSigner;
+
+    // Gọi Feign để lấy hãng: không giữ transaction trong lúc đó.
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public ImageUploadResponse createImageUpload(final UUID userId, final ImageUploadRequest request) {
+        return this.imageSigner.sign("meals/" + this.ownershipGuard.writableAirlineIdOf(userId), request);
+    }
 
     @Override
     @Transactional
