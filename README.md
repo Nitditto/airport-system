@@ -79,7 +79,7 @@ cp .env.example .env
    docker compose -f docker-compose.dev.yml up -d
    ```
 
-   `docker/mysql/init.sql` tự tạo 9 database ở lần chạy đầu tiên, khi volume còn trống. Bảng được Hibernate tạo bằng `ddl-auto: update`. Repo không dùng Flyway/Liquibase. Nếu dùng MySQL cài sẵn trên máy thì chạy `docker/mysql/init.sql` thủ công, và đảm bảo user `root` có mật khẩu `123456` (giá trị đang hardcode trong `application.yaml` của mỗi service).
+   `docker/mysql/init.sql` tự tạo 10 database ở lần chạy đầu tiên, khi volume còn trống. Bảng do Flyway của từng service tạo khi khởi động (xem [Thay đổi schema](#thay-đổi-schema)). Nếu dùng MySQL cài sẵn trên máy thì chạy `docker/mysql/init.sql` thủ công, và đảm bảo user `root` có mật khẩu `123456` (giá trị đang hardcode trong `application.yaml` của mỗi service).
 
 2. Build toàn bộ reactor:
 
@@ -141,7 +141,15 @@ docker compose --profile "*" down -v              # xoá luôn volume MySQL + Ka
 
 Sau khi sửa code, chạy lại `mvn compile jib:dockerBuild` (thêm `-pl services/<name> -am` nếu chỉ build một module) rồi `docker compose up -d`.
 
-Script vá dữ liệu cũ nằm trong `docker/mysql/migrations/`. Các script này không tự chạy, cần chạy tay trên đúng database khi cần.
+### Thay đổi schema
+
+Mỗi service có `src/main/resources/db/migration/`, Flyway chạy khi khởi động, sau đó Hibernate `validate` (entity lệch với DB thì service không lên).
+
+- Đổi entity (thêm/đổi bảng, cột, index, giá trị enum) thì thêm file `V<n>__<mo_ta>.sql` trong service đó. Không sửa file đã chạy.
+- DB có sẵn từ trước khi dùng Flyway được đánh dấu baseline ở V1 rồi chỉ chạy V2 trở đi. DB quá cũ (thiếu bảng/cột so với V1) sẽ không qua `validate`: chạy `develop` một lần trước, hoặc tạo lại database.
+- `*SchemaTest` của mỗi service so schema sau migration với schema Hibernate sinh ra (cột, index), nên quên viết migration là test fail.
+
+`docker/mysql/migrations/` là các script chạy tay thời trước Flyway, giữ lại làm lịch sử.
 
 ## Biến môi trường
 
@@ -192,7 +200,7 @@ mvn -pl services/payment-service test -Dtest=VNPayServiceTest#methodName
 │   ├── service-registry/    # Eureka
 │   └── api-gateway/         # Spring Cloud Gateway MVC + JWT
 ├── services/                # 9 service nghiệp vụ, cùng layout controller/service/repository/model/mapper/client/config
-├── docker/mysql/            # init.sql, migrations/ chạy tay
+├── docker/mysql/            # init.sql, seed/; migrations/ là script cũ
 ├── docker-compose.yml       # full stack
 ├── docker-compose.dev.yml   # chỉ MySQL + Kafka
 └── docs/                    # quy ước phát triển và tài liệu thiết kế

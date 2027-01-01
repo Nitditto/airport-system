@@ -872,6 +872,15 @@ class GatewayJwtE2ETest {
     }
   }
 
+  @Test
+  void upstream503_isNotSentAgain() throws Exception {
+    final HttpResponse<String> response = send("POST", "/api/admin/airports/import",
+        token(UUID.randomUUID(), ROLE_ADMIN, SECRET, 60_000), Map.of("X-Stub-Status", "503"), null);
+
+    assertThat(response.statusCode()).isEqualTo(503);
+    assertThat(RECEIVED).hasSize(1);
+  }
+
   private HttpResponse<String> send(final String method, final String path, final String token,
       final Map<String, String> headers, final String body) throws Exception {
     final HttpRequest.Builder builder = HttpRequest.newBuilder(
@@ -940,6 +949,9 @@ class GatewayJwtE2ETest {
       } else if (id.equals(BROKEN_AIRLINE.toString())) {
         status = 500;
       }
+    }
+    if (headers.containsKey("X-Stub-Status")) {
+      status = Integer.parseInt(headers.get("X-Stub-Status").get(0));
     }
     final byte[] body = json.getBytes(StandardCharsets.UTF_8);
     exchange.getResponseHeaders().add("Content-Type", "application/json");

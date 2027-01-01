@@ -77,7 +77,7 @@ public class FlightInstanceServiceImpl implements FlightInstanceService {
     private final AirlineClient airlineClient;
     private final LocationClient locationClient;
     private final FlightInstanceAssembler flightInstanceAssembler;
-    // Event được FlightInstanceEventProducer đẩy lên Kafka sau khi transaction commit.
+    // FlightEventOutboxWriter ghi event vào outbox trong cùng transaction.
     private final ApplicationEventPublisher eventPublisher;
     private final AirlineOwnershipGuard ownershipGuard;
     private final Clock clock;

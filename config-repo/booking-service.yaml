@@ -14,3 +14,13 @@ kafka:
     booking-reservation-refunded: booking.reservation.refunded
     booking-lookup-requested: booking.lookup.requested
     audit-event-recorded: audit.event.recorded
+
+spring:
+  cloud:
+    openfeign:
+      client:
+        config:
+          # Hoàn tiền đi tiếp ra VNPay (đọc tối đa 15s): chờ ngắn hơn thì hoàn thành công vẫn bị coi là lỗi.
+          payment-service:
+            connect-timeout: 2000
+            read-timeout: 20000

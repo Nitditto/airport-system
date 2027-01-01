@@ -324,6 +324,16 @@ class AuthE2ETest {
     }
 
     @Test
+    void login_afterFiveWrongPasswords_returns429_evenWithTheRightOne() throws Exception {
+      saveUser("brute@test.com", UserRole.ROLE_USER, null);
+      for (int i = 0; i < 5; i++) {
+        postJson("/auth/login", loginBody("brute@test.com", "wrong-password")).andExpect(status().isUnauthorized());
+      }
+
+      postJson("/auth/login", loginBody("brute@test.com", PASSWORD)).andExpect(status().isTooManyRequests());
+    }
+
+    @Test
     void login_withUnknownEmail_returnsTheSame401_asAWrongPassword() throws Exception {
       postJson("/auth/login", loginBody("ghost@test.com", PASSWORD))
           .andExpect(status().isUnauthorized())

@@ -1,5 +1,7 @@
 package com.nitditto.exception;
 
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import com.nitditto.payload.response.ApiResponse;
 import feign.FeignException;
 import feign.RetryableException;
@@ -78,6 +80,15 @@ public class GlobalExceptionHandler {
     log.error("Upstream call failed with status {}: {}", ex.status(), target, ex);
     return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
         .body(ApiResponse.error("A dependent service failed to process the request"));
+  }
+
+  // Tham số sai kiểu (id không phải UUID) hoặc thiếu: lỗi của client, không phải 500.
+  @ExceptionHandler({MethodArgumentTypeMismatchException.class, MissingServletRequestParameterException.class})
+  public ResponseEntity<ApiResponse<Void>> handleBadParameter(final Exception ex) {
+    final String name = ex instanceof MethodArgumentTypeMismatchException mismatch ? mismatch.getName()
+        : ((MissingServletRequestParameterException) ex).getParameterName();
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+        .body(ApiResponse.error("Invalid or missing parameter: " + name));
   }
 
   // Lưới an toàn cuối cùng - không bao giờ để lộ stack trace/thông điệp nội bộ ra client.

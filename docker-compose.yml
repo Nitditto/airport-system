@@ -35,6 +35,10 @@ x-config: &config
 x-kafka: &kafka
   SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092   # listener INTERNAL, dành cho container trong mạng compose
 
+# Không giới hạn thì mỗi JVM tự lấy tới 1/4 RAM của VM và cả stack thrash. Nới bằng biến SERVICE_JAVA_OPTS.
+x-jvm: &jvm
+  JAVA_TOOL_OPTIONS: ${SERVICE_JAVA_OPTS:--Xms48m -Xmx256m -XX:+UseSerialGC -Xss512k}
+
 x-depends: &depends
   mysql:
     condition: service_healthy
@@ -125,6 +129,8 @@ services:
   service-registry:
     image: ${DOCKER_IMAGE_PREFIX:-nitditto}/service-registry:${IMAGE_TAG:-0.0.1-SNAPSHOT}
     container_name: airline-service-registry
+    environment:
+      <<: *jvm
     ports:
       - "8761:8761"
     restart: unless-stopped
@@ -137,6 +143,7 @@ services:
     container_name: airline-config-server
     environment:
       CONFIG_REPO_PATH: /config-repo
+      <<: *jvm
     volumes:
       - ./config-repo:/config-repo:ro
     # Image Jib (Ubuntu) không có curl/wget nhưng có bash: gửi GET /actuator/health qua /dev/tcp và chờ "UP".
@@ -157,7 +164,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
       EUREKA_URL: http://service-registry:8761/eureka/
-      <<: *config
+      <<: [*config, *jvm]
     ports:
       - "5000:5000"
     depends_on:
@@ -173,7 +180,7 @@ services:
     image: ${DOCKER_IMAGE_PREFIX:-nitditto}/user-service:${IMAGE_TAG:-0.0.1-SNAPSHOT}
     container_name: airline-user-service
     environment:
-      <<: [*eureka, *config, *kafka]
+      <<: [*eureka, *config, *kafka, *jvm]
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/airline_user
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
@@ -186,7 +193,7 @@ services:
     image: ${DOCKER_IMAGE_PREFIX:-nitditto}/airline-core-service:${IMAGE_TAG:-0.0.1-SNAPSHOT}
     container_name: airline-core-service
     environment:
-      <<: [*eureka, *config, *kafka]
+      <<: [*eureka, *config, *kafka, *jvm]
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/airline
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
       R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
@@ -201,7 +208,7 @@ services:
     image: ${DOCKER_IMAGE_PREFIX:-nitditto}/flight-ops-service:${IMAGE_TAG:-0.0.1-SNAPSHOT}
     container_name: airline-flight-ops-service
     environment:
-      <<: [*eureka, *config, *kafka]
+      <<: [*eureka, *config, *kafka, *jvm]
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/airline_flight
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
     depends_on: *depends
@@ -211,7 +218,7 @@ services:
     image: ${DOCKER_IMAGE_PREFIX:-nitditto}/location-service:${IMAGE_TAG:-0.0.1-SNAPSHOT}
     container_name: airline-location-service
     environment:
-      <<: [*eureka, *config, *kafka]
+      <<: [*eureka, *config, *kafka, *jvm]
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/airline_location
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
       SPRING_DATA_REDIS_HOST: redis
@@ -225,7 +232,7 @@ services:
     image: ${DOCKER_IMAGE_PREFIX:-nitditto}/pricing-service:${IMAGE_TAG:-0.0.1-SNAPSHOT}
     container_name: airline-pricing-service
     environment:
-      <<: [*eureka, *config]
+      <<: [*eureka, *config, *jvm]
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/airline_pricing
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
     depends_on: *depends
@@ -235,7 +242,7 @@ services:
     image: ${DOCKER_IMAGE_PREFIX:-nitditto}/seat-service:${IMAGE_TAG:-0.0.1-SNAPSHOT}
     container_name: airline-seat-service
     environment:
-      <<: [*eureka, *config, *kafka]
+      <<: [*eureka, *config, *kafka, *jvm]
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/airline_seat
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
     depends_on: *depends
@@ -245,7 +252,7 @@ services:
     image: ${DOCKER_IMAGE_PREFIX:-nitditto}/ancillary-service:${IMAGE_TAG:-0.0.1-SNAPSHOT}
     container_name: airline-ancillary-service
     environment:
-      <<: [*eureka, *config]
+      <<: [*eureka, *config, *jvm]
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/airline_ancillary
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
       R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
@@ -260,7 +267,7 @@ services:
     image: ${DOCKER_IMAGE_PREFIX:-nitditto}/booking-service:${IMAGE_TAG:-0.0.1-SNAPSHOT}
     container_name: airline-booking-service
     environment:
-      <<: [*eureka, *config, *kafka]
+      <<: [*eureka, *config, *kafka, *jvm]
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/airline_booking
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
     depends_on: *depends
@@ -271,7 +278,7 @@ services:
     image: ${DOCKER_IMAGE_PREFIX:-nitditto}/notification-service:${IMAGE_TAG:-0.0.1-SNAPSHOT}
     container_name: airline-notification-service
     environment:
-      <<: [*eureka, *config, *kafka]
+      <<: [*eureka, *config, *kafka, *jvm]
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/airline_notification
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
       SPRING_MAIL_HOST: mailpit
@@ -289,7 +296,7 @@ services:
     image: ${DOCKER_IMAGE_PREFIX:-nitditto}/payment-service:${IMAGE_TAG:-0.0.1-SNAPSHOT}
     container_name: airline-payment-service
     environment:
-      <<: [*eureka, *config, *kafka]
+      <<: [*eureka, *config, *kafka, *jvm]
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/airline_payment
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
       RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
