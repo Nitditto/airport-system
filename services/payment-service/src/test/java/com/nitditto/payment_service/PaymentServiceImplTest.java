@@ -36,6 +36,8 @@ import org.json.JSONObject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -295,6 +297,41 @@ class PaymentServiceImplTest {
     final Map<UUID, PaymentDTO> result = this.service.getPaymentsByBookingIds(List.of(this.bookingId));
 
     assertThat(result.get(this.bookingId).getPaymentStatus()).isEqualTo(PaymentStatus.SUCCESS);
+  }
+
+  // ---- gọi lại sau khi tiền đã thu: không được đổi gì nữa ----
+
+  @ParameterizedTest
+  @CsvSource({"REFUNDED,00", "REFUNDED,24", "DUPLICATE,00", "DUPLICATE,24", "SUCCESS,24"})
+  void aReplayedVnpayReturn_leavesAChargedPaymentUntouched(final PaymentStatus status, final String responseCode) {
+    givenPaymentFound();
+    this.payment.setStatus(status);
+    this.payment.setProviderPaymentId("original");
+
+    final PaymentDTO result = this.service.checkPaymentVNPay(vnpResult(responseCode, 25000));
+
+    assertThat(result.getPaymentStatus()).isEqualTo(status);
+    assertThat(this.payment.getProviderPaymentId()).isEqualTo("original");
+    verify(this.eventPublisher, never()).publishEvent(any(Object.class));
+  }
+
+  @ParameterizedTest
+  @CsvSource({"REFUNDED,captured", "REFUNDED,failed", "DUPLICATE,failed", "SUCCESS,failed"})
+  void aReplayedRazorpayVerify_leavesAChargedPaymentUntouched(final PaymentStatus status, final String razorpayStatus)
+      throws Exception {
+    givenPaymentFound();
+    this.payment.setStatus(status);
+    this.payment.setProviderPaymentId("pay_original");
+    when(this.razorpayService.fetchPaymentDetails("pay_replay")).thenReturn(new JSONObject()
+        .put("status", razorpayStatus)
+        .put("notes", new JSONObject().put("payment_id", this.payment.getId().toString())));
+
+    final PaymentDTO result = this.service.verifyPayment(
+        PaymentVerifyRequest.builder().razorpayPaymentId("pay_replay").build(), this.payment.getUserId());
+
+    assertThat(result.getPaymentStatus()).isEqualTo(status);
+    assertThat(this.payment.getProviderPaymentId()).isEqualTo("pay_original");
+    verify(this.eventPublisher, never()).publishEvent(any(Object.class));
   }
 
   private void givenRazorpayCaptured(final String razorpayPaymentId) throws Exception {

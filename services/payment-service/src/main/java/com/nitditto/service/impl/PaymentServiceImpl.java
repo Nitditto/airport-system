@@ -249,6 +249,9 @@ public class PaymentServiceImpl implements PaymentService {
         final Payment payment = this.paymentRepository.findById(UUID.fromString(paymentIdFromNotes))
                 .orElseThrow(() -> new ResourceNotFoundException("Payment", "id", paymentIdFromNotes));
         this.requireOwner(payment, callerUserId);
+        if (isCharged(payment)) {
+            return PaymentMapper.toDTO(payment);
+        }
 
         final String status = paymentDetails.optString("status");
         payment.setProviderPaymentId(request.getRazorpayPaymentId());
@@ -256,7 +259,7 @@ public class PaymentServiceImpl implements PaymentService {
         if ("captured".equalsIgnoreCase(status)) {
             this.requireMatchingRazorpayCharge(payment, paymentDetails);
             this.markSuccess(payment, request.getRazorpayPaymentId());
-        } else if ("failed".equalsIgnoreCase(status) && payment.getStatus() != PaymentStatus.SUCCESS) {
+        } else if ("failed".equalsIgnoreCase(status)) {
             this.markFailed(payment, paymentDetails.optString("error_description", "Payment verification failed"));
             log.warn("Payment {} failed for bookingId={}: {}", payment.getId(), payment.getBookingId(), payment.getFailureReason());
         } else {
@@ -363,8 +366,7 @@ public class PaymentServiceImpl implements PaymentService {
         }
         this.requireMatchingAmount(payment, vnpFields.get("vnp_Amount"));
 
-        // Một payment đã thanh toán thành công không bao giờ bị hạ xuống FAILED bởi lần gọi lặp/giả sau đó.
-        if (payment.getStatus() == PaymentStatus.SUCCESS) {
+        if (isCharged(payment)) {
             return PaymentMapper.toDTO(payment);
         }
 
@@ -410,8 +412,7 @@ public class PaymentServiceImpl implements PaymentService {
         final boolean succeeded = "00".equals(vnpFields.get("vnp_ResponseCode"));
         // Đã chốt: SUCCESS/REFUNDED/DUPLICATE không bao giờ đổi; FAILED chỉ được đổi nếu VNPay báo thành công muộn.
         final PaymentStatus status = payment.getStatus();
-        if (status == PaymentStatus.SUCCESS || status == PaymentStatus.REFUNDED || status == PaymentStatus.DUPLICATE
-                || (status == PaymentStatus.FAILED && !succeeded)) {
+        if (isCharged(payment) || (status == PaymentStatus.FAILED && !succeeded)) {
             return VnpayIpnResponse.ALREADY_CONFIRMED;
         }
         this.applyVnpayResult(payment, vnpFields);
@@ -499,9 +500,15 @@ public class PaymentServiceImpl implements PaymentService {
         }
     }
 
+    // Tiền đã bị thu (kể cả đã hoàn hoặc thu trùng): callback gọi lại không được đổi trạng thái, mã giao dịch hay phát event.
+    private static boolean isCharged(final Payment payment) {
+        final PaymentStatus status = payment.getStatus();
+        return status == PaymentStatus.SUCCESS || status == PaymentStatus.REFUNDED || status == PaymentStatus.DUPLICATE;
+    }
+
     // Chuyển sang SUCCESS; sau commit PaymentOutcomePublisher báo booking (Kafka rồi HTTP); gọi lặp lại (đã SUCCESS) thì không báo thêm.
     private void markSuccess(final Payment payment, final String transactionId) {
-        if (payment.getStatus() == PaymentStatus.SUCCESS || payment.getStatus() == PaymentStatus.DUPLICATE) {
+        if (isCharged(payment)) {
             return;
         }
         final Payment alreadyPaid = this.paymentRepository.findByBookingIdAndStatusIn(payment.getBookingId(),
@@ -535,7 +542,7 @@ public class PaymentServiceImpl implements PaymentService {
     // là bên duy nhất chốt/nhả ghế, ghế đang giữ tự hết hạn theo TTL.
     // Gọi lặp lại khi đã FAILED thì không phát thêm.
     private void markFailed(final Payment payment, final String reason) {
-        if (payment.getStatus() == PaymentStatus.FAILED) {
+        if (payment.getStatus() == PaymentStatus.FAILED || isCharged(payment)) {
             return;
         }
         payment.setStatus(PaymentStatus.FAILED);
