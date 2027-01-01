@@ -1,5 +1,7 @@
 package com.nitditto.controller;
 
+import com.nitditto.payload.request.ImageUploadRequest;
+import com.nitditto.payload.response.ImageUploadResponse;
 import java.util.List;
 import java.util.UUID;
 
@@ -28,6 +30,13 @@ public class MealController {
             @Valid @RequestBody final MealRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(this.mealService.createMeal(userId, request)));
+    }
+
+    @PostMapping("/image-upload")
+    public ResponseEntity<ApiResponse<ImageUploadResponse>> createImageUpload(
+            @RequestHeader("X-User-Id") final UUID userId,
+            @Valid @RequestBody final ImageUploadRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(this.mealService.createImageUpload(userId, request)));
     }
 
     @GetMapping("/{id}")

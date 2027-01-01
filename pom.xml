@@ -29,11 +29,33 @@
 
     <!--    Container image build-->
     <jib.version>3.4.5</jib.version>
+    <aws.sdk.version>2.61.10</aws.sdk.version>
     <docker.image.prefix>nitditto</docker.image.prefix>
   </properties>
 
   <dependencyManagement>
     <dependencies>
+      <!-- Chỉ dùng S3Presigner (ký link upload R2): không cần HTTP client của SDK. -->
+      <dependency>
+        <groupId>software.amazon.awssdk</groupId>
+        <artifactId>s3</artifactId>
+        <version>${aws.sdk.version}</version>
+        <exclusions>
+          <exclusion>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>apache-client</artifactId>
+          </exclusion>
+          <exclusion>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>apache5-client</artifactId>
+          </exclusion>
+          <exclusion>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>netty-nio-client</artifactId>
+          </exclusion>
+        </exclusions>
+      </dependency>
+
       <dependency>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-dependencies</artifactId>

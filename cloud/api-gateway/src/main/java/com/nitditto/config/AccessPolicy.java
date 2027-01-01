@@ -115,6 +115,8 @@ final class AccessPolicy {
             rule(READ, "/api/(cities|airports)(/.*)?", Access.AUTHENTICATED),
             rule(READ, AIRLINE_DATA, Access.AUTHENTICATED),
             // Admin chỉ sửa/xoá hộ hãng (khai hãng đích); tạo mới vẫn chỉ chủ hãng.
+            // Ký link upload ảnh là một phần của việc sửa hồ sơ/món ăn.
+            rule(POST, "/api/(airlines/logo-upload|meals/image-upload)", Access.OWNER_OR_ACTING_ADMIN),
             rule(EDIT, AIRLINE_DATA, Access.OWNER_OR_ACTING_ADMIN),
             rule(WRITE, AIRLINE_DATA, Access.OWNER));
 

@@ -67,6 +67,10 @@ class AccessPolicyTest {
       "POST,   /internal/payments/initiate,                  DENY",
       "PATCH,  /internal/bookings/" + ID + "/confirm-payment, DENY",
       // quản trị
+      // upload ảnh là một phần của việc sửa: admin đóng vai chủ hãng cũng làm được
+      "POST,   /api/airlines/logo-upload,                    OWNER_OR_ACTING_ADMIN",
+      "POST,   /api/meals/image-upload,                      OWNER_OR_ACTING_ADMIN",
+      "POST,   /api/meals,                                   OWNER",
       "GET,    /api/airlines,                                ADMIN",
       "GET,    /api/airlines/admin,                          MEMBER_OR_ADMIN",
       "GET,    /api/users/airline-staff,                     OWNER_WITH_AIRLINE",
