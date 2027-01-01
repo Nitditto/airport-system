@@ -301,6 +301,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
       RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_REFUND_ENABLED: ${RAZORPAY_REFUND_ENABLED:-false}
       RAZORPAY_CALLBACK_BASE_URL: ${RAZORPAY_CALLBACK_BASE_URL:-http://localhost:${FRONTEND_PORT:-5173}}
       # Để trống = tắt VNPay (payment-service vẫn chạy, Razorpay không bị ảnh hưởng); điền vào .env để bật.
       VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-}

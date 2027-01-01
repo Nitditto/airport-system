@@ -106,6 +106,28 @@ class VNPayRefundServiceTest {
   }
 
   @Test
+  void anUnsignedError_reportsTheCodeVnpaySent_andStaysUnknown() {
+    this.server.expect(requestTo(URL)).andRespond(
+        withSuccess("{\"vnp_ResponseCode\":\"99\",\"vnp_Message\":\"Unexpected error\"}", MediaType.APPLICATION_JSON));
+
+    final Result result = this.service(true).refund(command(false));
+
+    assertThat(result.outcome()).isEqualTo(Outcome.UNKNOWN);
+    assertThat(result.message()).contains("99").contains("Unexpected error").doesNotContain("signature mismatch");
+  }
+
+  @Test
+  void anUnsignedSuccess_isStillASignatureMismatch() {
+    this.server.expect(requestTo(URL))
+        .andRespond(withSuccess("{\"vnp_ResponseCode\":\"00\",\"vnp_Message\":\"ok\"}", MediaType.APPLICATION_JSON));
+
+    final Result result = this.service(true).refund(command(false));
+
+    assertThat(result.outcome()).isEqualTo(Outcome.UNKNOWN);
+    assertThat(result.message()).contains("signature mismatch");
+  }
+
+  @Test
   void aResponseWithABadSignature_isUnknown_notSuccess_whenVerificationIsOn() {
     final Map<String, String> tampered = response("00", "Confirm Success", "99887766");
     tampered.put("vnp_SecureHash", "deadbeef");

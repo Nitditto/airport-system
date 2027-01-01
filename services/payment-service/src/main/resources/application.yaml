@@ -57,6 +57,8 @@ spring:
 
 
 razorpay:
+  # Tạm tắt hoàn tiền tự động qua Razorpay: khoản hoàn chuyển sang hoàn tay. Bật lại bằng RAZORPAY_REFUND_ENABLED=true.
+  refund-enabled: ${RAZORPAY_REFUND_ENABLED:false}
   api:
     key: ${RAZORPAY_KEY_ID}
     secret: ${RAZORPAY_KEY_SECRET}

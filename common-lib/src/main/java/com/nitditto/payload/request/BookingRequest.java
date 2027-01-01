@@ -40,10 +40,6 @@ public class BookingRequest {
 
     private ContactInfo contactInfo;
 
-    private List<UUID> ancillaryIds;
-
-    private List<UUID> mealIds;
-
     @NotNull(message = "Payment gateway is required")
     private PaymentGateway paymentGateway;
 }

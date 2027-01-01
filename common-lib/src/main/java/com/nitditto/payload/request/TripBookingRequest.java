@@ -52,8 +52,6 @@ public class TripBookingRequest {
         @Size(min = 1, message = "At least one passenger is required")
         private List<PassengerRequest> passengers;
 
-        private List<UUID> ancillaryIds;
-        private List<UUID> mealIds;
     }
 
     /** Mỗi chặng thành một BookingRequest để đi qua đúng các bước kiểm tra của đơn một chuyến. */
@@ -61,7 +59,6 @@ public class TripBookingRequest {
         return this.legs.stream().map(leg -> BookingRequest.builder()
                 .flightId(leg.getFlightId()).flightInstanceId(leg.getFlightInstanceId())
                 .cabinClassType(leg.getCabinClassType()).fareId(leg.getFareId()).passengers(leg.getPassengers())
-                .ancillaryIds(leg.getAncillaryIds()).mealIds(leg.getMealIds())
                 .contactInfo(this.contactInfo).paymentGateway(this.paymentGateway).build()).toList();
     }
 }

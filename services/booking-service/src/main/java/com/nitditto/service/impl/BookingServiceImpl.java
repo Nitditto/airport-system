@@ -199,15 +199,28 @@ public class BookingServiceImpl implements BookingService {
 
     private double calculateTotalPrice(final BookingRequest request, final BookingTarget target,
             final List<UUID> seatInstanceIds) {
+        // Id lặp lại khi nhiều khách chọn cùng món: ancillary-service tính theo từng lần xuất hiện.
+        final List<UUID> ancillaryIds = chosenByPassengers(request, PassengerRequest::getAncillaryIds);
+        final List<UUID> mealIds = chosenByPassengers(request, PassengerRequest::getMealIds);
         final Double farePerPassenger = this.fareIntegrationService.farePerPassenger(target.fare());
         final Double seatPrice = this.seatClient.calculateSeatPrice(seatInstanceIds);
-        // ancillaryIds/mealIds là optional trong BookingRequest; Feign không cho body null (IllegalArgumentException -> 500).
-        final Double ancillaryPrice = this.ancillaryClient.calculateAncillariesPrice(
-                Objects.requireNonNullElse(request.getAncillaryIds(), List.of())).getData();
-        final Double mealPrice = this.ancillaryClient.calculateMealPrice(
-                Objects.requireNonNullElse(request.getMealIds(), List.of())).getData();
+        final Double ancillaryPrice = this.ancillaryClient.calculateAncillariesPrice(ancillaryIds).getData();
+        final Double mealPrice = this.ancillaryClient.calculateMealPrice(mealIds).getData();
         return BookingPriceCalculator.total(farePerPassenger, request.getPassengers().size(), seatPrice,
                 ancillaryPrice, mealPrice);
+    }
+
+    private static List<UUID> chosenByPassengers(final BookingRequest request,
+            final Function<PassengerRequest, List<UUID>> choice) {
+        final List<UUID> all = new ArrayList<>();
+        for (final PassengerRequest passenger : request.getPassengers()) {
+            final List<UUID> chosen = Objects.requireNonNullElse(choice.apply(passenger), List.of());
+            if (chosen.stream().distinct().count() != chosen.size()) {
+                throw new BusinessException("Each passenger can choose a meal or extra only once");
+            }
+            all.addAll(chosen);
+        }
+        return all;
     }
 
     // gateway bắt buộc trong request (@NotNull) nên không tự mặc định cổng thanh toán.

@@ -62,6 +62,8 @@ class GatewayJwtE2ETest {
   private static final String SPOOFED = "00000000-0000-0000-0000-0000000000aa";
 
   private static final List<StubRequest> RECEIVED = new CopyOnWriteArrayList<>();
+  // userId -> tokenVersion user-service giả trả về; -1 = user-service lỗi; không có = không biết (cho qua).
+  private static final java.util.Map<String, Integer> TOKEN_VERSIONS = new java.util.concurrent.ConcurrentHashMap<>();
   private static final HttpServer DOWNSTREAM = startDownstream();
 
   private final HttpClient client = HttpClient.newHttpClient();
@@ -873,6 +875,49 @@ class GatewayJwtE2ETest {
   }
 
   @Test
+  void revokedToken_returns401_andNeverReachesDownstream() throws Exception {
+    final UUID user = UUID.randomUUID();
+    TOKEN_VERSIONS.put(user.toString(), 1);
+
+    final HttpResponse<String> response = send("GET", "/api/users/profile", versioned(user, 0), Map.of(), null);
+
+    assertThat(response.statusCode()).isEqualTo(401);
+    assertThat(RECEIVED).isEmpty();
+  }
+
+  @Test
+  void tokenIssuedAfterTheCachedVersion_isAcceptedAtOnce() throws Exception {
+    final UUID user = UUID.randomUUID();
+    TOKEN_VERSIONS.put(user.toString(), 0);
+    assertThat(send("GET", "/api/users/profile", versioned(user, 0), Map.of(), null).statusCode()).isEqualTo(200);
+    TOKEN_VERSIONS.put(user.toString(), 1);
+
+    // vừa đổi mật khẩu: token mới mang version mới, không được bị bản nhớ tạm từ chối
+    assertThat(send("GET", "/api/users/profile", versioned(user, 1), Map.of(), null).statusCode()).isEqualTo(200);
+  }
+
+  @Test
+  void userServiceFailing_stillLetsAValidTokenThrough() throws Exception {
+    final UUID user = UUID.randomUUID();
+    TOKEN_VERSIONS.put(user.toString(), -1);
+
+    assertThat(send("GET", "/api/users/profile", versioned(user, 0), Map.of(), null).statusCode()).isEqualTo(200);
+  }
+
+  private static String versioned(final UUID userId, final int version) {
+    final long now = System.currentTimeMillis();
+    return Jwts.builder()
+        .issuedAt(new Date(now - 1_000))
+        .expiration(new Date(now + 60_000))
+        .claim("email", "e2e@test.com")
+        .claim("authorities", ROLE_USER)
+        .claim("userId", userId.toString())
+        .claim("tv", version)
+        .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8)))
+        .compact();
+  }
+
+  @Test
   void upstream503_isNotSentAgain() throws Exception {
     final HttpResponse<String> response = send("POST", "/api/admin/airports/import",
         token(UUID.randomUUID(), ROLE_ADMIN, SECRET, 60_000), Map.of("X-Stub-Status", "503"), null);
@@ -930,6 +975,17 @@ class GatewayJwtE2ETest {
     final Map<String, List<String>> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
     exchange.getRequestHeaders().forEach((name, values) -> headers.put(name, new ArrayList<>(values)));
     final String received = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+    final String requested = exchange.getRequestURI().getPath();
+    if (requested.startsWith("/internal/users/")) {
+      final Integer version = TOKEN_VERSIONS.get(requested.split("/")[3]);
+      final byte[] reply = ("{\"success\":true" + (version == null ? "" : ",\"data\":" + version) + "}")
+          .getBytes(StandardCharsets.UTF_8);
+      exchange.getResponseHeaders().add("Content-Type", "application/json");
+      exchange.sendResponseHeaders(version != null && version < 0 ? 500 : 200, reply.length);
+      exchange.getResponseBody().write(reply);
+      exchange.close();
+      return;
+    }
     RECEIVED.add(new StubRequest(exchange.getRequestMethod(), exchange.getRequestURI().getPath(), headers, received));
 
     int status = 200;

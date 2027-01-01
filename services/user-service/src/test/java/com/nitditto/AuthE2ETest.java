@@ -177,6 +177,19 @@ class AuthE2ETest {
       mockMvc.perform(post("/api/users/batch-by-ids").contentType(MediaType.APPLICATION_JSON).content(ids))
           .andExpect(status().isUnauthorized());
     }
+
+    @Test
+    void tokenVersion_isReadableByTheGateway_andUnknownUserIs404() throws Exception {
+      final User user = saveUser("tv@test.com", UserRole.ROLE_USER, null);
+      user.setTokenVersion(3);
+      userRepository.save(user);
+
+      mockMvc.perform(get("/internal/users/{id}/token-version", user.getId()))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.data").value(3));
+      mockMvc.perform(get("/internal/users/{id}/token-version", UUID.randomUUID()))
+          .andExpect(status().isNotFound());
+    }
   }
 
   @Nested

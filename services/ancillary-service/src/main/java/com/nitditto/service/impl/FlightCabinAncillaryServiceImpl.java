@@ -148,13 +148,16 @@ public class FlightCabinAncillaryServiceImpl implements FlightCabinAncillaryServ
             throw new BusinessException(
                     "Cannot price more than %d ancillaries at once".formatted(MAX_BATCH_SIZE));
         }
-        final List<FlightCabinAncillary> entities = this.flightCabinAncillaryRepository
-                .findAllById(flightCabinAncillaryIds.stream().distinct().toList());
+        final Map<UUID, FlightCabinAncillary> entities = this.flightCabinAncillaryRepository
+                .findAllById(flightCabinAncillaryIds.stream().distinct().toList()).stream()
+                .collect(Collectors.toMap(FlightCabinAncillary::getId, Function.identity()));
 
+        // Cộng theo danh sách gửi lên: mỗi khách mua là một lần id xuất hiện.
         double total = 0.0;
-        for (final FlightCabinAncillary entity : entities) {
+        for (final UUID id : flightCabinAncillaryIds) {
+            final FlightCabinAncillary entity = entities.get(id);
             // includedInFare => đã nằm trong giá vé, không cộng thêm; price null => bỏ qua.
-            if (Boolean.TRUE.equals(entity.getIncludedInFare()) || entity.getPrice() == null) {
+            if (entity == null || Boolean.TRUE.equals(entity.getIncludedInFare()) || entity.getPrice() == null) {
                 continue;
             }
             total += entity.getPrice();

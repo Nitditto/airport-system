@@ -7,6 +7,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.nitditto.model.Ticket;
+import com.nitditto.model.Ticket;
+import com.nitditto.payload.request.PassengerRequest;
 import com.nitditto.payload.response.PassengerResponse;
 import com.nitditto.payload.response.TicketResponse;
 import com.nitditto.repository.TicketRepository;
@@ -29,12 +31,20 @@ class TicketServiceImplTest {
     final PassengerResponse binh = PassengerResponse.builder().id(UUID.randomUUID()).build();
     final UUID seat14A = UUID.randomUUID();
     final UUID seat14B = UUID.randomUUID();
+    final UUID rice = UUID.randomUUID();
+    final UUID bag = UUID.randomUUID();
 
     final List<TicketResponse> tickets = this.service.generateTicketsForBooking(UUID.randomUUID(),
-        List.of(an, binh), List.of(seat14A, seat14B));
+        List.of(an, binh), List.of(PassengerRequest.builder().seatInstanceId(seat14A).mealIds(List.of(rice)).build(),
+            PassengerRequest.builder().seatInstanceId(seat14B).ancillaryIds(List.of(bag)).build()));
 
     assertThat(tickets).extracting(TicketResponse::getPassengerId, TicketResponse::getSeatInstanceId)
         .containsExactly(org.assertj.core.groups.Tuple.tuple(an.getId(), seat14A),
             org.assertj.core.groups.Tuple.tuple(binh.getId(), seat14B));
+
+    final org.mockito.ArgumentCaptor<List<Ticket>> saved = org.mockito.ArgumentCaptor.forClass(List.class);
+    org.mockito.Mockito.verify(this.ticketRepository).saveAllAndFlush(saved.capture());
+    assertThat(saved.getValue()).extracting(Ticket::getMealIds).containsExactly(List.of(rice), List.of());
+    assertThat(saved.getValue()).extracting(Ticket::getAncillaryIds).containsExactly(List.of(), List.of(bag));
   }
 }

@@ -28,8 +28,6 @@ public class BookingMapper {
                 .fareId(request.getFareId())
                 .contactInfo(request.getContactInfo())
                 .cabinClassType(request.getCabinClassType())
-                .ancillaryIds(request.getAncillaryIds())
-                .mealIds(request.getMealIds())
                 .seatInstanceIds(seatInstanceIds)
                 .bookingStatus(BookingStatus.PENDING)
                 .build();

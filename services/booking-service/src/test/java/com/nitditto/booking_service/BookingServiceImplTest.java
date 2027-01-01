@@ -249,14 +249,41 @@ class BookingServiceImplTest {
     givenFlightAndPrices(100.0, 0.0);
     givenBookingIsCreated();
     givenPaymentIsInitiated();
-    final BookingRequest request = request(this.seatA);
-    request.setAncillaryIds(null);
-    request.setMealIds(null);
 
-    this.service.createBooking(request, this.userId);
+    this.service.createBooking(request(this.seatA), this.userId);
 
     verify(this.ancillaryClient).calculateAncillariesPrice(List.of());
     verify(this.ancillaryClient).calculateMealPrice(List.of());
+  }
+
+  @Test
+  void createBooking_pricesEveryPassengersOwnChoices() {
+    givenFlightAndPrices(100.0, 0.0);
+    givenBookingIsCreated();
+    givenPaymentIsInitiated();
+    final UUID rice = UUID.randomUUID();
+    final UUID bag = UUID.randomUUID();
+    final BookingRequest request = request(this.seatA, UUID.randomUUID());
+    request.getPassengers().get(0).setMealIds(List.of(rice));
+    request.getPassengers().get(1).setMealIds(List.of(rice));
+    request.getPassengers().get(1).setAncillaryIds(List.of(bag));
+
+    this.service.createBooking(request, this.userId);
+
+    verify(this.ancillaryClient).calculateMealPrice(List.of(rice, rice));
+    verify(this.ancillaryClient).calculateAncillariesPrice(List.of(bag));
+  }
+
+  @Test
+  void createBooking_rejectsTheSameChoiceTwiceForOnePassenger() {
+    final UUID rice = UUID.randomUUID();
+    final BookingRequest request = request(this.seatA);
+    request.getPassengers().get(0).setMealIds(List.of(rice, rice));
+
+    assertThatThrownBy(() -> this.service.createBooking(request, this.userId))
+        .isInstanceOf(BusinessException.class).hasMessageContaining("only once");
+
+    verify(this.seatReservationService, never()).hold(any(), any(), any());
   }
 
   // ---- cancelBooking ----
@@ -602,6 +629,6 @@ class BookingServiceImplTest {
     final List<PassengerRequest> passengers = java.util.Arrays.stream(seatIds)
         .map(seatId -> PassengerRequest.builder().seatInstanceId(seatId).build()).toList();
     return BookingRequest.builder().flightId(UUID.randomUUID()).flightInstanceId(UUID.randomUUID())
-        .fareId(UUID.randomUUID()).passengers(passengers).ancillaryIds(List.of()).mealIds(List.of()).build();
+        .fareId(UUID.randomUUID()).passengers(passengers).build();
   }
 }

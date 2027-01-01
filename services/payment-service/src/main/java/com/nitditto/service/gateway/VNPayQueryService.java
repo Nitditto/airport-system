@@ -109,8 +109,8 @@ public class VNPayQueryService {
     response.forEach((k, v) -> fields.put(k, v == null ? "" : String.valueOf(v)));
 
     if (this.verifyResponse && !this.hasValidSignature(fields)) {
-      log.error("VNPay query response has an invalid signature for txnRef={}", command.txnRef());
-      return Result.unknown("VNPay response signature mismatch");
+      log.error("VNPay query response could not be verified for txnRef={}", command.txnRef());
+      return Result.unknown(VNPayRefundService.signatureProblem(fields));
     }
     return classify(fields);
   }

@@ -54,10 +54,11 @@ public class TicketDetailsServiceImpl implements TicketDetailsService {
         chunk -> this.pricingClient.getFaresByIds(chunk).getData());
     final Map<UUID, SeatInstanceResponse> seats = fetch("seats", ids(bookings, b -> orEmpty(b.getSeatInstanceIds())),
         chunk -> this.seatClient.getSeatInstancesByIds(chunk).getData());
-    final Map<UUID, FlightMealResponse> meals = fetch("meals", ids(bookings, b -> orEmpty(b.getMealIds())),
+    final Map<UUID, FlightMealResponse> meals = fetch("meals",
+        ids(bookings, b -> chosen(b, tickets, Ticket::getMealIds, b.getMealIds())),
         chunk -> byId(this.ancillaryClient.getFlightMealsByIds(chunk), FlightMealResponse::getId));
     final Map<UUID, FlightCabinAncillaryResponse> ancillaries = fetch("ancillaries",
-        ids(bookings, b -> orEmpty(b.getAncillaryIds())),
+        ids(bookings, b -> chosen(b, tickets, Ticket::getAncillaryIds, b.getAncillaryIds())),
         chunk -> byId(this.ancillaryClient.getFlightCabinAncillariesByIds(chunk), FlightCabinAncillaryResponse::getId));
 
     final Map<UUID, TicketDetails> result = new HashMap<>();
@@ -67,22 +68,25 @@ public class TicketDetailsServiceImpl implements TicketDetailsService {
       final BaggagePolicyResponse baggage = fare != null ? fare.getBaggagePolicy() : null;
       final List<SeatInstanceResponse> bookingSeats = orEmpty(booking.getSeatInstanceIds()).map(id -> get(seats, id))
           .filter(Objects::nonNull).toList();
+      final List<Choice> choices = choices(booking, tickets.getOrDefault(booking.getId(), List.of()),
+          passengersByBookingId.getOrDefault(booking.getId(), List.of()));
       final List<String> extras = new ArrayList<>();
       double extrasAmount = 0;
-      for (final FlightMealResponse meal : orEmpty(booking.getMealIds()).map(id -> get(meals, id)).filter(Objects::nonNull)
-          .toList()) {
-        extras.add(meal.getMealResponse() != null ? meal.getMealResponse().getName() : "Suất ăn");
-        extrasAmount += Objects.requireNonNullElse(meal.getPrice(), 0.0);
-      }
-      for (final FlightCabinAncillaryResponse item : orEmpty(booking.getAncillaryIds()).map(id -> get(ancillaries, id))
-          .filter(Objects::nonNull).toList()) {
-        extras.add(item.getAncillaryResponse() != null ? item.getAncillaryResponse().getName() : "Dịch vụ");
-        extrasAmount += Objects.requireNonNullElse(item.getPrice(), 0.0);
+      for (final Choice choice : choices) {
+        final FlightMealResponse meal = choice.meal() ? get(meals, choice.id()) : null;
+        final FlightCabinAncillaryResponse item = choice.meal() ? null : get(ancillaries, choice.id());
+        if (meal == null && item == null) {
+          continue;
+        }
+        final String name = meal != null
+            ? (meal.getMealResponse() != null ? meal.getMealResponse().getName() : "Suất ăn")
+            : (item.getAncillaryResponse() != null ? item.getAncillaryResponse().getName() : "Dịch vụ");
+        extras.add(choice.passenger() == null ? name : choice.passenger() + ": " + name);
+        extrasAmount += Objects.requireNonNullElse(meal != null ? meal.getPrice() : item.getPrice(), 0.0);
       }
       // Thiếu dữ liệu ghế/dịch vụ (service lỗi) thì để null, email bỏ dòng chi tiết giá thay vì cộng sai.
       final boolean seatsKnown = bookingSeats.size() == orEmpty(booking.getSeatInstanceIds()).count();
-      final boolean extrasKnown = extras.size() == orEmpty(booking.getMealIds()).count()
-          + orEmpty(booking.getAncillaryIds()).count();
+      final boolean extrasKnown = extras.size() == choices.size();
       result.put(booking.getId(), new TicketDetails(
           flight != null ? flight.getArrivalDateTime() : null,
           flight != null ? flight.getFormatedDuration() : null,
@@ -102,6 +106,35 @@ public class TicketDetailsServiceImpl implements TicketDetailsService {
           extrasKnown ? extrasAmount : null));
     }
     return result;
+  }
+
+  /** Một suất ăn hoặc dịch vụ đã chọn; passenger null với đơn cũ chỉ lưu danh sách chung. */
+  private record Choice(UUID id, boolean meal, String passenger) {
+  }
+
+  private static List<Choice> choices(final Booking booking, final List<Ticket> tickets,
+      final List<Passenger> passengers) {
+    final Map<UUID, Passenger> byId = passengers.stream()
+        .collect(Collectors.toMap(Passenger::getId, Function.identity(), (a, b) -> a));
+    final List<Choice> perPassenger = tickets.stream()
+        .sorted(Comparator.comparing(Ticket::getTicketNumber, Comparator.nullsLast(Comparator.naturalOrder())))
+        .flatMap(t -> {
+          final String name = fullName(byId.get(t.getPassengerId()));
+          return Stream.concat(orEmpty(t.getMealIds()).map(id -> new Choice(id, true, name)),
+              orEmpty(t.getAncillaryIds()).map(id -> new Choice(id, false, name)));
+        })
+        .toList();
+    if (!perPassenger.isEmpty()) {
+      return perPassenger;
+    }
+    return Stream.concat(orEmpty(booking.getMealIds()).map(id -> new Choice(id, true, null)),
+        orEmpty(booking.getAncillaryIds()).map(id -> new Choice(id, false, null))).toList();
+  }
+
+  private static Stream<UUID> chosen(final Booking booking, final Map<UUID, List<Ticket>> tickets,
+      final Function<Ticket, List<UUID>> ofTicket, final List<UUID> ofBooking) {
+    return Stream.concat(orEmpty(ofBooking),
+        tickets.getOrDefault(booking.getId(), List.of()).stream().flatMap(t -> orEmpty(ofTicket.apply(t))));
   }
 
   private static List<TicketLine> ticketLines(final List<Ticket> tickets, final List<Passenger> passengers,

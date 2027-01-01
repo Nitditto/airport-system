@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -56,6 +57,9 @@ public class RefundServiceImpl implements RefundService {
   private final TransactionTemplate transactionTemplate;
   private final ApplicationEventPublisher events;
   private final Clock clock;
+
+  @Value("${razorpay.refund-enabled:false}")
+  private boolean razorpayRefundEnabled;
 
   // Lâu hơn hẳn thời gian một lần gọi cổng: PENDING cũ hơn mốc này là bị bỏ dở, không còn tiến trình nào ghi kết quả.
   static final Duration STALE_PENDING = Duration.ofMinutes(15);
@@ -287,6 +291,10 @@ public class RefundServiceImpl implements RefundService {
    */
   private Prepared prepareRazorpay(final Payment payment, final Refund refund, final boolean full,
       final String requestId) {
+    if (!this.razorpayRefundEnabled) {
+      return new Prepared(payment.getId(), payment.getProvider(), null, null,
+          "Automatic Razorpay refunds are turned off: refund manually");
+    }
     if (payment.getChargeAmountMinor() == null || payment.getAmount() == null || payment.getAmount() <= 0) {
       return new Prepared(payment.getId(), payment.getProvider(), null, null,
           "The payment has no recorded Razorpay charge amount (created before currency conversion): refund manually");

@@ -1,12 +1,15 @@
 package com.nitditto.model;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import com.nitditto.entity.BaseEntity;
 import com.nitditto.enums.TicketStatus;
 
+import com.nitditto.converter.UuidListConverter;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -48,4 +51,13 @@ public class Ticket extends BaseEntity {
     // Ghế của chính hành khách này; null với vé tạo trước khi có cột (đơn nhiều khách), khi đó chỉ biết ghế cả đơn.
     @Column(name = "seat_instance_id", columnDefinition = "binary(16)")
     private UUID seatInstanceId;
+
+    // Của riêng khách này trên chuyến này. Rỗng với vé tạo trước khi có cột: khi đó đọc danh sách trên Booking.
+    @Convert(converter = UuidListConverter.class)
+    @Column(name = "meal_ids", length = 400)
+    private List<UUID> mealIds;
+
+    @Convert(converter = UuidListConverter.class)
+    @Column(name = "ancillary_ids", length = 400)
+    private List<UUID> ancillaryIds;
 }

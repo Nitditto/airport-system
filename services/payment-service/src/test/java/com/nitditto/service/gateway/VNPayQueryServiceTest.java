@@ -103,6 +103,17 @@ class VNPayQueryServiceTest {
     }
   }
 
+  @Test
+  void anUnsignedError_reportsTheCodeVnpaySent_andStaysUnknown() {
+    this.server.expect(requestTo(URL)).andRespond(
+        withSuccess("{\"vnp_ResponseCode\":\"99\",\"vnp_Message\":\"Unexpected error\"}", MediaType.APPLICATION_JSON));
+
+    final Result result = this.service(true).query(command());
+
+    assertThat(result.outcome()).isEqualTo(Outcome.UNKNOWN);
+    assertThat(result.message()).contains("99").contains("Unexpected error").doesNotContain("signature mismatch");
+  }
+
   private Outcome outcomeFor(final String responseCode, final String transactionStatus) {
     this.server.reset();
     this.server.expect(requestTo(URL))
