@@ -46,6 +46,7 @@ import org.springframework.test.web.servlet.ResultActions;
     "vnpay.hash-secret=wallet-e2e-secret"
 })
 @AutoConfigureMockMvc
+@org.springframework.test.context.event.RecordApplicationEvents
 class WalletE2ETest {
 
   private static final double START = 20_000_000.0;
@@ -69,6 +70,10 @@ class WalletE2ETest {
   private BookingClient bookingClient;
   @MockitoBean
   private KafkaTemplate<String, Object> kafkaTemplate;
+  @MockitoBean
+  private com.nitditto.client.UserClient userClient;
+  @Autowired
+  private org.springframework.test.context.event.ApplicationEvents applicationEvents;
 
   @AfterEach
   void cleanUp() {
@@ -86,6 +91,228 @@ class WalletE2ETest {
     this.wallet(user).andExpect(jsonPath("$.data.balance").value(START));
     this.entries(user).andExpect(jsonPath("$.data.totalElements").value(1))
         .andExpect(jsonPath("$.data.content[0].type").value("TOP_UP"));
+  }
+
+  @Test
+  void eachWalletHasItsOwnCode_thatNeverChanges() throws Exception {
+    final UUID user = UUID.randomUUID();
+
+    final String code = this.codeOf(user);
+
+    assertThat(code).matches("SL-[0-9A-F]{8}");
+    assertThat(this.codeOf(user)).isEqualTo(code);
+    assertThat(this.codeOf(UUID.randomUUID())).isNotEqualTo(code);
+  }
+
+  @Test
+  void toppingUpAddsMoney_oncePerRequest() throws Exception {
+    final UUID user = UUID.randomUUID();
+    final UUID request = UUID.randomUUID();
+
+    this.topUp(user, request, 500_000).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.balance").value(START + 500_000));
+    this.topUp(user, request, 500_000).andExpect(status().isOk());
+
+    this.wallet(user).andExpect(jsonPath("$.data.balance").value(START + 500_000));
+    this.entries(user).andExpect(jsonPath("$.data.totalElements").value(2));
+  }
+
+  @Test
+  void topUpOutsideTheLimitsIsRefused() throws Exception {
+    final UUID user = UUID.randomUUID();
+
+    this.topUp(user, UUID.randomUUID(), 9_999).andExpect(status().isBadRequest());
+    this.topUp(user, UUID.randomUUID(), 20_000_001).andExpect(status().isBadRequest());
+    this.topUp(user, UUID.randomUUID(), 10_000.5).andExpect(status().isBadRequest());
+    for (int i = 0; i < 4; i++) {
+      this.topUp(user, UUID.randomUUID(), 20_000_000).andExpect(status().isOk());
+    }
+    this.topUp(user, UUID.randomUUID(), 10_000).andExpect(status().isBadRequest());
+
+    this.wallet(user).andExpect(jsonPath("$.data.balance").value(100_000_000.0));
+  }
+
+  @Test
+  void transferringMovesMoneyToTheOtherWallet_oncePerRequest() throws Exception {
+    final UUID sender = UUID.randomUUID();
+    final UUID receiver = UUID.randomUUID();
+    final String senderCode = this.codeOf(sender);
+    final String receiverCode = this.codeOf(receiver);
+    final UUID request = UUID.randomUUID();
+
+    this.transfer(sender, request, receiverCode.toLowerCase(), FARE).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.balance").value(START - FARE));
+    this.transfer(sender, request, receiverCode, FARE).andExpect(status().isOk());
+
+    this.wallet(sender).andExpect(jsonPath("$.data.balance").value(START - FARE));
+    this.wallet(receiver).andExpect(jsonPath("$.data.balance").value(START + FARE));
+    this.mockMvc.perform(get("/api/payments/wallet/entries?direction=OUT").header("X-User-Id", sender))
+        .andExpect(jsonPath("$.data.totalElements").value(1))
+        .andExpect(jsonPath("$.data.content[0].type").value("TRANSFER_OUT"))
+        .andExpect(jsonPath("$.data.content[0].counterpartyCode").value(receiverCode));
+    this.mockMvc.perform(get("/api/payments/wallet/entries?direction=IN").header("X-User-Id", receiver))
+        .andExpect(jsonPath("$.data.totalElements").value(2))
+        .andExpect(jsonPath("$.data.content[?(@.type == 'TRANSFER_IN')].counterpartyCode").value(senderCode));
+  }
+
+  @Test
+  void aRefusedTransferChangesNothing() throws Exception {
+    final UUID sender = UUID.randomUUID();
+    final UUID receiver = UUID.randomUUID();
+    final String own = this.codeOf(sender);
+    final String other = this.codeOf(receiver);
+
+    this.transfer(sender, UUID.randomUUID(), "SL-00000000", FARE).andExpect(status().isBadRequest());
+    this.transfer(sender, UUID.randomUUID(), own, FARE).andExpect(status().isBadRequest());
+    this.transfer(sender, UUID.randomUUID(), other, 5_000).andExpect(status().isBadRequest());
+    this.topUp(receiver, UUID.randomUUID(), 10_000).andExpect(status().isOk());
+    this.transfer(sender, UUID.randomUUID(), other, 20_000_000).andExpect(status().isOk());
+    this.transfer(sender, UUID.randomUUID(), other, 10_000).andExpect(status().isBadRequest());
+
+    this.wallet(sender).andExpect(jsonPath("$.data.balance").value(0.0));
+    this.wallet(receiver).andExpect(jsonPath("$.data.balance").value(START * 2 + 10_000));
+  }
+
+  @Test
+  void oppositeTransfersAtOnce_bothSucceed() throws Exception {
+    final UUID first = UUID.randomUUID();
+    final UUID second = UUID.randomUUID();
+    final String firstCode = this.codeOf(first);
+    final String secondCode = this.codeOf(second);
+
+    for (int i = 0; i < 5; i++) {
+      final CompletableFuture<Void> there = CompletableFuture
+          .runAsync(() -> this.transferExpectingOk(first, secondCode));
+      final CompletableFuture<Void> back = CompletableFuture
+          .runAsync(() -> this.transferExpectingOk(second, firstCode));
+      CompletableFuture.allOf(there, back).join();
+    }
+
+    this.wallet(first).andExpect(jsonPath("$.data.balance").value(START));
+    this.wallet(second).andExpect(jsonPath("$.data.balance").value(START));
+  }
+
+  @Test
+  void ticketSpendCountsPaymentsLessRefunds_notTransfers() throws Exception {
+    final UUID user = UUID.randomUUID();
+    final String other = this.codeOf(UUID.randomUUID());
+    final UUID paymentId = this.initiate(user, UUID.randomUUID(), FARE).getPaymentId();
+    this.verify(user, paymentId).andExpect(status().isOk());
+    this.transfer(user, UUID.randomUUID(), other, 1_000_000).andExpect(status().isOk());
+
+    this.wallet(user).andExpect(jsonPath("$.data.ticketSpend").value(FARE));
+  }
+
+  private void userNamed(final UUID id, final String fullName, final String email) {
+    org.mockito.Mockito.when(this.userClient.getUsersByIds(org.mockito.ArgumentMatchers.any()))
+        .thenReturn(org.springframework.http.ResponseEntity.ok(com.nitditto.payload.response.ApiResponse.success(
+            java.util.Map.of(id, com.nitditto.payload.dto.UserDTO.builder().id(id).fullName(fullName).email(email)
+                .build()))));
+  }
+
+  private ResultActions recipient(final UUID user, final String code) throws Exception {
+    return this.mockMvc.perform(get("/api/payments/wallet/recipients/" + code).header("X-User-Id", user));
+  }
+
+  private ResultActions adjust(final UUID owner, final UUID requestId, final double amount, final String reason)
+      throws Exception {
+    return this.mockMvc.perform(post("/api/admin/wallets/" + owner + "/adjust")
+        .header("X-User-Id", UUID.randomUUID()).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"requestId\":\"%s\",\"amount\":%s,\"reason\":\"%s\"}".formatted(requestId, amount, reason)));
+  }
+
+  @Test
+  void theSenderSeesWhoOwnsACode() throws Exception {
+    final UUID sender = UUID.randomUUID();
+    final UUID receiver = UUID.randomUUID();
+    final String own = this.codeOf(sender);
+    final String other = this.codeOf(receiver);
+    this.userNamed(receiver, "Nguyễn Văn B", "b@example.test");
+
+    this.recipient(sender, other.toLowerCase()).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.fullName").value("Nguyễn Văn B"))
+        .andExpect(jsonPath("$.data.code").value(other))
+        .andExpect(jsonPath("$.data.email").doesNotExist());
+    this.recipient(sender, own).andExpect(status().isBadRequest());
+    this.recipient(sender, "SL-00000000").andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void aTransferNoteIsKeptOnBothSides() throws Exception {
+    final UUID sender = UUID.randomUUID();
+    final UUID receiver = UUID.randomUUID();
+    this.codeOf(sender);
+    final String other = this.codeOf(receiver);
+    final String body = "{\"requestId\":\"%s\",\"toCode\":\"%s\",\"amount\":10000,\"note\":\"%s\"}";
+
+    this.mockMvc.perform(post("/api/payments/wallet/transfer").header("X-User-Id", sender)
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(body.formatted(UUID.randomUUID(), other, "a".repeat(101)))).andExpect(status().isBadRequest());
+    this.mockMvc.perform(post("/api/payments/wallet/transfer").header("X-User-Id", sender)
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(body.formatted(UUID.randomUUID(), other, "  Tiền vé  "))).andExpect(status().isOk());
+
+    this.entries(sender).andExpect(jsonPath("$.data.content[?(@.type == 'TRANSFER_OUT')].note").value("Tiền vé"));
+    this.entries(receiver).andExpect(jsonPath("$.data.content[?(@.type == 'TRANSFER_IN')].note").value("Tiền vé"));
+  }
+
+  @Test
+  void anAdminAdjustmentChangesTheBalanceOnce_andIsAudited() throws Exception {
+    final UUID owner = UUID.randomUUID();
+    this.codeOf(owner);
+    final UUID request = UUID.randomUUID();
+
+    this.adjust(owner, request, -500_000, "Nạp nhầm").andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.balance").value(START - 500_000));
+    this.adjust(owner, request, -500_000, "Nạp nhầm").andExpect(status().isOk());
+
+    this.wallet(owner).andExpect(jsonPath("$.data.balance").value(START - 500_000));
+    this.entries(owner).andExpect(jsonPath("$.data.content[?(@.type == 'ADJUSTMENT')].note").value("Nạp nhầm"));
+    assertThat(this.applicationEvents.stream(com.nitditto.payload.event.AuditEvent.class)).singleElement()
+        .satisfies(event -> assertThat(event.action()).isEqualTo("WALLET_ADJUSTED"));
+  }
+
+  @Test
+  void aRefusedAdjustmentChangesNothing() throws Exception {
+    final UUID owner = UUID.randomUUID();
+    this.codeOf(owner);
+
+    this.adjust(owner, UUID.randomUUID(), -START - 1, "Quá số dư").andExpect(status().isBadRequest());
+    this.adjust(owner, UUID.randomUUID(), 0, "Bằng không").andExpect(status().isBadRequest());
+    this.adjust(owner, UUID.randomUUID(), 10_000, " ").andExpect(status().isBadRequest());
+    this.adjust(UUID.randomUUID(), UUID.randomUUID(), 10_000, "Không có ví").andExpect(status().isNotFound());
+
+    this.wallet(owner).andExpect(jsonPath("$.data.balance").value(START));
+    assertThat(this.applicationEvents.stream(com.nitditto.payload.event.AuditEvent.class)).isEmpty();
+  }
+
+  @Test
+  void anAdminFindsWalletsWithTheirOwners() throws Exception {
+    final UUID owner = UUID.randomUUID();
+    final String code = this.codeOf(owner);
+    this.codeOf(UUID.randomUUID());
+    this.userNamed(owner, "Trần Thị C", "c@example.test");
+
+    this.mockMvc.perform(get("/api/admin/wallets")).andExpect(jsonPath("$.data.totalElements").value(2));
+    this.mockMvc.perform(get("/api/admin/wallets?code=" + code.substring(3).toLowerCase()))
+        .andExpect(jsonPath("$.data.totalElements").value(1))
+        .andExpect(jsonPath("$.data.content[0].fullName").value("Trần Thị C"))
+        .andExpect(jsonPath("$.data.content[0].email").value("c@example.test"))
+        .andExpect(jsonPath("$.data.content[0].balance").value(START));
+    this.mockMvc.perform(get("/api/admin/wallets?userIds=" + owner))
+        .andExpect(jsonPath("$.data.totalElements").value(1));
+    this.mockMvc.perform(get("/api/admin/wallets/" + owner + "/entries"))
+        .andExpect(jsonPath("$.data.totalElements").value(1));
+    this.mockMvc.perform(get("/api/admin/wallets/" + UUID.randomUUID() + "/entries"))
+        .andExpect(status().isNotFound());
+  }
+
+  private void transferExpectingOk(final UUID from, final String toCode) {
+    try {
+      this.transfer(from, UUID.randomUUID(), toCode, 10_000).andExpect(status().isOk());
+    } catch (Exception ex) {
+      throw new AssertionError(ex);
+    }
   }
 
   @Test
@@ -194,6 +421,24 @@ class WalletE2ETest {
 
   private ResultActions wallet(final UUID user) throws Exception {
     return this.mockMvc.perform(get("/api/payments/wallet").header("X-User-Id", user));
+  }
+
+  private ResultActions topUp(final UUID user, final UUID requestId, final double amount) throws Exception {
+    return this.mockMvc.perform(post("/api/payments/wallet/top-up").header("X-User-Id", user)
+        .contentType(MediaType.APPLICATION_JSON)
+        .content("{\"requestId\":\"%s\",\"amount\":%s}".formatted(requestId, amount)));
+  }
+
+  private ResultActions transfer(final UUID user, final UUID requestId, final String toCode, final double amount)
+      throws Exception {
+    return this.mockMvc.perform(post("/api/payments/wallet/transfer").header("X-User-Id", user)
+        .contentType(MediaType.APPLICATION_JSON)
+        .content("{\"requestId\":\"%s\",\"toCode\":\"%s\",\"amount\":%s}".formatted(requestId, toCode, amount)));
+  }
+
+  private String codeOf(final UUID user) throws Exception {
+    return com.jayway.jsonpath.JsonPath.read(this.wallet(user).andReturn().getResponse().getContentAsString(),
+        "$.data.code");
   }
 
   private ResultActions entries(final UUID user) throws Exception {

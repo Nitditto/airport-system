@@ -13,7 +13,9 @@ import lombok.NoArgsConstructor;
 @Getter
 @NoArgsConstructor
 @Entity
-@Table(name = "wallets", uniqueConstraints = @UniqueConstraint(name = "uk_wallet_user", columnNames = "user_id"))
+@Table(name = "wallets", uniqueConstraints = {
+    @UniqueConstraint(name = "uk_wallet_user", columnNames = "user_id"),
+    @UniqueConstraint(name = "uk_wallet_code", columnNames = "code") })
 public class Wallet extends BaseEntity {
 
   @Column(name = "user_id", columnDefinition = "binary(16)", nullable = false)
@@ -21,4 +23,7 @@ public class Wallet extends BaseEntity {
 
   @Column(name = "balance", nullable = false)
   private Double balance;
+
+  @Column(name = "code", nullable = false, length = 11)
+  private String code;
 }

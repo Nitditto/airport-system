@@ -1,5 +1,9 @@
 package com.nitditto.client;
 
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.PostMapping;
+import java.util.Map;
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.cloud.openfeign.FeignClient;
@@ -15,4 +19,7 @@ public interface UserClient {
 
   @GetMapping("/api/users/{id}")
   public ResponseEntity<ApiResponse<UserDTO>> getUserById(@PathVariable("id") final UUID id);
+
+  @PostMapping("/internal/users/batch-by-ids")
+  public ResponseEntity<ApiResponse<Map<UUID, UserDTO>>> getUsersByIds(@RequestBody final List<UUID> ids);
 }

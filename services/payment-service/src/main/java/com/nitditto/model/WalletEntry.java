@@ -40,6 +40,14 @@ public class WalletEntry extends BaseEntity {
   @Column(name = "reference_id", columnDefinition = "binary(16)", nullable = false)
   private UUID referenceId;
 
+  // Chỉ có ở lệnh chuyển tiền: mã ví phía bên kia.
+  @Column(name = "counterparty_code", length = 11)
+  private String counterpartyCode;
+
+  // Lời nhắn khi chuyển tiền, hoặc lý do quản trị viên điều chỉnh.
+  @Column(name = "note", length = 100)
+  private String note;
+
   @Column(name = "booking_id", columnDefinition = "binary(16)")
   private UUID bookingId;
 }

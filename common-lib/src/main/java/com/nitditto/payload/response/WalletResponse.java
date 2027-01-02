@@ -1,4 +1,4 @@
 package com.nitditto.payload.response;
 
-public record WalletResponse(double balance) {
+public record WalletResponse(double balance, String code, double ticketSpend) {
 }

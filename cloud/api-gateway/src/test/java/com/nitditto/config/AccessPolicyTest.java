@@ -33,6 +33,8 @@ class AccessPolicyTest {
       "POST,   /api/payments/vnpay-ipn,                      AUTHENTICATED",
       "POST,   /api/airports,                                ADMIN",
       // hoàn tiền: chỉ ADMIN
+      "GET,    /api/admin/wallets,                           ADMIN",
+      "POST,   /api/admin/wallets/" + ID + "/adjust,         ADMIN",
       "GET,    /api/admin/refunds,                           ADMIN",
       "PATCH,  /api/admin/refunds/" + ID + "/mark-succeeded, ADMIN",
       "GET,    /api/admin/payments,                          ADMIN",
