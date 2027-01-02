@@ -22,6 +22,7 @@ import com.nitditto.repository.spec.PaymentSpecs;
 import com.nitditto.service.AdminPaymentFilter;
 import com.nitditto.service.PaymentRecordService;
 import com.nitditto.service.PaymentService;
+import com.nitditto.service.WalletService;
 import com.nitditto.service.gateway.ExchangeRateService;
 import com.nitditto.service.gateway.ClientIpPolicy;
 import com.nitditto.service.gateway.RazorpayService;
@@ -68,6 +69,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final PaymentRecordService paymentRecordService;
     private final ClientIpPolicy clientIpPolicy;
     private final ExchangeRateService exchangeRateService;
+    private final WalletService walletService;
     // Transaction ngắn trong method điều phối không chạy trong transaction (gọi @Transactional trong cùng class thì
     // không qua proxy).
     private final TransactionOperations transactionOperations;
@@ -84,6 +86,7 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     public List<PaymentGatewayResponse> getAvailableGateways() {
         return List.of(
+                PaymentGatewayResponse.builder().code(PaymentGateway.WALLET).name("Wallet").enabled(true).build(),
                 PaymentGatewayResponse.builder().code(PaymentGateway.RAZORPAY).name("Razorpay")
                         .enabled(this.razorpayService.isConfigured()).build(),
                 PaymentGatewayResponse.builder().code(PaymentGateway.VNPAY).name("VNPay")
@@ -106,8 +109,13 @@ public class PaymentServiceImpl implements PaymentService {
         }
 
         final PaymentGateway gateway = request.getPaymentGateway();
-        if (gateway != PaymentGateway.VNPAY && gateway != PaymentGateway.RAZORPAY) {
+        if (gateway != PaymentGateway.VNPAY && gateway != PaymentGateway.RAZORPAY && gateway != PaymentGateway.WALLET) {
             throw new BusinessException("Payment gateway not supported yet: " + gateway);
+        }
+        // Báo thiếu tiền ngay; việc trừ thật (và kiểm lại) nằm ở verify.
+        if (gateway == PaymentGateway.WALLET
+                && this.walletService.balanceOf(request.getUserId()) < request.getAmount()) {
+            throw new BusinessException("Insufficient wallet balance");
         }
         // Bước 1 (mạng, không transaction): dữ liệu người dùng cho Razorpay, lấy TRƯỚC khi ghi bất cứ thứ gì.
         final UserDTO user = gateway == PaymentGateway.RAZORPAY ? this.fetchUser(request.getUserId()) : null;
@@ -122,9 +130,12 @@ public class PaymentServiceImpl implements PaymentService {
         // Bước 3 (mạng, không transaction): tạo link ở cổng.
         final PaymentLinkResponse paymentLink;
         try {
-            paymentLink = gateway == PaymentGateway.VNPAY
-                    ? this.vnPayService.createPaymentLink(payment, this.clientIpPolicy.resolve(clientIp), request.getExpiresAt())
-                    : this.razorpayService.createPaymentLink(user, payment, request.getExpiresAt());
+            paymentLink = switch (gateway) {
+                case WALLET -> walletLink(payment, request.getExpiresAt());
+                case VNPAY -> this.vnPayService.createPaymentLink(payment, this.clientIpPolicy.resolve(clientIp),
+                        request.getExpiresAt());
+                default -> this.razorpayService.createPaymentLink(user, payment, request.getExpiresAt());
+            };
         } catch (final RazorpayException ex) {
             log.error("Razorpay createPaymentLink failed for paymentId={}", payment.getId(), ex);
             this.paymentRecordService.markLinkCreationFailed(payment.getId(), "Could not create payment link");
@@ -147,6 +158,15 @@ public class PaymentServiceImpl implements PaymentService {
                 .success(true)
                 .message("Payment initiated successfully")
                 .expiresAt(paymentLink.getExpiresAt()), payment).build();
+    }
+
+    // Ví không có cổng ngoài: "link" là trang kết quả của app, trang đó gọi verify để trừ tiền.
+    private static PaymentLinkResponse walletLink(final Payment payment, final Instant expiresAt) {
+        return PaymentLinkResponse.builder()
+                .paymentLinkId("WALLET-" + payment.getId())
+                .paymentLinkUrl("/payment/result?gateway=WALLET&paymentId=" + payment.getId())
+                .expiresAt(expiresAt)
+                .build();
     }
 
     // Cổng thu loại tiền khác VND: cho giao diện biết khách thật sự trả bao nhiêu và theo tỷ giá nào.
@@ -212,6 +232,10 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public PaymentDTO verifyPayment(final PaymentVerifyRequest request, final UUID callerUserId) {
+        if (request.getGateway() == PaymentGateway.WALLET) {
+            return this.transactionOperations.execute(status ->
+                    this.payFromWallet(request.getWalletPaymentId(), callerUserId));
+        }
         if (request.getGateway() == PaymentGateway.VNPAY || (request.getVnpTxnRef() != null && !request.getVnpTxnRef().isBlank())) {
             // VNPay: chữ ký kiểm tại chỗ, không có lời gọi mạng nên chỉ cần một transaction.
             return this.transactionOperations.execute(status -> this.verifyVnpay(request, callerUserId));
@@ -226,6 +250,30 @@ public class PaymentServiceImpl implements PaymentService {
         }
         return this.transactionOperations.execute(status ->
                 this.applyRazorpayDetails(request, paymentDetails, callerUserId));
+    }
+
+    private PaymentDTO payFromWallet(final UUID paymentId, final UUID callerUserId) {
+        if (paymentId == null) {
+            throw new BusinessException("Missing wallet payment id");
+        }
+        final Payment payment = this.paymentRepository.findForUpdateById(paymentId)
+                .filter(found -> found.getProvider() == PaymentGateway.WALLET)
+                .orElseThrow(() -> new ResourceNotFoundException("Payment", "id", paymentId));
+        this.requireOwner(payment, callerUserId);
+        if (isCharged(payment)) {
+            return PaymentMapper.toDTO(payment);
+        }
+        if (payment.getStatus() != PaymentStatus.PENDING || (payment.getLinkExpiresAt() != null
+                && !payment.getLinkExpiresAt().isAfter(this.clock.instant()))) {
+            throw new BusinessException("The payment window has expired");
+        }
+        this.walletService.debit(callerUserId, payment.getAmount(), payment.getId(), payment.getBookingId());
+        this.markSuccess(payment, "WALLET-" + payment.getId());
+        // Cổng ngoài thì tiền đã mất nên ghi DUPLICATE; ví thì ném lỗi để rollback luôn lần trừ.
+        if (payment.getStatus() == PaymentStatus.DUPLICATE) {
+            throw new BusinessException("Booking already has a successful payment");
+        }
+        return PaymentMapper.toDTO(this.paymentRepository.save(payment));
     }
 
     private PaymentDTO verifyVnpay(final PaymentVerifyRequest request, final UUID callerUserId) {

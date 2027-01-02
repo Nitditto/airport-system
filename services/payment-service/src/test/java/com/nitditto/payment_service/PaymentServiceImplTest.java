@@ -60,6 +60,8 @@ class PaymentServiceImplTest {
   @Mock
   private UserClient userClient;
   @Mock
+  private com.nitditto.service.WalletService walletService;
+  @Mock
   private com.nitditto.service.gateway.ExchangeRateService exchangeRateService;
 
   private PaymentServiceImpl service;
@@ -76,6 +78,7 @@ class PaymentServiceImplTest {
         this.eventPublisher, this.userClient, CLOCK,
         new com.nitditto.service.impl.PaymentRecordServiceImpl(this.paymentRepository),
         new com.nitditto.service.gateway.ClientIpPolicy(false), this.exchangeRateService,
+        this.walletService,
         org.springframework.transaction.support.TransactionOperations.withoutTransaction());
 
     this.payment = Payment.builder().userId(UUID.randomUUID()).bookingId(this.bookingId).amount(250.0)
@@ -89,7 +92,8 @@ class PaymentServiceImplTest {
 
     assertThat(this.service.getAvailableGateways())
         .extracting(PaymentGatewayResponse::getCode, PaymentGatewayResponse::isEnabled)
-        .containsExactly(tuple(PaymentGateway.RAZORPAY, false), tuple(PaymentGateway.VNPAY, true));
+        .containsExactly(tuple(PaymentGateway.WALLET, true), tuple(PaymentGateway.RAZORPAY, false),
+            tuple(PaymentGateway.VNPAY, true));
   }
 
   @Test
