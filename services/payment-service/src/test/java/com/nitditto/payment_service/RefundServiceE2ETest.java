@@ -66,6 +66,7 @@ import org.springframework.test.web.servlet.MockMvc;
     "razorpay.api.key=rzp_test_dummy",
     "razorpay.api.secret=dummy",
     "razorpay.refund-enabled=true",
+    "vnpay.refund-enabled=true",
     "vnpay.tmn-code=TESTTMN",
     "vnpay.hash-secret=refund-e2e-secret"
 })
@@ -274,6 +275,29 @@ class RefundServiceE2ETest {
       verify(this.razorpayRefundService, never()).refund(any());
     } finally {
       ReflectionTestUtils.setField(this.refundService, "razorpayRefundEnabled", true);
+    }
+  }
+
+  @Test
+  void vnpayRefundsTurnedOff_areLeftForManualRefund_andCanBeMarkedSucceeded() {
+    final Payment payment = this.paidPayment(PaymentGateway.VNPAY);
+    ReflectionTestUtils.setField(this.refundService, "vnpayRefundEnabled", false);
+    try {
+      final RefundResponse response = this.refundService.requestRefund(request(payment, PAID));
+
+      assertThat(response.getStatus()).isEqualTo(RefundStatus.FAILED);
+      // Không phải "UNKNOWN OUTCOME": chưa gọi cổng nên chắc chắn chưa có tiền nào được hoàn.
+      assertThat(response.getFailureReason()).contains("turned off").contains("refund manually")
+          .doesNotContain("UNKNOWN");
+      verify(this.vnPayRefundService, never()).refund(any());
+
+      final RefundResponse done = this.refundService.markSucceeded(response.getRefundId(), "14999999",
+          "refunded in the merchant portal", ACTOR);
+      assertThat(done.getStatus()).isEqualTo(RefundStatus.SUCCESS);
+      assertThat(this.paymentRepository.findById(payment.getId()).orElseThrow().getStatus())
+          .isEqualTo(PaymentStatus.REFUNDED);
+    } finally {
+      ReflectionTestUtils.setField(this.refundService, "vnpayRefundEnabled", true);
     }
   }
 

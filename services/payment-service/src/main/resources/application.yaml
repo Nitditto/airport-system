@@ -66,6 +66,8 @@ razorpay:
     base-url: ${RAZORPAY_CALLBACK_BASE_URL:http://localhost:5173}
 
 vnpay:
+  # Tạm tắt hoàn tiền tự động: API refund của sandbox đang trả 99. Bật lại bằng VNPAY_REFUND_ENABLED=true.
+  refund-enabled: ${VNPAY_REFUND_ENABLED:false}
   # để trống = tắt VNPay: service vẫn khởi động, nhưng tạo link/xác thực chữ ký VNPay sẽ bị từ chối
   tmn-code: ${VNPAY_TMN_CODE:}
   hash-secret: ${VNPAY_HASH_SECRET:}

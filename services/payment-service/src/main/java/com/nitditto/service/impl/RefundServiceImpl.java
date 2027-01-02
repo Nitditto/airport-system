@@ -61,6 +61,9 @@ public class RefundServiceImpl implements RefundService {
   @Value("${razorpay.refund-enabled:false}")
   private boolean razorpayRefundEnabled;
 
+  @Value("${vnpay.refund-enabled:false}")
+  private boolean vnpayRefundEnabled;
+
   // Lâu hơn hẳn thời gian một lần gọi cổng: PENDING cũ hơn mốc này là bị bỏ dở, không còn tiến trình nào ghi kết quả.
   static final Duration STALE_PENDING = Duration.ofMinutes(15);
 
@@ -276,6 +279,10 @@ public class RefundServiceImpl implements RefundService {
     if (payment.getProvider() != PaymentGateway.VNPAY) {
       return new Prepared(payment.getId(), payment.getProvider(), null, null,
           "Refund is not supported for provider " + payment.getProvider() + ": refund manually");
+    }
+    if (!this.vnpayRefundEnabled) {
+      return new Prepared(payment.getId(), payment.getProvider(), null, null,
+          "Automatic VNPay refunds are turned off: refund manually");
     }
     final String orderInfo = "Refund booking " + refund.getBookingId();
     final VNPayRefundService.Command command = new VNPayRefundService.Command(payment.getId().toString(),
