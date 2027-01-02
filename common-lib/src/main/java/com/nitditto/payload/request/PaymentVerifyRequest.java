@@ -29,4 +29,6 @@ public class PaymentVerifyRequest {
     private String vnpSecureHash;
 
     private Map<String, String> vnpParams;
+
+    private java.util.UUID walletPaymentId;
 }

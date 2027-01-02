@@ -48,5 +48,10 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID>, JpaSpec
 
     List<Payment> findByBookingIdIn(List<UUID> bookingIds);
 
+    // Khoá dòng: hai lần verify ví song song không được cùng trừ tiền.
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select p from Payment p where p.id = :id")
+    java.util.Optional<Payment> findForUpdateById(@org.springframework.data.repository.query.Param("id") UUID id);
+
     Page<Payment> findByUserId(UUID userId, Pageable pageable);
 }

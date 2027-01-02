@@ -15,6 +15,7 @@ import com.nitditto.payload.response.RefundResponse;
 import com.nitditto.repository.PaymentRepository;
 import com.nitditto.repository.RefundRepository;
 import com.nitditto.service.RefundService;
+import com.nitditto.service.WalletService;
 import com.nitditto.service.gateway.RazorpayRefundService;
 import com.nitditto.service.gateway.VNPayRefundService;
 import com.nitditto.service.gateway.VNPayRefundService.Outcome;
@@ -57,6 +58,7 @@ public class RefundServiceImpl implements RefundService {
   private final TransactionTemplate transactionTemplate;
   private final ApplicationEventPublisher events;
   private final Clock clock;
+  private final WalletService walletService;
 
   @Value("${razorpay.refund-enabled:false}")
   private boolean razorpayRefundEnabled;
@@ -124,6 +126,7 @@ public class RefundServiceImpl implements RefundService {
       final Payment payment = this.paymentRepository.findById(refund.getPaymentId())
           .orElseThrow(() -> new ResourceNotFoundException("Payment", "id", refund.getPaymentId()));
       markPaymentRefunded(payment, providerTransactionNo);
+      this.creditWallet(payment, refund);
       this.paymentRepository.save(payment);
       // saveAndFlush: @Version chặn ngay tại đây nếu retry hoặc lần đánh dấu khác vừa đổi refund này.
       final Refund saved = this.refundRepository.saveAndFlush(refund);
@@ -249,6 +252,9 @@ public class RefundServiceImpl implements RefundService {
     final VNPayRefundService.Result result;
     if (prepared.rejection() != null) {
       result = new VNPayRefundService.Result(Outcome.REJECTED, null, prepared.rejection(), null);
+    } else if (prepared.provider() == PaymentGateway.WALLET) {
+      // Không có cổng ngoài: record() cộng tiền vào ví ngay trong transaction ghi kết quả.
+      result = new VNPayRefundService.Result(Outcome.SUCCESS, "00", "Credited to wallet", "WALLET-" + refundId);
     } else if (prepared.provider() == PaymentGateway.VNPAY) {
       result = this.vnPayRefundService.refund(prepared.vnpay());
     } else {
@@ -275,6 +281,9 @@ public class RefundServiceImpl implements RefundService {
     final boolean full = payment.getAmount() != null && Math.abs(payment.getAmount() - refund.getAmount()) < 0.0001;
     if (payment.getProvider() == PaymentGateway.RAZORPAY) {
       return this.prepareRazorpay(payment, refund, full, requestId);
+    }
+    if (payment.getProvider() == PaymentGateway.WALLET) {
+      return new Prepared(payment.getId(), payment.getProvider(), null, null, null);
     }
     if (payment.getProvider() != PaymentGateway.VNPAY) {
       return new Prepared(payment.getId(), payment.getProvider(), null, null,
@@ -334,6 +343,7 @@ public class RefundServiceImpl implements RefundService {
         refund.setOutcomeUnknown(false);
         final Payment payment = this.paymentRepository.findById(paymentId).orElseThrow();
         markPaymentRefunded(payment, result.transactionNo());
+        this.creditWallet(payment, refund);
         this.paymentRepository.save(payment);
         log.info("Refund {} succeeded for booking {} (provider transaction {})", refundId, refund.getBookingId(),
             result.transactionNo());
@@ -376,6 +386,12 @@ public class RefundServiceImpl implements RefundService {
    * Payment DUPLICATE giữ nguyên trạng thái sau khi hoàn: mọi chỗ tìm "payment đã trả tiền của booking" (SUCCESS/REFUNDED)
    * phải luôn ra payment thật, không phải bản trùng. Đã hoàn hay chưa xem ở {@code refundId}.
    */
+  private void creditWallet(final Payment payment, final Refund refund) {
+    if (payment.getProvider() == PaymentGateway.WALLET) {
+      this.walletService.credit(payment.getUserId(), refund.getAmount(), refund.getId(), refund.getBookingId());
+    }
+  }
+
   private static void markPaymentRefunded(final Payment payment, final String providerTransactionNo) {
     if (payment.getStatus() != PaymentStatus.DUPLICATE) {
       payment.setStatus(PaymentStatus.REFUNDED);
