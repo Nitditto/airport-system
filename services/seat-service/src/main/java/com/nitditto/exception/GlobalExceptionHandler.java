@@ -1,5 +1,6 @@
 package com.nitditto.exception;
 
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import com.nitditto.payload.response.ApiResponse;
 import feign.FeignException;
 import feign.RetryableException;
@@ -58,6 +59,12 @@ public class GlobalExceptionHandler {
   public ResponseEntity<ApiResponse<Void>> handleUnknownProperty(final PropertyReferenceException ex) {
     return ResponseEntity.status(HttpStatus.BAD_REQUEST)
         .body(ApiResponse.error("Unknown sort property: " + ex.getPropertyName()));
+  }
+
+  @ExceptionHandler(MissingServletRequestParameterException.class)
+  public ResponseEntity<ApiResponse<Void>> handleMissingParameter(final MissingServletRequestParameterException ex) {
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+        .body(ApiResponse.error("Invalid or missing parameter: " + ex.getParameterName()));
   }
 
   // UUID sai định dạng ở @PathVariable, hoặc CabinClassType không khớp enum ở

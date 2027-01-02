@@ -43,6 +43,7 @@ public class RouteConfig {
 
     private final JwtUtil jwtUtil;
     private final ActingAdmin actingAdmin;
+    private final TokenVersions tokenVersions;
 
     private static final String FORWARDED_FOR = "X-Forwarded-For";
 
@@ -50,11 +51,12 @@ public class RouteConfig {
     // client tự gửi (chống giả IP). true: gateway đứng sau reverse proxy tin cậy (nginx...) đã ghi X-Forwarded-For; lấy địa chỉ đầu.
     private final boolean trustForwardedFor;
 
-    public RouteConfig(final JwtUtil jwtUtil, final ActingAdmin actingAdmin,
+    public RouteConfig(final JwtUtil jwtUtil, final ActingAdmin actingAdmin, final TokenVersions tokenVersions,
             @org.springframework.beans.factory.annotation.Value("${gateway.client-ip.trust-forwarded-for:false}")
             final boolean trustForwardedFor) {
         this.jwtUtil = jwtUtil;
         this.actingAdmin = actingAdmin;
+        this.tokenVersions = tokenVersions;
         this.trustForwardedFor = trustForwardedFor;
     }
 
@@ -226,6 +228,9 @@ public class RouteConfig {
         // verify + lấy danh tính một lần; token thiếu/sai kiểu claim cũng bị từ chối, không forward "null"
         final JwtUtil.Identity identity = this.jwtUtil.parseIdentity(token)
                 .orElseThrow(() -> new UnauthorizedException("invalid or expired JWT token"));
+        if (!this.tokenVersions.isCurrent(identity.userId(), identity.tokenVersion())) {
+            throw new UnauthorizedException("this session is no longer valid, sign in again");
+        }
         final String email = identity.email();
         final String authorities = identity.authorities();
         final UUID userId = identity.userId();

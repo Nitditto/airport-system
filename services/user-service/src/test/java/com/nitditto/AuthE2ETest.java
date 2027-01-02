@@ -177,6 +177,19 @@ class AuthE2ETest {
       mockMvc.perform(post("/api/users/batch-by-ids").contentType(MediaType.APPLICATION_JSON).content(ids))
           .andExpect(status().isUnauthorized());
     }
+
+    @Test
+    void tokenVersion_isReadableByTheGateway_andUnknownUserIs404() throws Exception {
+      final User user = saveUser("tv@test.com", UserRole.ROLE_USER, null);
+      user.setTokenVersion(3);
+      userRepository.save(user);
+
+      mockMvc.perform(get("/internal/users/{id}/token-version", user.getId()))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.data").value(3));
+      mockMvc.perform(get("/internal/users/{id}/token-version", UUID.randomUUID()))
+          .andExpect(status().isNotFound());
+    }
   }
 
   @Nested
@@ -321,6 +334,16 @@ class AuthE2ETest {
       postJson("/auth/login", loginBody("heidi@test.com", "wrong-password"))
           .andExpect(status().isUnauthorized())
           .andExpect(jsonPath("$.message").value("Invalid email or password"));
+    }
+
+    @Test
+    void login_afterFiveWrongPasswords_returns429_evenWithTheRightOne() throws Exception {
+      saveUser("brute@test.com", UserRole.ROLE_USER, null);
+      for (int i = 0; i < 5; i++) {
+        postJson("/auth/login", loginBody("brute@test.com", "wrong-password")).andExpect(status().isUnauthorized());
+      }
+
+      postJson("/auth/login", loginBody("brute@test.com", PASSWORD)).andExpect(status().isTooManyRequests());
     }
 
     @Test

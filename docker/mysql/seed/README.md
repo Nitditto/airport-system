@@ -1,8 +1,8 @@
 # Dữ liệu mẫu (`docker/mysql/seed/`)
 
 `001-sample-data.sql` nạp dữ liệu mẫu chuẩn cho **mọi service** để chạy được luồng Tìm chuyến → Chọn ghế → Đặt vé → Thanh toán
-mà không phải tạo tay. Giống `migrations/`: chạy tay, **không** được mount vào `docker-entrypoint-initdb.d` (schema do Hibernate
-`ddl-auto: update` tạo lúc service khởi động nên seed phải chạy **sau** đó).
+mà không phải tạo tay. Chạy tay, **không** được mount vào `docker-entrypoint-initdb.d` (schema do Flyway
+tạo lúc service khởi động nên seed phải chạy **sau** đó).
 
 ## Chạy
 
@@ -52,14 +52,14 @@ huỷ trước 1 ngày.
 - **Chạy lại KHÔNG cập nhật giá trên DB đã có dữ liệu**: dòng trùng id được giữ nguyên, nên sửa giá vé/phụ thu ghế/dịch vụ trong
   script chỉ có tác dụng với DB tạo mới. Muốn nhận giá mới trên DB dev đang chạy: xoá volume MySQL
   (`docker compose stop mysql && docker compose rm -f mysql && docker volume rm airline_mysql-data`), khởi động lại để service tạo
-  bảng, rồi chạy seed. DB có dữ liệu cần giữ thì viết script `UPDATE` trong `migrations/` thay vì chạy lại seed.
+  bảng, rồi chạy seed. DB có dữ liệu cần giữ thì viết script `UPDATE` rồi chạy tay thay vì chạy lại seed.
 - Phụ thu cửa sổ/lối đi mặc định của cabin sinh tự động (chuyến mới qua `flight.instance.created`) nằm ở
   `config-repo/seat-service.yaml` (`seat.pricing.*`); đổi mức phụ thu ghế trong seed thì đổi cả ở đó cho khớp.
 - `INSERT IGNORE` nuốt cả lỗi dữ liệu khác: sau khi sửa script, đối chiếu số dòng in ở cuối với kỳ vọng.
 - **Không chạy trên DB có dữ liệu thật**: hãng/sân bay trùng mã IATA bị bỏ qua nên chuyến sẽ trỏ tới id không tồn tại.
 - Seed bỏ qua Kafka: cabin và seat instance được sinh trực tiếp bằng SQL theo cùng quy tắc `FlightInstanceCabinServiceImpl`
   (thay cho sự kiện `flight.instance.created`). Đổi quy tắc ở service thì phải sửa seed cho khớp.
-- Gắn với tên cột hiện tại: đổi entity (đổi tên/kiểu cột) thì sửa seed. Đổi kiểu cột đã có cần migration thủ công (xem `migrations/`).
+- Gắn với tên cột hiện tại: đổi entity (đổi tên/kiểu cột) thì sửa seed. Đổi schema cần migration Flyway (xem README ở gốc).
 
 ## Mở rộng
 

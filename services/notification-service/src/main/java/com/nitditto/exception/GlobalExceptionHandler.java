@@ -1,5 +1,6 @@
 package com.nitditto.exception;
 
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import com.nitditto.payload.response.ApiResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.core.PropertyReferenceException;
@@ -16,6 +17,12 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(BusinessException.class)
   public ResponseEntity<ApiResponse<Void>> handleBusiness(final BusinessException ex) {
     return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(ex.getMessage()));
+  }
+
+  @ExceptionHandler(MissingServletRequestParameterException.class)
+  public ResponseEntity<ApiResponse<Void>> handleMissingParameter(final MissingServletRequestParameterException ex) {
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+        .body(ApiResponse.error("Invalid or missing parameter: " + ex.getParameterName()));
   }
 
   // ?status=ABC hoặc bookingId không phải UUID: lỗi của client, không phải 500.

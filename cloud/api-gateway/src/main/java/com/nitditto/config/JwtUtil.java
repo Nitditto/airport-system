@@ -21,7 +21,7 @@ public class JwtUtil {
 
     /** Danh tính rút ra từ một JWT đã verify; mọi field đều non-null. */
     /** {@code airlineId} chỉ có với nhân viên hãng, còn lại null. */
-    public record Identity(String email, String authorities, UUID userId, UUID airlineId) {
+    public record Identity(String email, String authorities, UUID userId, UUID airlineId, int tokenVersion) {
     }
 
     private final JwtParser parser;
@@ -64,9 +64,10 @@ public class JwtUtil {
             log.debug("Rejected JWT: airlineId claim is not a string");
             return Optional.empty();
         }
+        final int tokenVersion = claims.get("tv") instanceof final Number number ? number.intValue() : 0;
         try {
             return Optional.of(new Identity(email, authorities, UUID.fromString(userId),
-                    airlineId == null ? null : UUID.fromString((String) airlineId)));
+                    airlineId == null ? null : UUID.fromString((String) airlineId), tokenVersion));
         } catch (final IllegalArgumentException ex) {
             log.debug("Rejected JWT: userId or airlineId claim is not a UUID");
             return Optional.empty();

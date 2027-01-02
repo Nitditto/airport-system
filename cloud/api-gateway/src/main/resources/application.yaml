@@ -13,7 +13,8 @@ spring:
     clients:
       # không đặt timeout thì một service treo sẽ giữ thread của gateway vô thời hạn
       connect-timeout: 2s
-      read-timeout: 15s
+      # dài hơn lời gọi chậm nhất bên trong (booking → payment 20s) để lỗi của service không bị gateway cắt trước
+      read-timeout: 30s
 
 jwt:
   secret: ${JWT_SECRET}

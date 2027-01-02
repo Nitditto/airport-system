@@ -121,6 +121,6 @@ class BookingCreationServiceImplTest {
   private static BookingRequest request(final UUID seatId) {
     return BookingRequest.builder().flightId(UUID.randomUUID()).flightInstanceId(UUID.randomUUID())
         .fareId(UUID.randomUUID()).passengers(List.of(PassengerRequest.builder().seatInstanceId(seatId).build()))
-        .ancillaryIds(List.of()).mealIds(List.of()).build();
+        .build();
   }
 }

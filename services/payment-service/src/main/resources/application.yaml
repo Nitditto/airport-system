@@ -2,6 +2,11 @@ server:
   port: 5010
 
 spring:
+  # Schema do Flyway quản lý (db/migration); Hibernate chỉ đối chiếu. Đổi entity thì thêm file V<n> mới.
+  # Database có sẵn từ thời ddl-auto được đánh dấu version 1 rồi chạy các file sau đó.
+  flyway:
+    baseline-on-migrate: true
+    baseline-version: 1
   config:
     import:
       - "optional:file:./.env[.properties]"
@@ -25,6 +30,9 @@ spring:
       # Gọi confirm-payment chạy trên thread request /verify (sau commit): timeout ngắn để không treo người dùng.
       client:
         config:
+          default:
+            connect-timeout: 2000
+            read-timeout: 5000
           booking-service:
             connect-timeout: 2000
             read-timeout: 5000
@@ -39,7 +47,7 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     properties:
       hibernate:
         jdbc:
@@ -49,6 +57,8 @@ spring:
 
 
 razorpay:
+  # Tạm tắt hoàn tiền tự động qua Razorpay: khoản hoàn chuyển sang hoàn tay. Bật lại bằng RAZORPAY_REFUND_ENABLED=true.
+  refund-enabled: ${RAZORPAY_REFUND_ENABLED:false}
   api:
     key: ${RAZORPAY_KEY_ID}
     secret: ${RAZORPAY_KEY_SECRET}
@@ -56,6 +66,8 @@ razorpay:
     base-url: ${RAZORPAY_CALLBACK_BASE_URL:http://localhost:5173}
 
 vnpay:
+  # Tạm tắt hoàn tiền tự động: API refund của sandbox đang trả 99. Bật lại bằng VNPAY_REFUND_ENABLED=true.
+  refund-enabled: ${VNPAY_REFUND_ENABLED:false}
   # để trống = tắt VNPay: service vẫn khởi động, nhưng tạo link/xác thực chữ ký VNPay sẽ bị từ chối
   tmn-code: ${VNPAY_TMN_CODE:}
   hash-secret: ${VNPAY_HASH_SECRET:}

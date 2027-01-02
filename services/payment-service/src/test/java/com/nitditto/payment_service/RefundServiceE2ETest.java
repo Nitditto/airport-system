@@ -50,6 +50,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
@@ -64,6 +65,8 @@ import org.springframework.test.web.servlet.MockMvc;
     "spring.kafka.listener.auto-startup=false",
     "razorpay.api.key=rzp_test_dummy",
     "razorpay.api.secret=dummy",
+    "razorpay.refund-enabled=true",
+    "vnpay.refund-enabled=true",
     "vnpay.tmn-code=TESTTMN",
     "vnpay.hash-secret=refund-e2e-secret"
 })
@@ -258,6 +261,44 @@ class RefundServiceE2ETest {
     assertThat(response.getFailureReason()).contains("no recorded Razorpay charge amount").contains("refund manually");
     verify(this.vnPayRefundService, never()).refund(any());
     verify(this.razorpayRefundService, never()).refund(any());
+  }
+
+  @Test
+  void razorpayRefundsTurnedOff_areLeftForManualRefund_withoutCallingRazorpay() {
+    final Payment payment = this.paidRazorpayPayment(419_233L);
+    ReflectionTestUtils.setField(this.refundService, "razorpayRefundEnabled", false);
+    try {
+      final RefundResponse response = this.refundService.requestRefund(request(payment, 1000.0));
+
+      assertThat(response.getStatus()).isEqualTo(RefundStatus.FAILED);
+      assertThat(response.getFailureReason()).contains("turned off").contains("refund manually");
+      verify(this.razorpayRefundService, never()).refund(any());
+    } finally {
+      ReflectionTestUtils.setField(this.refundService, "razorpayRefundEnabled", true);
+    }
+  }
+
+  @Test
+  void vnpayRefundsTurnedOff_areLeftForManualRefund_andCanBeMarkedSucceeded() {
+    final Payment payment = this.paidPayment(PaymentGateway.VNPAY);
+    ReflectionTestUtils.setField(this.refundService, "vnpayRefundEnabled", false);
+    try {
+      final RefundResponse response = this.refundService.requestRefund(request(payment, PAID));
+
+      assertThat(response.getStatus()).isEqualTo(RefundStatus.FAILED);
+      // Không phải "UNKNOWN OUTCOME": chưa gọi cổng nên chắc chắn chưa có tiền nào được hoàn.
+      assertThat(response.getFailureReason()).contains("turned off").contains("refund manually")
+          .doesNotContain("UNKNOWN");
+      verify(this.vnPayRefundService, never()).refund(any());
+
+      final RefundResponse done = this.refundService.markSucceeded(response.getRefundId(), "14999999",
+          "refunded in the merchant portal", ACTOR);
+      assertThat(done.getStatus()).isEqualTo(RefundStatus.SUCCESS);
+      assertThat(this.paymentRepository.findById(payment.getId()).orElseThrow().getStatus())
+          .isEqualTo(PaymentStatus.REFUNDED);
+    } finally {
+      ReflectionTestUtils.setField(this.refundService, "vnpayRefundEnabled", true);
+    }
   }
 
   @Test

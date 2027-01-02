@@ -1,5 +1,8 @@
 package com.nitditto.controller;
 
+import com.nitditto.service.LoginAttemptLimiter;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.web.bind.annotation.RequestHeader;
 import com.nitditto.payload.dto.UserDTO;
 import com.nitditto.payload.request.ForgotPasswordRequest;
 import com.nitditto.payload.request.LoginRequest;
@@ -24,6 +27,7 @@ public class AuthController {
 
   private final AuthService authService;
   private final PasswordResetService passwordResetService;
+  private final LoginAttemptLimiter loginAttemptLimiter;
 
   @PostMapping("/signup")
   public ResponseEntity<ApiResponse<AuthResponse>> signup(@RequestBody @Valid final UserDTO userDTO) {
@@ -31,9 +35,15 @@ public class AuthController {
   }
 
   @PostMapping("/login")
-  public ResponseEntity<ApiResponse<AuthResponse>> login(@RequestBody @Valid final LoginRequest request) {
-    return ResponseEntity.ok(
-        ApiResponse.success(this.authService.login(request.getEmail(), request.getPassword())));
+  public ResponseEntity<ApiResponse<AuthResponse>> login(@RequestBody @Valid final LoginRequest request,
+      @RequestHeader(value = "X-Forwarded-For", required = false) final String forwardedFor,
+      final HttpServletRequest servletRequest) {
+    // Gateway ghi X-Forwarded-For và bỏ giá trị client tự gửi.
+    final String clientIp = forwardedFor != null ? forwardedFor.split(",")[0].trim() : servletRequest.getRemoteAddr();
+    this.loginAttemptLimiter.acquire(request.getEmail(), clientIp);
+    final AuthResponse response = this.authService.login(request.getEmail(), request.getPassword());
+    this.loginAttemptLimiter.reset(request.getEmail(), clientIp);
+    return ResponseEntity.ok(ApiResponse.success(response));
   }
 
   @PostMapping("/refresh")

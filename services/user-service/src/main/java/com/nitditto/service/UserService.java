@@ -26,6 +26,9 @@ public interface UserService {
 
   Map<UUID, UserDTO> getUsersByIds(List<UUID> ids);
 
+  /** Version mà token còn hiệu lực phải mang (gateway hỏi). */
+  int getTokenVersion(UUID id);
+
   /** Tạo tài khoản owner/admin (ADMIN). Mật khẩu tạm do server sinh, trả đúng một lần. Khách tự đăng ký, không qua đây. */
   CreatedUserResponse createUser(UUID actorId, CreateUserRequest request);
 

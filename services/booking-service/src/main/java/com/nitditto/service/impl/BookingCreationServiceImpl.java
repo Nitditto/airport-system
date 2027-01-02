@@ -61,9 +61,9 @@ public class BookingCreationServiceImpl implements BookingCreationService {
     }
     final Booking saved = this.bookingRepository.saveAndFlush(booking);
 
-    // createPassengers giữ thứ tự request, seatInstanceIds lấy cùng thứ tự từ request.getPassengers().
+    // createPassengers giữ thứ tự request nên hành khách thứ i ứng với request thứ i.
     this.ticketService.generateTicketsForBooking(saved.getId(),
-        this.passengerService.createPassengers(request.getPassengers(), saved.getId(), userId), seatInstanceIds);
+        this.passengerService.createPassengers(request.getPassengers(), saved.getId(), userId), request.getPassengers());
 
     log.info("Created pending booking {} (id={}) for user {}", saved.getBookingReference(), saved.getId(), userId);
     return saved;

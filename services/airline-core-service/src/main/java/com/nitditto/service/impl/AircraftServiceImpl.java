@@ -39,9 +39,7 @@ public class AircraftServiceImpl implements AircraftService {
 
     final Aircraft aircraft = AircraftMapper.toEntity(aircraftRequest, airline.getId());
 
-    if (aircraft.getSeatingCapacity() < aircraft.getTotalSeats()) {
-      throw new BusinessException("seating capacity can't exceed to total seating capacity");
-    }
+    requireSellableSeats(aircraft);
     final Aircraft saved = this.aircraftRepository.save(aircraft);
     return AircraftMapper.toResponse(saved, airline);
   }
@@ -92,6 +90,7 @@ public class AircraftServiceImpl implements AircraftService {
       throw new BusinessException("code already exist with another aircraft");
     }
     AircraftMapper.updateEntity(aircraft, aircraftRequest);
+    requireSellableSeats(aircraft);
     final Aircraft saved = this.aircraftRepository.save(aircraft);
     return AircraftMapper.toResponse(saved, airline);
   }
@@ -106,5 +105,14 @@ public class AircraftServiceImpl implements AircraftService {
       throw new ResourceNotFoundException("Aircraft", "id", id);
     }
     this.aircraftRepository.delete(aircraft);
+  }
+  // Chuyến bay lấy số ghế từ tổng ghế từng hạng; bằng 0 thì chuyến không bao giờ hiện ở tìm kiếm.
+  private static void requireSellableSeats(final Aircraft aircraft) {
+    if (aircraft.getTotalSeats() == 0) {
+      throw new BusinessException("Declare the number of seats in at least one cabin class");
+    }
+    if (aircraft.getTotalSeats() > aircraft.getSeatingCapacity()) {
+      throw new BusinessException("Cabin seats cannot exceed the seating capacity");
+    }
   }
 }

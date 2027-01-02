@@ -26,7 +26,7 @@ class ClientIpForwardingTest {
   }
 
   private static RouteConfig gateway(final boolean trustForwardedFor) {
-    return new RouteConfig(null, null, trustForwardedFor);
+    return new RouteConfig(null, null, null, trustForwardedFor);
   }
 
   @Test

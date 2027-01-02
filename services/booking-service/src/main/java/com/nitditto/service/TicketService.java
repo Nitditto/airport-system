@@ -1,5 +1,6 @@
 package com.nitditto.service;
 
+import com.nitditto.payload.request.PassengerRequest;
 import com.nitditto.payload.response.PassengerResponse;
 import com.nitditto.payload.response.TicketResponse;
 
@@ -11,7 +12,7 @@ public interface TicketService {
 
     /** {@code seatInstanceIds} cùng thứ tự với {@code passengers}: ghế thứ i là ghế của hành khách thứ i. */
     List<TicketResponse> generateTicketsForBooking(UUID bookingId, List<PassengerResponse> passengers,
-            List<UUID> seatInstanceIds);
+            List<PassengerRequest> requests);
 
     Map<UUID, List<TicketResponse>> findByBookingIds(List<UUID> bookingIds);
 

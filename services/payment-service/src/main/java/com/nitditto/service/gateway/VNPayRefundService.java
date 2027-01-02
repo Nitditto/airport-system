@@ -114,9 +114,9 @@ public class VNPayRefundService {
     response.forEach((k, v) -> fields.put(k, v == null ? "" : String.valueOf(v)));
 
     if (this.verifyResponse && !this.hasValidSignature(fields)) {
-      log.error("VNPay refund response has an invalid signature for txnRef={} requestId={}", command.txnRef(),
+      log.error("VNPay refund response could not be verified for txnRef={} requestId={}", command.txnRef(),
           command.requestId());
-      return Result.unknown("VNPay response signature mismatch");
+      return Result.unknown(signatureProblem(fields));
     }
     final String code = fields.getOrDefault("vnp_ResponseCode", "");
     final String message = fields.getOrDefault("vnp_Message", "");
@@ -169,6 +169,15 @@ public class VNPayRefundService {
     }
     final String expected = VNPayService.hmacSHA512(this.hashSecret, responseHashInput(fields));
     return expected.equalsIgnoreCase(received);
+  }
+
+  /** VNPay trả lỗi mà không ký (ví dụ 99): báo đúng mã của họ, đừng gọi là sai chữ ký. */
+  static String signatureProblem(final Map<String, String> fields) {
+    final String code = fields.getOrDefault("vnp_ResponseCode", "");
+    if (fields.getOrDefault("vnp_SecureHash", "").isBlank() && !code.isEmpty() && !"00".equals(code)) {
+      return "VNPay returned error " + code + " (unsigned): " + fields.getOrDefault("vnp_Message", "");
+    }
+    return "VNPay response signature mismatch";
   }
 
   static String join(final Map<String, String> p, final String... keys) {

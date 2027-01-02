@@ -142,12 +142,15 @@ public class FlightMealServiceImpl implements FlightMealService {
             throw new BusinessException(
                     "Cannot price more than %d flight meals at once".formatted(MAX_BATCH_SIZE));
         }
-        final List<FlightMeal> flightMeals = this.flightMealRepository.findAllById(
-                flightMealIds.stream().distinct().toList());
+        final Map<UUID, FlightMeal> flightMeals = this.flightMealRepository
+                .findAllById(flightMealIds.stream().distinct().toList()).stream()
+                .collect(Collectors.toMap(FlightMeal::getId, Function.identity()));
 
+        // Cộng theo danh sách gửi lên: mỗi khách chọn món là một lần id xuất hiện.
         double total = 0.0;
-        for (final FlightMeal flightMeal : flightMeals) {
-            if (flightMeal.getPrice() != null) {
+        for (final UUID id : flightMealIds) {
+            final FlightMeal flightMeal = flightMeals.get(id);
+            if (flightMeal != null && flightMeal.getPrice() != null) {
                 total += flightMeal.getPrice();
             }
         }

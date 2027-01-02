@@ -82,6 +82,30 @@ class TicketDetailsServiceImplTest {
   }
 
   @Test
+  void listsEachPassengersOwnExtras() {
+    final Booking booking = this.booking();
+    booking.setMealIds(List.of());
+    final Passenger an = Passenger.builder().bookingId(booking.getId()).firstName("An").lastName("Nguyễn").build();
+    an.setId(UUID.randomUUID());
+    final Passenger binh = Passenger.builder().bookingId(booking.getId()).firstName("Bình").lastName("Trần").build();
+    binh.setId(UUID.randomUUID());
+    when(this.ticketRepository.findByBookingIdIn(any())).thenReturn(List.of(
+        Ticket.builder().bookingId(booking.getId()).passengerId(an.getId()).ticketNumber("7380000000011")
+            .mealIds(List.of(this.mealId)).build(),
+        Ticket.builder().bookingId(booking.getId()).passengerId(binh.getId()).ticketNumber("7380000000012")
+            .mealIds(List.of(this.mealId)).build()));
+    when(this.ancillaryClient.getFlightMealsByIds(any())).thenReturn(ApiResponse.success(List.of(
+        FlightMealResponse.builder().id(this.mealId).price(120_000d)
+            .mealResponse(MealResponse.builder().name("Cơm gà").build()).build())));
+
+    final TicketDetails details = this.service.load(List.of(booking), Map.of(booking.getId(), List.of(an, binh)),
+        Map.of()).get(booking.getId());
+
+    assertThat(details.extras()).containsExactly("Nguyễn An: Cơm gà", "Trần Bình: Cơm gà");
+    assertThat(details.extrasAmount()).isEqualTo(240_000d);
+  }
+
+  @Test
   void seatServiceDown_leavesSeatAmountUnknown_insteadOfZero() {
     final Booking booking = this.booking();
     when(this.seatClient.getSeatInstancesByIds(any())).thenThrow(new RuntimeException("down"));

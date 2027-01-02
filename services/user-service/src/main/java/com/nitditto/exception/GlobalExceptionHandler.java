@@ -1,5 +1,7 @@
 package com.nitditto.exception;
 
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import com.nitditto.payload.response.ApiResponse;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
@@ -23,6 +25,11 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(ResourceNotFoundException.class)
   public ResponseEntity<ApiResponse<Void>> handleNotFound(final ResourceNotFoundException ex) {
     return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error(ex.getMessage()));
+  }
+
+  @ExceptionHandler(TooManyLoginAttemptsException.class)
+  public ResponseEntity<ApiResponse<Void>> handleTooManyLogins(final TooManyLoginAttemptsException ex) {
+    return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(ApiResponse.error(ex.getMessage()));
   }
 
   @ExceptionHandler(ForbiddenException.class)
@@ -80,6 +87,15 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(AccessDeniedException.class)
   public ResponseEntity<ApiResponse<Void>> handleAccessDenied(final AccessDeniedException ex) {
     return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error("Access denied"));
+  }
+
+  // Tham số sai kiểu (id không phải UUID) hoặc thiếu: lỗi của client, không phải 500.
+  @ExceptionHandler({MethodArgumentTypeMismatchException.class, MissingServletRequestParameterException.class})
+  public ResponseEntity<ApiResponse<Void>> handleBadParameter(final Exception ex) {
+    final String name = ex instanceof MethodArgumentTypeMismatchException mismatch ? mismatch.getName()
+        : ((MissingServletRequestParameterException) ex).getParameterName();
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+        .body(ApiResponse.error("Invalid or missing parameter: " + name));
   }
 
   @ExceptionHandler(Exception.class)

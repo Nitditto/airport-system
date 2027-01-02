@@ -1,6 +1,7 @@
 package com.nitditto.payload.request;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 import com.nitditto.enums.Gender;
@@ -10,6 +11,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Past;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -46,5 +48,12 @@ public class PassengerRequest {
   private UUID seatInstanceId;
 
   private String nationality;
+
+  // Suất ăn và dịch vụ mua thêm của riêng khách này (id FlightMeal / FlightCabinAncillary).
+  @Size(max = 10, message = "A passenger can choose at most 10 meals")
+  private List<UUID> mealIds;
+
+  @Size(max = 10, message = "A passenger can choose at most 10 extras")
+  private List<UUID> ancillaryIds;
 
 }

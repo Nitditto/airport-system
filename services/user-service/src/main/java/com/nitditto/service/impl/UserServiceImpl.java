@@ -75,6 +75,13 @@ public class UserServiceImpl implements UserService {
   }
 
   @Override
+  public int getTokenVersion(final UUID id) {
+    return this.userRepository.findById(id)
+        .orElseThrow(() -> new ResourceNotFoundException("User", "id", id))
+        .getTokenVersion();
+  }
+
+  @Override
   public Map<UUID, UserDTO> getUsersByIds(final List<UUID> ids) {
     return this.userRepository.findAllById(ids).stream()
         .collect(Collectors.toMap(User::getId, UserMapper::toDTO));

@@ -3,6 +3,7 @@ package com.nitditto.service.impl;
 import com.nitditto.enums.TicketStatus;
 import com.nitditto.mapper.TicketMapper;
 import com.nitditto.model.Ticket;
+import com.nitditto.payload.request.PassengerRequest;
 import com.nitditto.payload.response.PassengerResponse;
 import com.nitditto.payload.response.TicketResponse;
 import com.nitditto.repository.TicketRepository;
@@ -18,6 +19,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -31,7 +33,7 @@ public class TicketServiceImpl implements TicketService {
     @Override
     @Transactional
     public List<TicketResponse> generateTicketsForBooking(final UUID bookingId,
-            final List<PassengerResponse> passengers, final List<UUID> seatInstanceIds) {
+            final List<PassengerResponse> passengers, final List<PassengerRequest> requests) {
         final List<Ticket> tickets = new ArrayList<>(passengers.size());
         for (int i = 0; i < passengers.size(); i++) {
             final PassengerResponse passenger = passengers.get(i);
@@ -41,7 +43,9 @@ public class TicketServiceImpl implements TicketService {
                     .issuedAt(Instant.now())
                     .bookingId(bookingId)
                     .passengerId(passenger.getId())
-                    .seatInstanceId(i < seatInstanceIds.size() ? seatInstanceIds.get(i) : null)
+                    .seatInstanceId(requests.get(i).getSeatInstanceId())
+                    .mealIds(Objects.requireNonNullElse(requests.get(i).getMealIds(), List.of()))
+                    .ancillaryIds(Objects.requireNonNullElse(requests.get(i).getAncillaryIds(), List.of()))
                     .build());
         }
         return this.ticketRepository.saveAllAndFlush(tickets)

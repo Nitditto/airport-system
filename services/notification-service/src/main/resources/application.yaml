@@ -2,6 +2,11 @@ server:
   port: 5011
 
 spring:
+  # Schema do Flyway quản lý (db/migration); Hibernate chỉ đối chiếu. Đổi entity thì thêm file V<n> mới.
+  # Database có sẵn từ thời ddl-auto được đánh dấu version 1 rồi chạy các file sau đó.
+  flyway:
+    baseline-on-migrate: true
+    baseline-version: 1
   config:
     import: "${CONFIG_IMPORT_MODE:optional:}configserver:${CONFIG_SERVER_URL:http://localhost:8888}"
   application:
@@ -14,7 +19,7 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
 
   kafka:
     bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}}
